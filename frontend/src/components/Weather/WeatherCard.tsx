@@ -3,6 +3,7 @@ import { Suspense } from "react"
 
 import { WeatherService } from "@/client"
 import { MetricCard, MetricCardSkeleton } from "@/components/Common/MetricCard"
+import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { describeWeatherCode } from "./weatherCode"
 
 function getWeatherQueryOptions() {
@@ -48,9 +49,11 @@ export function WeatherCard() {
       <h2 className="text-sm font-medium text-muted-foreground">
         Madrid, today
       </h2>
-      <Suspense fallback={<WeatherCardFallback />}>
-        <WeatherCardContent />
-      </Suspense>
+      <QueryErrorCard>
+        <Suspense fallback={<WeatherCardFallback />}>
+          <WeatherCardContent />
+        </Suspense>
+      </QueryErrorCard>
     </div>
   )
 }

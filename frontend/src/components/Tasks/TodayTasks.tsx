@@ -8,11 +8,13 @@ import { Suspense } from "react"
 
 import { type TaskPublic, TasksService } from "@/client"
 import { MetricCard, MetricCardSkeleton } from "@/components/Common/MetricCard"
+import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
+import { DueDateBadge } from "./DueDateBadge"
 
 function getTasksQueryOptions() {
   return {
@@ -42,8 +44,6 @@ function TaskRow({ task }: { task: TaskPublic }) {
     },
   })
 
-  const isOverdue = task.due_date! < new Date().toISOString().slice(0, 10)
-
   return (
     <div className="flex items-center gap-3">
       <Checkbox
@@ -52,7 +52,7 @@ function TaskRow({ task }: { task: TaskPublic }) {
         aria-label={`Mark "${task.title}" as completed`}
       />
       <span className="flex-1 truncate">{task.title}</span>
-      {isOverdue && <span className="text-xs text-destructive">Overdue</span>}
+      <DueDateBadge dueDate={task.due_date} isCompleted={task.is_completed} />
     </div>
   )
 }
@@ -116,9 +116,11 @@ export function TodayTasks() {
       >
         Tasks due today
       </Link>
-      <Suspense fallback={<TodayTasksFallback />}>
-        <TodayTasksContent />
-      </Suspense>
+      <QueryErrorCard>
+        <Suspense fallback={<TodayTasksFallback />}>
+          <TodayTasksContent />
+        </Suspense>
+      </QueryErrorCard>
     </div>
   )
 }

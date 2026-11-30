@@ -5,6 +5,7 @@ import { Suspense } from "react"
 
 import { TasksService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
+import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import PendingTasks from "@/components/Pending/PendingTasks"
 import AddTask from "@/components/Tasks/AddTask"
 import { columns } from "@/components/Tasks/columns"
@@ -48,9 +49,11 @@ function TasksTableContent() {
 
 function TasksTable() {
   return (
-    <Suspense fallback={<PendingTasks />}>
-      <TasksTableContent />
-    </Suspense>
+    <QueryErrorCard>
+      <Suspense fallback={<PendingTasks />}>
+        <TasksTableContent />
+      </Suspense>
+    </QueryErrorCard>
   )
 }
 

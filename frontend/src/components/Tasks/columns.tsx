@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
+import { DueDateBadge } from "./DueDateBadge"
 import { TaskActionsMenu } from "./TaskActionsMenu"
 
 function CompleteCheckbox({ task }: { task: TaskPublic }) {
@@ -32,15 +33,6 @@ function CompleteCheckbox({ task }: { task: TaskPublic }) {
       aria-label={`Mark "${task.title}" as completed`}
     />
   )
-}
-
-function formatDueDate(dueDate: string | null | undefined) {
-  if (!dueDate) return null
-  return new Date(`${dueDate}T00:00:00`).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
 }
 
 export const columns: ColumnDef<DataTableFeatures, TaskPublic>[] = [
@@ -83,14 +75,12 @@ export const columns: ColumnDef<DataTableFeatures, TaskPublic>[] = [
   {
     accessorKey: "due_date",
     header: "Due date",
-    cell: ({ row }) => {
-      const formatted = formatDueDate(row.original.due_date)
-      return (
-        <span className={cn("text-muted-foreground", !formatted && "italic")}>
-          {formatted || "No due date"}
-        </span>
-      )
-    },
+    cell: ({ row }) => (
+      <DueDateBadge
+        dueDate={row.original.due_date}
+        isCompleted={row.original.is_completed}
+      />
+    ),
   },
   {
     id: "actions",

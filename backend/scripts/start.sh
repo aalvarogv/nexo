@@ -7,4 +7,4 @@ cd /app/backend
 
 bash scripts/prestart.sh
 
-exec fastapi run --workers 4 --port "${PORT:-8000}"
+exec fastapi run --workers "${WEB_CONCURRENCY:-4}" --port "${PORT:-8000}"

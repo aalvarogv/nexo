@@ -43,6 +43,11 @@ updates:
     labels: [dependencies, internal]
     ignore:
       - dependency-name: "@hey-api/openapi-ts"
+      # @hey-api/openapi-ts's generated client breaks under TypeScript 7
+      # (uses TS compiler APIs removed in the rewrite); see
+      # https://github.com/hey-api/hey-api/issues/4235
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-packages:
         patterns:

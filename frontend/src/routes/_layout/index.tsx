@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { TodayTasks } from "@/components/Tasks/TodayTasks"
 import { WeatherCard } from "@/components/Weather/WeatherCard"
 import useAuth from "@/hooks/useAuth"
+import { getGreeting } from "@/utils"
 
 export const Route = createFileRoute("/_layout/")({
   component: Today,
@@ -17,14 +18,21 @@ export const Route = createFileRoute("/_layout/")({
 
 function Today() {
   const { user: currentUser } = useAuth()
+  const now = new Date()
+  const greeting = getGreeting(now)
+  const today = now.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  })
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl truncate max-w-sm">
-          Hi, {currentUser?.full_name || currentUser?.email} 👋
+          {greeting}, {currentUser?.full_name || currentUser?.email} 👋
         </h1>
-        <p className="text-muted-foreground">Here's what's on today.</p>
+        <p className="text-muted-foreground">{today}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <WeatherCard />

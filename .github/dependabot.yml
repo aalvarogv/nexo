@@ -58,6 +58,11 @@ updates:
       default-days: 7
     commit-message:
       prefix: ⬆
+    ignore:
+      # Kept in sync with @playwright/test manually instead (enforced by
+      # scripts/check-playwright-version-sync.sh), since the image and the
+      # npm package must land on the exact same version.
+      - dependency-name: "mcr.microsoft.com/playwright"
     groups:
       docker:
         patterns:

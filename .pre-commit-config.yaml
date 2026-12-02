@@ -77,3 +77,10 @@ repos:
         files: ^\.github\/workflows\/
         require_serial: true
         pass_filenames: false
+
+      - id: check-playwright-version-sync
+        name: check Playwright version sync
+        entry: bash ./scripts/check-playwright-version-sync.sh
+        pass_filenames: false
+        language: unsupported
+        files: ^frontend/package\.json$|^frontend/Dockerfile\.playwright$

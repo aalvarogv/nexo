@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:
@@ -21,7 +21,7 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:
@@ -35,7 +35,7 @@ updates:
   - package-ecosystem: bun
     directory: /
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:
@@ -53,11 +53,16 @@ updates:
       - /backend
       - /frontend
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:
       prefix: ⬆
+    ignore:
+      # Kept in sync with @playwright/test manually instead (enforced by
+      # scripts/check-playwright-version-sync.sh), since the image and the
+      # npm package must land on the exact same version.
+      - dependency-name: "mcr.microsoft.com/playwright"
     groups:
       docker:
         patterns:
@@ -66,7 +71,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 7
     commit-message:

@@ -31,6 +31,22 @@ Each life area has one accent colour, used consistently for its cards, icons and
 
 Accents are muted and warm on dark backgrounds; avoid saturated neon colours. Status colours (success, warning, danger) are separate from domain accents.
 
+### Department colours
+
+Agent **departments** (see `docs/agents/architecture.md`) are a different concept from colour domains above — a department groups agents by life area, a domain colours a UI element. Departments reuse domain colours so an agent's output matches the screen it feeds:
+
+| Department | Reuses domain | Colour |
+|---|---|---|
+| Communication | Mail | Violet |
+| Agenda | Agenda | Blue |
+| Organisation | Tasks | Amber |
+| Environment | Weather | Slate |
+| Finance | Money | Teal |
+| Business | — | Orange (new token) |
+| System | — | Neutral grey (doesn't compete with the other accents) |
+
+New departments need an entry in this table before they are used in the interface.
+
 **Intensity by theme:** in dark theme, a `MetricCard` carries its domain colour as the card's own background — a muted solid fill with light text on top, no neutral card around it. In light theme the card stays neutral/white, and the domain colour shows as a left accent bar plus a tinted icon and value — restrained, not filled. The card itself is the colour block; don't nest it inside another neutral card.
 
 ### Shape and spacing
@@ -54,7 +70,7 @@ A highlighted card that appears only when relevant, generated from data (calenda
 > Example: "Exam on Friday · 2 days left" with a preparation checklist.
 
 ### TaskList
-Compact rows with checkbox, title, due-date chip (Today, Overdue, date) and domain tag. Inline "Add task" at the end. Completing a task gives immediate visual feedback.
+Compact rows with checkbox, title, due-date chip (Today, Overdue, date) and domain tag. The domain tag only shows in lists that mix domains (e.g. "Today" when it combines tasks, events and mail); a single-domain list omits it. Inline "Add task" at the end. Completing a task gives immediate visual feedback.
 
 ### WeatherCard
 Current temperature and condition, today's high/low and rain probability, compact three-day forecast.

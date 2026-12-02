@@ -22,6 +22,10 @@ repos:
     hooks:
       - id: typos
         args: [--force-exclude]
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
+    hooks:
+      - id: gitleaks
   - repo: local
     hooks:
       - id: local-biome-check
@@ -73,3 +77,10 @@ repos:
         files: ^\.github\/workflows\/
         require_serial: true
         pass_filenames: false
+
+      - id: check-playwright-version-sync
+        name: check Playwright version sync
+        entry: bash ./scripts/check-playwright-version-sync.sh
+        pass_filenames: false
+        language: unsupported
+        files: ^frontend/package\.json$|^frontend/Dockerfile\.playwright$

@@ -13,7 +13,7 @@ Nexo includes a platform to run personal agents that automate recurring tasks. T
 
 | Concept | Description |
 |---|---|
-| **Department** | Group of agents by life area (Communication, Agenda, Organisation, Environment, Business, Finance, System). Managed as data: departments can be created, renamed or removed from the dashboard. Each has a colour from the UI guidelines. |
+| **Department** | Group of agents by life area (Communication, Agenda, Organisation, Environment, Business, Finance, System). Managed as data: departments can be created, renamed or removed from the dashboard. A department is a different concept from the UI's colour domains — its colour comes from the "Department colours" table in `docs/design/ui-guidelines.md`. |
 | **Agent** | A single-purpose worker with a spec: goal, triggers, inputs, actions, autonomy rules, notification rules, data rules, limits and outputs. |
 | **Run** | One execution of an agent, from trigger to finish. |
 | **Step** | A named stage inside a run (e.g. "Fetching forecast", "Saving results"). Steps power the "what is it doing now" view. |
@@ -78,6 +78,17 @@ Every call records input tokens, output tokens, latency and provider, as returne
 - Agents run inside the backend as a worker process with a scheduler (e.g. APScheduler), sharing the same database and configuration.
 - Phase 1 of the platform runs locally (owner's machine). Later, periodic agents with non-sensitive data may run in the deployed backend; sensitive agents stay local.
 - Configuration (rules, locations, preferences) lives in the **database**, editable from the dashboard. Credentials live in environment variables. Nothing personal is committed to the repository.
+
+The backend structure for agents will be created with the first commit of phase 3, not before:
+
+```
+backend/app/agents/
+├── core/        # runner, run/step logging, rules engine, scheduler, registry
+├── providers/   # model interface: Ollama, Gemini, Claude
+├── models.py
+├── api.py       # /agents router
+└── meteo/       # one package per agent
+```
 
 ## 7. Observability and metrics
 

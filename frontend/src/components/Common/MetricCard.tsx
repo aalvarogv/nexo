@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAnimatedNumber } from "@/hooks/useAnimatedNumber"
 import { cn } from "@/lib/utils"
 
 const domainClasses = {
@@ -60,6 +61,8 @@ export type MetricCardDomain = keyof typeof domainClasses
 interface MetricCardProps {
   label: string
   value: string | number
+  /** Appended after `value` as plain text; not part of the count-up animation. */
+  suffix?: string
   context?: string
   domain?: MetricCardDomain
   icon?: LucideIcon
@@ -69,12 +72,15 @@ interface MetricCardProps {
 export function MetricCard({
   label,
   value,
+  suffix,
   context,
   domain,
   icon: Icon,
   className,
 }: MetricCardProps) {
   const styles = domain ? domainClasses[domain] : undefined
+  const animatedValue = useAnimatedNumber(typeof value === "number" ? value : 0)
+  const displayValue = typeof value === "number" ? animatedValue : value
 
   return (
     <div
@@ -120,7 +126,8 @@ export function MetricCard({
             styles && cn(styles.value, "dark:text-domain-fill-foreground"),
           )}
         >
-          {value}
+          {displayValue}
+          {suffix}
         </span>
         {context && (
           <span

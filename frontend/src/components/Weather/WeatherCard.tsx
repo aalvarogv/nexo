@@ -33,7 +33,8 @@ function WeatherCardContent() {
       domain="weather"
       icon={Icon}
       label="Now"
-      value={`${Math.round(weather.current.temperature_c)}°C`}
+      value={Math.round(weather.current.temperature_c)}
+      suffix="°C"
       context={`${label} · ${Math.round(weather.today.temperature_min_c)}° / ${Math.round(weather.today.temperature_max_c)}°`}
     />
   )

@@ -1,4 +1,9 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useLocation,
+} from "@tanstack/react-router"
 
 import { Footer } from "@/components/Common/Footer"
 import AppSidebar from "@/components/Sidebar/AppSidebar"
@@ -21,6 +26,8 @@ export const Route = createFileRoute("/_layout")({
 })
 
 function Layout() {
+  const { pathname } = useLocation()
+
   return (
     <SidebarProvider>
       <AppSidebar />
@@ -29,7 +36,10 @@ function Layout() {
           <SidebarTrigger className="-ml-1 text-muted-foreground" />
         </header>
         <main className="flex-1 p-6 md:p-8">
-          <div className="mx-auto max-w-7xl">
+          <div
+            key={pathname}
+            className="mx-auto max-w-7xl animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+          >
             <Outlet />
           </div>
         </main>

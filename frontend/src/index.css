@@ -159,3 +159,18 @@
     cursor: pointer;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any utility's specificity to actually disable motion */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any utility's specificity to actually disable motion */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any utility's specificity to actually disable motion */
+    transition-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any utility's specificity to actually disable motion */
+    scroll-behavior: auto !important;
+  }
+}

@@ -71,7 +71,8 @@ function TodayTasksContent() {
       <MetricCard
         domain="tasks"
         label="Tasks today"
-        value={`${completedCount} / ${tasks.data.length}`}
+        value={completedCount}
+        suffix={` / ${tasks.data.length}`}
         context={
           overdueTasks.length > 0
             ? `${overdueTasks.length} overdue`

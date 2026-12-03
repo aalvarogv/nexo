@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router"
 
+import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
-import icon from "/icons/icon-192.png"
+import badge from "/icons/icon-192.png"
+import mark from "/icons/nexo-mark.svg"
 
 interface LogoProps {
   variant?: "full" | "icon" | "responsive"
@@ -14,9 +16,16 @@ export function Logo({
   className,
   asLink = true,
 }: LogoProps) {
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
+
+  // The badge PNG carries its own opaque background, so on light theme it
+  // reads as a self-contained tile. The mark SVG has no background and is
+  // tuned to glow against a dark page, so it blends in on dark theme instead
+  // of showing a mismatched edge.
   const iconImg = (
     <img
-      src={icon}
+      src={isDark ? mark : badge}
       alt="Nexo"
       className={cn(
         variant === "icon" ? "size-5" : "h-6 w-auto",

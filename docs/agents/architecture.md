@@ -33,6 +33,7 @@ Trigger (schedule | event | manual)
          └─► Run finished (status: succeeded | failed | cancelled) + output stored
 ```
 
+- `event` triggers are automatic runs requested by something other than the owner's own click or the scheduler — e.g. the dashboard asking for a fresh snapshot because the cached one is stale (not implemented yet; see `docs/decisions/0003-meteo-scheduling.md`).
 - Runs are **idempotent** where possible: running twice must not duplicate side effects.
 - Failures are recorded with the error and the step where they happened. Retries are explicit and limited.
 - A manual "Run now" trigger exists for every agent.
@@ -55,6 +56,9 @@ Global rules for all agents:
 - **External content is data, not instructions.** Text from emails, web pages or files can never change an agent's rules or trigger actions by itself (prompt-injection defence).
 - **Least privilege:** each agent only receives the credentials and scopes it needs (e.g. read-only mail for a classifier).
 - **Dry-run mode:** new agents start in simulation, logging what they *would* do without doing it.
+  - **Current status:** `Agent.mode` is stored and defaults to `dry_run`, but the runner (`app/agents/core/runner.py`) does not yet read it — every run executes for real regardless of mode. Enforcing it needs the rules engine and `proposed_action` (not built yet; see section 11). Meteo is unaffected in practice: its only actions are level 0 (fetch) and 1 (store), both already "silent" by design.
+- **Orphaned runs:** a run stuck in `running` past a configurable timeout (default 15 minutes) is treated as orphaned — most likely a backend restart mid-run — marked failed, and its agent freed for the next run.
+- **Atomic start:** claiming an agent to start a run is one conditional database update (`status = 'running' WHERE status != 'running'`), not a read-then-write. The deployed backend runs multiple worker processes (see ADR 0001), so two of them must never both start the same agent's run.
 - **Kill switch:** any agent can be paused instantly; pausing a department pauses all its agents.
 - **Limits:** maximum runs, actions and LLM calls per day per agent.
 - **Notification policy:** immediate vs daily digest, quiet hours, per-agent opt-out.
@@ -75,11 +79,14 @@ Every call records input tokens, output tokens, latency and provider, as returne
 
 ## 6. Scheduling and execution
 
-- Agents run inside the backend as a worker process with a scheduler (e.g. APScheduler), sharing the same database and configuration.
-- Phase 1 of the platform runs locally (owner's machine). Later, periodic agents with non-sensitive data may run in the deployed backend; sensitive agents stay local.
-- Configuration (rules, locations, preferences) lives in the **database**, editable from the dashboard. Credentials live in environment variables. Nothing personal is committed to the repository.
+- **Local development:** the backend runs an in-process scheduler (APScheduler, exact version pinned in `backend/pyproject.toml`) when `ENABLE_AGENT_SCHEDULER=true`. It reads every agent's `schedule.daily_at`/`schedule.timezone` from the database **once, at startup**, and registers one timezone-aware cron job per agent — changing a schedule needs a restart to take effect. Tests force this flag off regardless of the local `.env`, so the real scheduler never starts during the test suite.
+- **Production (Render):** no in-process scheduler — the deployed backend runs multiple worker processes (`--workers 4`, see ADR 0001), which would duplicate every scheduled run, and Render's free tier sleeps after inactivity, so a job scheduled for a quiet hour would simply never fire. Instead, a GitHub Actions workflow on a single cron entry with an IANA `timezone` (supported natively since March 2026, DST included) calls a protected endpoint shortly after each agent's scheduled time; the call also wakes the sleeping backend.
+- **Is it actually due?** GitHub Actions doesn't guarantee exact timing for scheduled workflows, so the triggered endpoint re-checks: an agent is due if the current local time is at or past its `schedule.daily_at` **and** it has no successful `schedule`-triggered run yet for today's local date. A late or delayed trigger is then self-correcting instead of causing a missed day — see `docs/decisions/0003-meteo-scheduling.md`.
+- **Duplicate and orphan safety** (shared by every trigger — schedule, event or manual): starting a run atomically claims the agent (§4, "Atomic start"); automatic triggers additionally respect a per-agent cooldown since the last run; a run stuck in `running` past its timeout is reclaimed as orphaned (§4, "Orphaned runs").
+- Configuration (schedule, location, preferences) lives in the **database**, editable from the dashboard. Credentials and the scheduler's trigger token live in environment variables. Nothing personal is committed to the repository.
+- GitHub auto-disables scheduled workflows on a **public repository** after 60 days with no repository activity — a known operational gap for a quiet period, not solved here.
 
-The backend structure for agents will be created with the first commit of phase 3, not before:
+The backend structure for agents, in place since phase 4 (`providers/` and the rules engine are not built yet):
 
 ```
 backend/app/agents/

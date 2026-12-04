@@ -9,7 +9,8 @@
 ## 1. Behaviour
 
 ### Triggers
-- **Schedule:** every 3 hours (configurable), plus once at 06:30 local time so the forecast is fresh in the morning.
+- **Schedule:** once a day, at a configurable local time (default **09:00, Europe/Madrid**). See ADR 0003 for how this runs in production (GitHub Actions) versus locally (in-process scheduler) and the duplicate/orphan-run safeguards shared by every agent.
+- **Event (background refresh):** when the dashboard loads and the cached snapshot is older than a configurable threshold (default **60 minutes**), the WeatherCard shows the stale snapshot immediately, with its age, and triggers a background run; the card updates itself once it finishes. *Not implemented yet — ships with the WeatherCard migration off the `/weather/` bridge (see ADR 0002).*
 - **Manual:** "Run now" from the agent detail page.
 - **Config change:** changing the location triggers an immediate run.
 

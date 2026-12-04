@@ -30,6 +30,7 @@ class Agent(SQLModel, table=True):
     # Operational state: idle | running | paused | error
     status: str = Field(default="idle", max_length=20)
     # Configured mode: dry_run | live. New agents always start in dry_run.
+    # Not yet enforced by the runner: see docs/agents/architecture.md section 4.
     mode: str = Field(default="dry_run", max_length=20)
     schedule: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     config: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)

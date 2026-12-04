@@ -161,3 +161,7 @@ class AgentScheduledTriggerResult(SQLModel):
     status: str  # "ran" | "skipped"
     reason: str | None = None
     run_id: uuid.UUID | None = None
+
+
+class AgentRefreshResult(SQLModel):
+    status: str  # "fresh" | "running" | "refreshing"

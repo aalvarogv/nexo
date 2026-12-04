@@ -67,6 +67,16 @@ export type AgentPublic = {
 };
 
 /**
+ * AgentRefreshResult
+ */
+export type AgentRefreshResult = {
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * AgentRunPublic
  */
 export type AgentRunPublic = {
@@ -469,15 +479,27 @@ export type Message = {
 };
 
 /**
- * MeteoSnapshot
+ * MeteoForecastPublic
  */
-export type MeteoSnapshot = {
+export type MeteoForecastPublic = {
     location: LocationConfig;
     current: CurrentConditions;
     /**
      * Days
      */
     days: Array<DailyForecast>;
+    /**
+     * Finished At
+     */
+    finished_at: string;
+    /**
+     * Is Stale
+     */
+    is_stale: boolean;
+    /**
+     * Is Running
+     */
+    is_running: boolean;
 };
 
 /**
@@ -492,6 +514,18 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * PrivateAgentRunCreate
+ */
+export type PrivateAgentRunCreate = {
+    /**
+     * Output
+     */
+    output: {
+        [key: string]: unknown;
+    };
 };
 
 /**
@@ -1663,10 +1697,40 @@ export type agentsReadMeteoForecastResponses = {
     /**
      * Successful Response
      */
-    200: MeteoSnapshot;
+    200: MeteoForecastPublic;
 };
 
 export type agentsReadMeteoForecastResponse = agentsReadMeteoForecastResponses[keyof agentsReadMeteoForecastResponses];
+
+export type agentsRefreshAgentData = {
+    body?: never;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/{slug}/refresh';
+};
+
+export type agentsRefreshAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRefreshAgentError = agentsRefreshAgentErrors[keyof agentsRefreshAgentErrors];
+
+export type agentsRefreshAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRefreshResult;
+};
+
+export type agentsRefreshAgentResponse = agentsRefreshAgentResponses[keyof agentsRefreshAgentResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
@@ -1692,3 +1756,33 @@ export type privateCreateUserResponses = {
 };
 
 export type privateCreateUserResponse = privateCreateUserResponses[keyof privateCreateUserResponses];
+
+export type privateSeedAgentRunData = {
+    body: PrivateAgentRunCreate;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/private/agents/{slug}/seed-run';
+};
+
+export type privateSeedAgentRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedAgentRunError = privateSeedAgentRunErrors[keyof privateSeedAgentRunErrors];
+
+export type privateSeedAgentRunResponses = {
+    /**
+     * Response Private-Seed Agent Run
+     *
+     * Successful Response
+     */
+    200: unknown;
+};

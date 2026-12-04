@@ -93,7 +93,7 @@ def _reclaim_orphaned_run(session: Session, agent: Agent, now: datetime) -> None
     session.commit()
 
 
-def _in_cooldown(session: Session, agent: Agent, now: datetime) -> bool:
+def in_cooldown(session: Session, agent: Agent, now: datetime) -> bool:
     cooldown_minutes = (agent.schedule or {}).get(
         "cooldown_minutes", DEFAULT_COOLDOWN_MINUTES
     )
@@ -154,7 +154,7 @@ def run_agent(
 
     _reclaim_orphaned_run(session, agent, now)
 
-    if trigger in ("schedule", "event") and _in_cooldown(session, agent, now):
+    if trigger in ("schedule", "event") and in_cooldown(session, agent, now):
         raise AgentCooldownError(f"agent '{agent.slug}' is in its post-run cooldown")
 
     if not _claim_agent(session, agent):

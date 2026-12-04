@@ -1,20 +1,24 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
-from sqlmodel import col, func, select
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+from sqlmodel import Session, col, func, select
 
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
+    AgentCooldownError,
     AgentNotRegisteredError,
     AgentPausedError,
+    in_cooldown,
     run_agent,
 )
 from app.agents.core.scheduler import trigger_scheduled_run
-from app.agents.meteo.schemas import MeteoSnapshot
+from app.agents.core.staleness import is_stale, latest_successful_run
+from app.agents.meteo.schemas import MeteoForecastPublic
 from app.agents.models import (
     Agent,
     AgentPublic,
+    AgentRefreshResult,
     AgentRun,
     AgentRunPublic,
     AgentRunsPublic,
@@ -27,6 +31,8 @@ from app.agents.models import (
     DepartmentsPublic,
 )
 from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
+from app.core.db import engine
+from app.models import get_datetime_utc
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -166,18 +172,70 @@ def read_agent_run(
     return run
 
 
-@router.get("/meteo/forecast", response_model=MeteoSnapshot)
+@router.get("/meteo/forecast", response_model=MeteoForecastPublic)
 def read_meteo_forecast(session: SessionDep, _current_user: CurrentUser) -> Any:
     agent = session.exec(select(Agent).where(Agent.slug == "meteo")).first()
     if not agent:
         raise HTTPException(status_code=404, detail="Meteo agent not configured")
 
-    latest = session.exec(
-        select(AgentRun)
-        .where(AgentRun.agent_id == agent.id, AgentRun.status == "succeeded")
-        .order_by(col(AgentRun.finished_at).desc())
-        .limit(1)
-    ).first()
+    latest = latest_successful_run(session, agent)
     if not latest or latest.output is None:
         raise HTTPException(status_code=404, detail="No forecast available yet")
-    return latest.output
+    assert latest.finished_at is not None  # set whenever status == "succeeded"
+
+    now = get_datetime_utc()
+    return MeteoForecastPublic(
+        **latest.output,
+        finished_at=latest.finished_at,
+        is_stale=is_stale(agent, latest, now),
+        is_running=agent.status == "running",
+    )
+
+
+def _run_event_refresh(agent_id: uuid.UUID) -> None:
+    """Runs as a `BackgroundTasks` callback, after the response is sent.
+
+    The request's `SessionDep` is closed by then, so this opens its own
+    session rather than reusing it.
+    """
+    with Session(engine) as session:
+        agent = session.get(Agent, agent_id)
+        if agent is None:
+            return
+        try:
+            run_agent(session, agent, trigger="event")
+        except (
+            AgentPausedError,
+            AgentAlreadyRunningError,
+            AgentCooldownError,
+            AgentNotRegisteredError,
+        ):
+            pass
+
+
+@router.post("/{slug}/refresh", response_model=AgentRefreshResult)
+def refresh_agent(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    background_tasks: BackgroundTasks,
+    slug: str,
+) -> Any:
+    """Stale-while-revalidate: triggers a background run if `agent` is both
+    stale and free to run right now, without making the caller wait for it.
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if agent.status == "running":
+        return AgentRefreshResult(status="running")
+    if agent.status == "paused":
+        return AgentRefreshResult(status="fresh")
+
+    now = get_datetime_utc()
+    latest = latest_successful_run(session, agent)
+    if not is_stale(agent, latest, now) or in_cooldown(session, agent, now):
+        return AgentRefreshResult(status="fresh")
+
+    background_tasks.add_task(_run_event_refresh, agent.id)
+    return AgentRefreshResult(status="refreshing")

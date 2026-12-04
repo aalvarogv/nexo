@@ -43,3 +43,13 @@ class MeteoSnapshot(SQLModel):
     current: CurrentConditions
     # Today, tomorrow and the day after, in that order.
     days: list[DailyForecast]
+
+
+class MeteoForecastPublic(MeteoSnapshot):
+    # When the run that produced this snapshot finished, so the UI can show
+    # "Updated X ago" without needing a second request.
+    finished_at: datetime
+    # Computed server-side (see app.agents.core.staleness) so the frontend
+    # never has to compare its own clock against `finished_at`.
+    is_stale: bool
+    is_running: bool

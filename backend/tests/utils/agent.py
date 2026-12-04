@@ -1,3 +1,5 @@
+from typing import Any
+
 from sqlmodel import Session
 
 from app.agents.models import Agent, Department
@@ -12,13 +14,23 @@ def create_test_department(db: Session) -> Department:
     return department
 
 
-def create_test_agent(db: Session, *, status: str = "idle") -> Agent:
+def create_test_agent(
+    db: Session,
+    *,
+    status: str = "idle",
+    schedule: dict[str, Any] | None = None,
+    config: dict[str, Any] | None = None,
+    limits: dict[str, Any] | None = None,
+) -> Agent:
     department = create_test_department(db)
     agent = Agent(
         department_id=department.id,
         slug=random_lower_string(),
         name=random_lower_string(),
         status=status,
+        schedule=schedule,
+        config=config or {},
+        limits=limits or {},
     )
     db.add(agent)
     db.commit()

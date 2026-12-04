@@ -1,0 +1,30 @@
+name: "Trigger Meteo"
+
+# See docs/decisions/0003-meteo-scheduling.md: the deployed backend has no
+# in-process scheduler (multiple worker processes would duplicate every
+# run, and Render's free tier sleeps between requests), so this workflow
+# calls a protected endpoint instead. The endpoint itself decides whether
+# it's actually due and also wakes the sleeping backend either way.
+on:
+  schedule:
+    - cron: "7 9 * * *"
+      timezone: "Europe/Madrid"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  trigger:
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the scheduled-trigger endpoint
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          SCHEDULER_TOKEN: ${{ secrets.AGENT_SCHEDULER_TOKEN }}
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "X-Scheduler-Token: ${SCHEDULER_TOKEN}" \
+            "${BACKEND_URL}/api/v1/agents/meteo/trigger-scheduled"

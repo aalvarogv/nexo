@@ -1,9 +1,10 @@
+import secrets
 from collections.abc import Generator
 from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import APIKeyHeader, OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
 from sqlmodel import Session
@@ -16,6 +17,7 @@ from app.models import TokenPayload, User
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
 )
+scheduler_token_header = APIKeyHeader(name="X-Scheduler-Token", auto_error=False)
 
 
 def get_db() -> Generator[Session]:
@@ -47,6 +49,22 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def verify_scheduler_token(
+    token: Annotated[str | None, Depends(scheduler_token_header)],
+) -> None:
+    """Machine-to-machine auth for the GitHub Actions scheduled trigger.
+
+    Deliberately separate from `CurrentUser`: no user JWT is involved, and
+    an unset `AGENT_SCHEDULER_TOKEN` must never fall back to "open" access.
+    """
+    valid_token = settings.AGENT_SCHEDULER_TOKEN
+    if not valid_token or not token or not secrets.compare_digest(token, valid_token):
+        raise HTTPException(status_code=403, detail="Invalid scheduler token")
+
+
+SchedulerTokenDep = Annotated[None, Depends(verify_scheduler_token)]
 
 
 def get_current_active_superuser(current_user: CurrentUser) -> User:

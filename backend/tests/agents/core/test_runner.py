@@ -1,15 +1,24 @@
+from datetime import timedelta
+
 import pytest
 from sqlmodel import Session, col, select
 
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.runner import (
+    AgentAlreadyRunningError,
+    AgentCooldownError,
     AgentNotRegisteredError,
     AgentPausedError,
     StepLogger,
     run_agent,
 )
-from app.agents.models import Agent, AgentRunStep
+from app.agents.models import Agent, AgentRun, AgentRunStep
+from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
+
+
+def _noop_handler(_step_logger: StepLogger, _agent: Agent) -> AgentRunResult:
+    return AgentRunResult(summary="ok", output={})
 
 
 def test_run_agent_succeeds_and_logs_steps(db: Session) -> None:
@@ -77,3 +86,77 @@ def test_run_agent_raises_when_not_registered(db: Session) -> None:
 
     with pytest.raises(AgentNotRegisteredError):
         run_agent(db, agent, trigger="manual")
+
+
+def test_run_agent_raises_when_already_running(db: Session) -> None:
+    agent = create_test_agent(db, status="running")
+    register_agent(agent.slug)(_noop_handler)
+    now = get_datetime_utc()
+    in_progress = AgentRun(
+        agent_id=agent.id, trigger="manual", status="running", started_at=now
+    )
+    db.add(in_progress)
+    db.commit()
+
+    with pytest.raises(AgentAlreadyRunningError):
+        run_agent(db, agent, trigger="manual", now=now)
+
+
+def test_run_agent_reclaims_orphaned_run(db: Session) -> None:
+    agent = create_test_agent(db, status="running")
+    register_agent(agent.slug)(_noop_handler)
+    now = get_datetime_utc()
+    stuck = AgentRun(
+        agent_id=agent.id,
+        trigger="schedule",
+        status="running",
+        started_at=now - timedelta(minutes=20),
+    )
+    db.add(stuck)
+    db.commit()
+
+    run = run_agent(db, agent, trigger="manual", now=now)
+
+    assert run.status == "succeeded"
+    db.refresh(stuck)
+    assert stuck.status == "failed"
+    assert stuck.error == "orphaned: exceeded running timeout"
+
+
+def test_run_agent_raises_cooldown_for_automatic_triggers(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"cooldown_minutes": 30})
+    register_agent(agent.slug)(_noop_handler)
+    now = get_datetime_utc()
+    recent = AgentRun(
+        agent_id=agent.id,
+        trigger="schedule",
+        status="succeeded",
+        started_at=now - timedelta(minutes=10),
+        finished_at=now - timedelta(minutes=5),
+    )
+    db.add(recent)
+    db.commit()
+
+    with pytest.raises(AgentCooldownError):
+        run_agent(db, agent, trigger="schedule", now=now)
+    with pytest.raises(AgentCooldownError):
+        run_agent(db, agent, trigger="event", now=now)
+
+
+def test_run_agent_manual_bypasses_cooldown(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"cooldown_minutes": 30})
+    register_agent(agent.slug)(_noop_handler)
+    now = get_datetime_utc()
+    recent = AgentRun(
+        agent_id=agent.id,
+        trigger="schedule",
+        status="succeeded",
+        started_at=now - timedelta(minutes=10),
+        finished_at=now - timedelta(minutes=5),
+    )
+    db.add(recent)
+    db.commit()
+
+    run = run_agent(db, agent, trigger="manual", now=now)
+
+    assert run.status == "succeeded"

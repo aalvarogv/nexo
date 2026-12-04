@@ -155,3 +155,9 @@ class AgentRunStepPublic(SQLModel):
 
 class AgentRunWithSteps(AgentRunPublic):
     steps: list[AgentRunStepPublic]
+
+
+class AgentScheduledTriggerResult(SQLModel):
+    status: str  # "ran" | "skipped"
+    reason: str | None = None
+    run_id: uuid.UUID | None = None

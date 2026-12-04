@@ -12,6 +12,10 @@ github-actions = [
 [tool.uv.workspace]
 members = ["backend"]
 
+[[tool.mypy.overrides]]
+module = "apscheduler.*"
+ignore_missing_imports = true
+
 [tool.typos.files]
 extend-exclude = [
     "README.es.md",

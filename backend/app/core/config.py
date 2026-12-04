@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     FRONTEND_HOST: str = "http://localhost:5173"
     FASTAPI_ENV: Literal["development"] | None = None
 
+    # Agents platform scheduling (see docs/decisions/0003-meteo-scheduling.md).
+    # Local-only in-process scheduler; left False in production, where
+    # GitHub Actions triggers scheduled agent runs over HTTP instead.
+    ENABLE_AGENT_SCHEDULER: bool = False
+    # Static token the GitHub Actions scheduled workflow presents to trigger
+    # agent runs. Required in production; unset means that endpoint is
+    # unusable (never falls back to an open/unauthenticated state).
+    AGENT_SCHEDULER_TOKEN: str | None = None
+
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn

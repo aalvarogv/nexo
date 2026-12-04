@@ -4,7 +4,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
-from app.agents.core.runner import AgentNotRegisteredError, AgentPausedError, run_agent
+from app.agents.core.runner import (
+    AgentAlreadyRunningError,
+    AgentNotRegisteredError,
+    AgentPausedError,
+    run_agent,
+)
+from app.agents.core.scheduler import trigger_scheduled_run
 from app.agents.meteo.schemas import MeteoSnapshot
 from app.agents.models import (
     Agent,
@@ -13,13 +19,14 @@ from app.agents.models import (
     AgentRunPublic,
     AgentRunsPublic,
     AgentRunWithSteps,
+    AgentScheduledTriggerResult,
     AgentsPublic,
     AgentUpdate,
     Department,
     DepartmentPublic,
     DepartmentsPublic,
 )
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -91,10 +98,35 @@ def run_agent_now(
         raise HTTPException(status_code=404, detail="Agent not found")
     try:
         return run_agent(session, agent, trigger="manual")
-    except AgentPausedError as error:
+    except (AgentPausedError, AgentAlreadyRunningError) as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except AgentNotRegisteredError as error:
         raise HTTPException(status_code=501, detail=str(error)) from error
+
+
+@router.post("/{slug}/trigger-scheduled", response_model=AgentScheduledTriggerResult)
+def trigger_agent_schedule(
+    session: SessionDep, _scheduler_token: SchedulerTokenDep, slug: str
+) -> Any:
+    """Called by the GitHub Actions scheduled workflow (see ADR 0003).
+
+    Never errors just because it isn't the agent's turn yet: a "not due"
+    skip is a normal 200 response, so a workflow run that lands outside the
+    agent's configured window never shows up as a failure.
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    try:
+        result = trigger_scheduled_run(session, agent)
+    except AgentNotRegisteredError as error:
+        raise HTTPException(status_code=501, detail=str(error)) from error
+
+    if not result.ran:
+        return AgentScheduledTriggerResult(status="skipped", reason=result.reason)
+    assert result.run is not None
+    return AgentScheduledTriggerResult(status="ran", run_id=result.run.id)
 
 
 @router.get("/{agent_id}/runs", response_model=AgentRunsPublic)

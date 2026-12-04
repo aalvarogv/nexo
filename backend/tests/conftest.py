@@ -12,6 +12,12 @@ from app.models import Task, User
 from tests.utils.user import authentication_token_from_email
 from tests.utils.utils import get_superuser_token_headers
 
+# The `client` fixture below runs the app's lifespan (it uses `TestClient`
+# as a context manager), which would start a real background scheduler if
+# a developer's local `.env` has `ENABLE_AGENT_SCHEDULER=true`. Tests must
+# never do that, regardless of local settings.
+settings.ENABLE_AGENT_SCHEDULER = False
+
 
 @pytest.fixture(scope="session", autouse=True)
 def db() -> Generator[Session]:

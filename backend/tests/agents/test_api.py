@@ -1,6 +1,7 @@
 import uuid
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -163,3 +164,80 @@ def test_meteo_forecast_reflects_latest_successful_run(
 def test_agents_require_auth(client: TestClient) -> None:
     response = client.get(f"{settings.API_V1_STR}/agents/")
     assert response.status_code == 401
+
+
+def test_trigger_scheduled_requires_token(client: TestClient, db: Session) -> None:
+    agent = _meteo_agent(db)
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/{agent.slug}/trigger-scheduled"
+    )
+    assert response.status_code == 403
+
+
+def test_trigger_scheduled_rejects_wrong_token(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = _meteo_agent(db)
+    monkeypatch.setattr(settings, "AGENT_SCHEDULER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/{agent.slug}/trigger-scheduled",
+        headers={"X-Scheduler-Token": "wrong"},
+    )
+    assert response.status_code == 403
+
+
+def test_trigger_scheduled_unknown_slug(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_SCHEDULER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/does-not-exist/trigger-scheduled",
+        headers={"X-Scheduler-Token": "the-real-token"},
+    )
+    assert response.status_code == 404
+
+
+def test_trigger_scheduled_skips_when_not_due(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = _meteo_agent(db)
+    agent.schedule = {**(agent.schedule or {}), "daily_at": "23:59"}
+    db.add(agent)
+    db.commit()
+    monkeypatch.setattr(settings, "AGENT_SCHEDULER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/{agent.slug}/trigger-scheduled",
+        headers={"X-Scheduler-Token": "the-real-token"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "skipped"
+
+
+def test_trigger_scheduled_runs_when_due(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = _meteo_agent(db)
+    # cooldown_minutes=0: an earlier test in this session may have just run
+    # this same shared "meteo" agent manually; this test is only about the
+    # due/not-due plumbing, not the cooldown (covered in test_runner.py).
+    agent.schedule = {
+        **(agent.schedule or {}),
+        "daily_at": "00:00",
+        "cooldown_minutes": 0,
+    }
+    db.add(agent)
+    db.commit()
+    monkeypatch.setattr(settings, "AGENT_SCHEDULER_TOKEN", "the-real-token")
+
+    with patch.object(meteo_client, "_request", return_value=RAW_FORECAST):
+        response = client.post(
+            f"{settings.API_V1_STR}/agents/{agent.slug}/trigger-scheduled",
+            headers={"X-Scheduler-Token": "the-real-token"},
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ran"
+    assert body["run_id"] is not None

@@ -37,7 +37,7 @@ Turning this into a working scheduler runs into constraints that aren't obvious 
     workflow_dispatch:
   ```
 
-  `9:07` rather than `9:00` to land off the top-of-the-hour load spike many scheduled workflows hit. The workflow calls `POST /api/v1/agents/meteo/trigger-scheduled` with a static bearer token (`AGENT_SCHEDULER_TOKEN` — GitHub secret + Render env var, never logged). The call also wakes the sleeping backend, whether or not a run actually happens.
+  `9:07` rather than `9:00` to land off the top-of-the-hour load spike many scheduled workflows hit. The workflow calls `POST /api/v1/agents/meteo/trigger-scheduled` with a static token in an `X-Scheduler-Token` header (`AGENT_SCHEDULER_TOKEN` — GitHub secret + Render env var, never logged). The call also wakes the sleeping backend, whether or not a run actually happens.
 
 ### Is it actually due?
 

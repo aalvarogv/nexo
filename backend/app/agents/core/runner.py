@@ -1,11 +1,16 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 
-from sqlmodel import Session
+from sqlalchemy import update
+from sqlmodel import Session, col, select
 
 from app.agents.core.registry import get_agent_handler
 from app.agents.models import Agent, AgentRun, AgentRunStep
 from app.models import get_datetime_utc
+
+DEFAULT_COOLDOWN_MINUTES = 30
+DEFAULT_RUNNING_TIMEOUT_MINUTES = 15
 
 
 class AgentPausedError(RuntimeError):
@@ -13,6 +18,14 @@ class AgentPausedError(RuntimeError):
 
 
 class AgentNotRegisteredError(RuntimeError):
+    pass
+
+
+class AgentAlreadyRunningError(RuntimeError):
+    pass
+
+
+class AgentCooldownError(RuntimeError):
     pass
 
 
@@ -44,13 +57,94 @@ class StepLogger:
             self._session.commit()
 
 
-def run_agent(session: Session, agent: Agent, trigger: str) -> AgentRun:
+def _reclaim_orphaned_run(session: Session, agent: Agent, now: datetime) -> None:
+    """Frees `agent` if it has been stuck in `running` past its timeout.
+
+    The most likely cause is a backend restart mid-run (e.g. a Render
+    redeploy) that never got to mark the run finished. Without this, such
+    an agent would never run again.
+    """
+    if agent.status != "running":
+        return
+
+    stuck_run = session.exec(
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent.id, AgentRun.status == "running")
+        .order_by(col(AgentRun.started_at).desc())
+        .limit(1)
+    ).first()
+
+    timeout_minutes = agent.limits.get(
+        "running_timeout_minutes", DEFAULT_RUNNING_TIMEOUT_MINUTES
+    )
+    if stuck_run is not None and now - stuck_run.started_at < timedelta(
+        minutes=timeout_minutes
+    ):
+        return  # still legitimately running
+
+    if stuck_run is not None:
+        stuck_run.status = "failed"
+        stuck_run.error = "orphaned: exceeded running timeout"
+        stuck_run.finished_at = now
+        session.add(stuck_run)
+
+    agent.status = "idle"
+    session.add(agent)
+    session.commit()
+
+
+def _in_cooldown(session: Session, agent: Agent, now: datetime) -> bool:
+    cooldown_minutes = (agent.schedule or {}).get(
+        "cooldown_minutes", DEFAULT_COOLDOWN_MINUTES
+    )
+    last_run = session.exec(
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent.id, col(AgentRun.finished_at).is_not(None))
+        .order_by(col(AgentRun.finished_at).desc())
+        .limit(1)
+    ).first()
+    if last_run is None or last_run.finished_at is None:
+        return False
+    return now - last_run.finished_at < timedelta(minutes=cooldown_minutes)
+
+
+def _claim_agent(session: Session, agent: Agent) -> bool:
+    """Moves `agent` from any non-running status into `running`.
+
+    This is a conditional `UPDATE`, not a read-then-write: the deployed
+    backend runs multiple worker processes (see ADR 0001), so a plain
+    `if agent.status != "running"` check would race and could let two of
+    them both start a run for the same agent. The `UPDATE`'s `WHERE` clause
+    takes the row lock immediately on execution, before this transaction
+    commits, so a concurrent caller's identical `UPDATE` blocks until this
+    one commits (together with the new `AgentRun` row, see `run_agent`)
+    and then matches zero rows.
+    """
+    result = session.exec(
+        update(Agent)
+        .where(col(Agent.id) == agent.id)
+        .where(col(Agent.status) != "running")
+        .values(status="running")
+    )
+    if result.rowcount != 1:
+        return False
+    agent.status = "running"
+    return True
+
+
+def run_agent(
+    session: Session, agent: Agent, trigger: str, *, now: datetime | None = None
+) -> AgentRun:
     """Executes one run of `agent`, logging the run and its steps.
 
     The agent's own implementation never executes outside this function:
     it only reports steps and returns an outcome, so every run is logged
-    the same way regardless of what the agent does.
+    the same way regardless of what the agent does. `now` is accepted
+    explicitly (defaulting to the real current time) so the scheduling
+    guards below stay testable without mocking the clock.
     """
+    now = now or get_datetime_utc()
+
     if agent.status == "paused":
         raise AgentPausedError(f"agent '{agent.slug}' is paused")
 
@@ -58,8 +152,15 @@ def run_agent(session: Session, agent: Agent, trigger: str) -> AgentRun:
     if handler is None:
         raise AgentNotRegisteredError(f"no handler registered for agent '{agent.slug}'")
 
+    _reclaim_orphaned_run(session, agent, now)
+
+    if trigger in ("schedule", "event") and _in_cooldown(session, agent, now):
+        raise AgentCooldownError(f"agent '{agent.slug}' is in its post-run cooldown")
+
+    if not _claim_agent(session, agent):
+        raise AgentAlreadyRunningError(f"agent '{agent.slug}' is already running")
+
     run = AgentRun(agent_id=agent.id, trigger=trigger)
-    agent.status = "running"
     session.add(run)
     session.add(agent)
     session.commit()

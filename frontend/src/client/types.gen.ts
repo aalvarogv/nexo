@@ -207,6 +207,24 @@ export type AgentRunsPublic = {
 };
 
 /**
+ * AgentScheduledTriggerResult
+ */
+export type AgentScheduledTriggerResult = {
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+};
+
+/**
  * AgentUpdate
  */
 export type AgentUpdate = {
@@ -1534,6 +1552,36 @@ export type agentsRunAgentNowResponses = {
 };
 
 export type agentsRunAgentNowResponse = agentsRunAgentNowResponses[keyof agentsRunAgentNowResponses];
+
+export type agentsTriggerAgentScheduleData = {
+    body?: never;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/{slug}/trigger-scheduled';
+};
+
+export type agentsTriggerAgentScheduleErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsTriggerAgentScheduleError = agentsTriggerAgentScheduleErrors[keyof agentsTriggerAgentScheduleErrors];
+
+export type agentsTriggerAgentScheduleResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentScheduledTriggerResult;
+};
+
+export type agentsTriggerAgentScheduleResponse = agentsTriggerAgentScheduleResponses[keyof agentsTriggerAgentScheduleResponses];
 
 export type agentsReadAgentRunsData = {
     body?: never;

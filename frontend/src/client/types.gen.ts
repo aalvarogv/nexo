@@ -826,50 +826,6 @@ export type ValidationError = {
     };
 };
 
-/**
- * WeatherCurrent
- */
-export type WeatherCurrent = {
-    /**
-     * Temperature C
-     */
-    temperature_c: number;
-    /**
-     * Weather Code
-     */
-    weather_code: number;
-};
-
-/**
- * WeatherDaily
- */
-export type WeatherDaily = {
-    /**
-     * Date
-     */
-    date: string;
-    /**
-     * Temperature Min C
-     */
-    temperature_min_c: number;
-    /**
-     * Temperature Max C
-     */
-    temperature_max_c: number;
-    /**
-     * Weather Code
-     */
-    weather_code: number;
-};
-
-/**
- * WeatherPublic
- */
-export type WeatherPublic = {
-    current: WeatherCurrent;
-    today: WeatherDaily;
-};
-
 export type loginLoginAccessTokenData = {
     body: Body_login_login_access_token;
     path?: never;
@@ -1448,22 +1404,6 @@ export type tasksUpdateTaskResponses = {
 };
 
 export type tasksUpdateTaskResponse = tasksUpdateTaskResponses[keyof tasksUpdateTaskResponses];
-
-export type weatherReadWeatherData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/weather/';
-};
-
-export type weatherReadWeatherResponses = {
-    /**
-     * Successful Response
-     */
-    200: WeatherPublic;
-};
-
-export type weatherReadWeatherResponse = weatherReadWeatherResponses[keyof weatherReadWeatherResponses];
 
 export type agentsReadDepartmentsData = {
     body?: never;

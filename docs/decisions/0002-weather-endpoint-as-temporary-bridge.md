@@ -1,6 +1,6 @@
 # ADR 0002 — Weather endpoint as a temporary bridge until the Meteo agent
 
-- **Status:** Accepted
+- **Status:** Superseded by the Meteo agent (see `docs/agents/meteo.md` and ADR 0003). The `WeatherCard` now reads `GET /agents/meteo/forecast`; the bridge endpoint, its models and its tests have been removed.
 - **Date:** 2026-12-02
 
 ## Context

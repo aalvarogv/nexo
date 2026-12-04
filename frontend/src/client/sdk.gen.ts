@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses, weatherReadWeatherData, weatherReadWeatherResponses } from './types.gen';
+import type { agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses, weatherReadWeatherData, weatherReadWeatherResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -375,6 +375,108 @@ export class WeatherService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/weather/',
+            ...options
+        });
+    }
+}
+
+export class AgentsService {
+    /**
+     * Read Departments
+     */
+    public static readDepartments<ThrowOnError extends boolean = true>(options?: Options<agentsReadDepartmentsData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadDepartmentsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/departments',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Agents
+     */
+    public static readAgents<ThrowOnError extends boolean = true>(options?: Options<agentsReadAgentsData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadAgentsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Agent
+     */
+    public static readAgent<ThrowOnError extends boolean = true>(options: Options<agentsReadAgentData, ThrowOnError>) {
+        return (options.client ?? client).get<agentsReadAgentResponses, agentsReadAgentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/{agent_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Agent
+     */
+    public static updateAgent<ThrowOnError extends boolean = true>(options: Options<agentsUpdateAgentData, ThrowOnError>) {
+        return (options.client ?? client).patch<agentsUpdateAgentResponses, agentsUpdateAgentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/{agent_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Run Agent Now
+     */
+    public static runAgentNow<ThrowOnError extends boolean = true>(options: Options<agentsRunAgentNowData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsRunAgentNowResponses, agentsRunAgentNowErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/{agent_id}/run',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Agent Runs
+     */
+    public static readAgentRuns<ThrowOnError extends boolean = true>(options: Options<agentsReadAgentRunsData, ThrowOnError>) {
+        return (options.client ?? client).get<agentsReadAgentRunsResponses, agentsReadAgentRunsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/{agent_id}/runs',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Agent Run
+     */
+    public static readAgentRun<ThrowOnError extends boolean = true>(options: Options<agentsReadAgentRunData, ThrowOnError>) {
+        return (options.client ?? client).get<agentsReadAgentRunResponses, agentsReadAgentRunErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/runs/{run_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Meteo Forecast
+     */
+    public static readMeteoForecast<ThrowOnError extends boolean = true>(options?: Options<agentsReadMeteoForecastData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadMeteoForecastResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/meteo/forecast',
             ...options
         });
     }

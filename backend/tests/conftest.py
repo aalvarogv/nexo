@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, delete
 
+from app.agents.models import Department
 from app.core.config import settings
 from app.core.db import engine, init_db
 from app.main import app
@@ -17,6 +18,9 @@ def db() -> Generator[Session]:
     with Session(engine) as session:
         init_db(session)
         yield session
+        # Deleting departments cascades to their agents, runs and steps.
+        statement = delete(Department)
+        session.execute(statement)
         statement = delete(Task)
         session.execute(statement)
         statement = delete(User)

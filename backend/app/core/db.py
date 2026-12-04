@@ -1,14 +1,17 @@
 from sqlmodel import Session, create_engine, select
 
 from app import crud
+from app.agents import models as agents_models  # noqa: F401
+from app.agents.core.seed import seed_builtin_agents
 from app.core.config import settings
 from app.models import User, UserCreate
 
 engine = create_engine(str(settings.DATABASE_URL), pool_pre_ping=True)
 
 
-# make sure all SQLModel models are imported (app.models) before initializing DB
-# otherwise, SQLModel might fail to initialize relationships properly
+# make sure all SQLModel models are imported (app.models, app.agents.models)
+# before initializing DB, otherwise SQLModel might fail to initialize
+# relationships properly
 # for more details: https://github.com/fastapi/full-stack-fastapi-template/issues/28
 
 
@@ -31,3 +34,5 @@ def init_db(session: Session) -> None:
             is_superuser=True,
         )
         user = crud.create_user(session=session, user_create=user_in)
+
+    seed_builtin_agents(session)

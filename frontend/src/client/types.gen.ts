@@ -5,6 +5,242 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentPublic
+ */
+export type AgentPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Department Id
+     */
+    department_id: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Schedule
+     */
+    schedule: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Config
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Autonomy
+     */
+    autonomy: {
+        [key: string]: unknown;
+    };
+    /**
+     * Limits
+     */
+    limits: {
+        [key: string]: unknown;
+    };
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * AgentRunPublic
+ */
+export type AgentRunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Trigger
+     */
+    trigger: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * Output
+     */
+    output: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * AgentRunStepPublic
+ */
+export type AgentRunStepPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Detail
+     */
+    detail: string | null;
+};
+
+/**
+ * AgentRunWithSteps
+ */
+export type AgentRunWithSteps = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Trigger
+     */
+    trigger: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * Output
+     */
+    output: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Steps
+     */
+    steps: Array<AgentRunStepPublic>;
+};
+
+/**
+ * AgentRunsPublic
+ */
+export type AgentRunsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AgentRunPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * AgentUpdate
+ */
+export type AgentUpdate = {
+    /**
+     * Mode
+     */
+    mode?: string | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+    /**
+     * Config
+     */
+    config?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * AgentsPublic
+ */
+export type AgentsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AgentPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -35,6 +271,110 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CurrentConditions
+ */
+export type CurrentConditions = {
+    /**
+     * Temperature C
+     */
+    temperature_c: number;
+    /**
+     * Apparent Temperature C
+     */
+    apparent_temperature_c: number;
+    /**
+     * Weather Code
+     */
+    weather_code: number;
+};
+
+/**
+ * DailyForecast
+ */
+export type DailyForecast = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Temperature Min C
+     */
+    temperature_min_c: number;
+    /**
+     * Temperature Max C
+     */
+    temperature_max_c: number;
+    /**
+     * Apparent Temperature Min C
+     */
+    apparent_temperature_min_c: number;
+    /**
+     * Apparent Temperature Max C
+     */
+    apparent_temperature_max_c: number;
+    /**
+     * Precipitation Total Mm
+     */
+    precipitation_total_mm: number;
+    /**
+     * Precipitation Probability Max Pct
+     */
+    precipitation_probability_max_pct: number;
+    /**
+     * Weather Code
+     */
+    weather_code: number;
+    /**
+     * Hourly
+     */
+    hourly: Array<HourlyForecast>;
+};
+
+/**
+ * DepartmentPublic
+ */
+export type DepartmentPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Colour
+     */
+    colour: string;
+    /**
+     * Is Paused
+     */
+    is_paused: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * DepartmentsPublic
+ */
+export type DepartmentsPublic = {
+    /**
+     * Data
+     */
+    data: Array<DepartmentPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -45,6 +385,62 @@ export type HTTPValidationError = {
 };
 
 /**
+ * HourlyForecast
+ */
+export type HourlyForecast = {
+    /**
+     * Time
+     */
+    time: string;
+    /**
+     * Temperature C
+     */
+    temperature_c: number;
+    /**
+     * Apparent Temperature C
+     */
+    apparent_temperature_c: number;
+    /**
+     * Precipitation Probability Pct
+     */
+    precipitation_probability_pct: number;
+    /**
+     * Precipitation Mm
+     */
+    precipitation_mm: number;
+    /**
+     * Weather Code
+     */
+    weather_code: number;
+};
+
+/**
+ * LocationConfig
+ */
+export type LocationConfig = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Country
+     */
+    country: string;
+    /**
+     * Latitude
+     */
+    latitude: number;
+    /**
+     * Longitude
+     */
+    longitude: number;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
  * Message
  */
 export type Message = {
@@ -52,6 +448,18 @@ export type Message = {
      * Message
      */
     message: string;
+};
+
+/**
+ * MeteoSnapshot
+ */
+export type MeteoSnapshot = {
+    location: LocationConfig;
+    current: CurrentConditions;
+    /**
+     * Days
+     */
+    days: Array<DailyForecast>;
 };
 
 /**
@@ -1004,6 +1412,213 @@ export type weatherReadWeatherResponses = {
 };
 
 export type weatherReadWeatherResponse = weatherReadWeatherResponses[keyof weatherReadWeatherResponses];
+
+export type agentsReadDepartmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/departments';
+};
+
+export type agentsReadDepartmentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DepartmentsPublic;
+};
+
+export type agentsReadDepartmentsResponse = agentsReadDepartmentsResponses[keyof agentsReadDepartmentsResponses];
+
+export type agentsReadAgentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/';
+};
+
+export type agentsReadAgentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentsPublic;
+};
+
+export type agentsReadAgentsResponse = agentsReadAgentsResponses[keyof agentsReadAgentsResponses];
+
+export type agentsReadAgentData = {
+    body?: never;
+    path: {
+        /**
+         * Agent Id
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/{agent_id}';
+};
+
+export type agentsReadAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadAgentError = agentsReadAgentErrors[keyof agentsReadAgentErrors];
+
+export type agentsReadAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentPublic;
+};
+
+export type agentsReadAgentResponse = agentsReadAgentResponses[keyof agentsReadAgentResponses];
+
+export type agentsUpdateAgentData = {
+    body: AgentUpdate;
+    path: {
+        /**
+         * Agent Id
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/{agent_id}';
+};
+
+export type agentsUpdateAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateAgentError = agentsUpdateAgentErrors[keyof agentsUpdateAgentErrors];
+
+export type agentsUpdateAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentPublic;
+};
+
+export type agentsUpdateAgentResponse = agentsUpdateAgentResponses[keyof agentsUpdateAgentResponses];
+
+export type agentsRunAgentNowData = {
+    body?: never;
+    path: {
+        /**
+         * Agent Id
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/{agent_id}/run';
+};
+
+export type agentsRunAgentNowErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRunAgentNowError = agentsRunAgentNowErrors[keyof agentsRunAgentNowErrors];
+
+export type agentsRunAgentNowResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunPublic;
+};
+
+export type agentsRunAgentNowResponse = agentsRunAgentNowResponses[keyof agentsRunAgentNowResponses];
+
+export type agentsReadAgentRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Agent Id
+         */
+        agent_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/{agent_id}/runs';
+};
+
+export type agentsReadAgentRunsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadAgentRunsError = agentsReadAgentRunsErrors[keyof agentsReadAgentRunsErrors];
+
+export type agentsReadAgentRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunsPublic;
+};
+
+export type agentsReadAgentRunsResponse = agentsReadAgentRunsResponses[keyof agentsReadAgentRunsResponses];
+
+export type agentsReadAgentRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/runs/{run_id}';
+};
+
+export type agentsReadAgentRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadAgentRunError = agentsReadAgentRunErrors[keyof agentsReadAgentRunErrors];
+
+export type agentsReadAgentRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunWithSteps;
+};
+
+export type agentsReadAgentRunResponse = agentsReadAgentRunResponses[keyof agentsReadAgentRunResponses];
+
+export type agentsReadMeteoForecastData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/meteo/forecast';
+};
+
+export type agentsReadMeteoForecastResponses = {
+    /**
+     * Successful Response
+     */
+    200: MeteoSnapshot;
+};
+
+export type agentsReadMeteoForecastResponse = agentsReadMeteoForecastResponses[keyof agentsReadMeteoForecastResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

@@ -1,0 +1,151 @@
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from sqlmodel import col, func, select
+
+from app.agents.core.runner import AgentNotRegisteredError, AgentPausedError, run_agent
+from app.agents.meteo.schemas import MeteoSnapshot
+from app.agents.models import (
+    Agent,
+    AgentPublic,
+    AgentRun,
+    AgentRunPublic,
+    AgentRunsPublic,
+    AgentRunWithSteps,
+    AgentsPublic,
+    AgentUpdate,
+    Department,
+    DepartmentPublic,
+    DepartmentsPublic,
+)
+from app.api.deps import CurrentUser, SessionDep
+
+router = APIRouter(prefix="/agents", tags=["agents"])
+
+# Owner-settable via PATCH /agents/{id}; "running" and "error" are set by
+# the agent's own runs (see app.agents.core.runner.run_agent).
+_PATCHABLE_STATUSES = {"idle", "paused"}
+_VALID_MODES = {"dry_run", "live"}
+
+
+@router.get("/departments", response_model=DepartmentsPublic)
+def read_departments(session: SessionDep, _current_user: CurrentUser) -> Any:
+    departments = session.exec(select(Department).order_by(col(Department.name))).all()
+    data = [DepartmentPublic.model_validate(d) for d in departments]
+    return DepartmentsPublic(data=data, count=len(data))
+
+
+@router.get("/", response_model=AgentsPublic)
+def read_agents(session: SessionDep, _current_user: CurrentUser) -> Any:
+    agents = session.exec(select(Agent).order_by(col(Agent.name))).all()
+    data = [AgentPublic.model_validate(a) for a in agents]
+    return AgentsPublic(data=data, count=len(data))
+
+
+@router.get("/{agent_id}", response_model=AgentPublic)
+def read_agent(
+    session: SessionDep, _current_user: CurrentUser, agent_id: uuid.UUID
+) -> Any:
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
+@router.patch("/{agent_id}", response_model=AgentPublic)
+def update_agent(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    agent_id: uuid.UUID,
+    agent_in: AgentUpdate,
+) -> Any:
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    update_dict = agent_in.model_dump(exclude_unset=True)
+    if "status" in update_dict and update_dict["status"] not in _PATCHABLE_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"status must be one of {sorted(_PATCHABLE_STATUSES)}",
+        )
+    if "mode" in update_dict and update_dict["mode"] not in _VALID_MODES:
+        raise HTTPException(
+            status_code=400, detail=f"mode must be one of {sorted(_VALID_MODES)}"
+        )
+
+    agent.sqlmodel_update(update_dict)
+    session.add(agent)
+    session.commit()
+    session.refresh(agent)
+    return agent
+
+
+@router.post("/{agent_id}/run", response_model=AgentRunPublic)
+def run_agent_now(
+    session: SessionDep, _current_user: CurrentUser, agent_id: uuid.UUID
+) -> Any:
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    try:
+        return run_agent(session, agent, trigger="manual")
+    except AgentPausedError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except AgentNotRegisteredError as error:
+        raise HTTPException(status_code=501, detail=str(error)) from error
+
+
+@router.get("/{agent_id}/runs", response_model=AgentRunsPublic)
+def read_agent_runs(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    agent_id: uuid.UUID,
+    skip: int = 0,
+    limit: int = 20,
+) -> Any:
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    count_statement = (
+        select(func.count()).select_from(AgentRun).where(AgentRun.agent_id == agent_id)
+    )
+    count = session.exec(count_statement).one()
+    runs = session.exec(
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent_id)
+        .order_by(col(AgentRun.started_at).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    data = [AgentRunPublic.model_validate(r) for r in runs]
+    return AgentRunsPublic(data=data, count=count)
+
+
+@router.get("/runs/{run_id}", response_model=AgentRunWithSteps)
+def read_agent_run(
+    session: SessionDep, _current_user: CurrentUser, run_id: uuid.UUID
+) -> Any:
+    run = session.get(AgentRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+@router.get("/meteo/forecast", response_model=MeteoSnapshot)
+def read_meteo_forecast(session: SessionDep, _current_user: CurrentUser) -> Any:
+    agent = session.exec(select(Agent).where(Agent.slug == "meteo")).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Meteo agent not configured")
+
+    latest = session.exec(
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent.id, AgentRun.status == "succeeded")
+        .order_by(col(AgentRun.finished_at).desc())
+        .limit(1)
+    ).first()
+    if not latest or latest.output is None:
+        raise HTTPException(status_code=404, detail="No forecast available yet")
+    return latest.output

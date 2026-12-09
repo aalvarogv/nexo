@@ -33,6 +33,7 @@ class StepLogger:
     """Logs the named steps of a single run as `AgentRunStep` rows."""
 
     def __init__(self, session: Session, run: AgentRun) -> None:
+        self.session = session
         self._session = session
         self._run = run
 
@@ -170,7 +171,7 @@ def run_agent(
     try:
         # Boundary of the agent's own code: any failure here must become
         # a logged, failed run rather than an unhandled exception.
-        result = handler(step_logger, agent)
+        result = handler(step_logger, agent, run)
     except Exception as exc:
         run.status = "failed"
         run.error = str(exc)[:255]

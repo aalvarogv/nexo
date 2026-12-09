@@ -273,7 +273,9 @@ def test_trigger_scheduled_runs_when_due(
     assert body["run_id"] is not None
 
 
-def _noop_handler(_step_logger: StepLogger, _agent: Agent) -> AgentRunResult:
+def _noop_handler(
+    _step_logger: StepLogger, _agent: Agent, _run: AgentRun
+) -> AgentRunResult:
     return AgentRunResult(summary="ok", output={})
 
 

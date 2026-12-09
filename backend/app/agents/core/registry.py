@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from app.agents.models import Agent
+from app.agents.models import Agent, AgentRun
 
 if TYPE_CHECKING:
     from app.agents.core.runner import StepLogger
@@ -15,10 +15,10 @@ class AgentRunResult:
         self.output = output
 
 
-# An agent implementation: given a step logger and its own Agent row
-# (for config), runs its work and returns the run's outcome, or raises
-# on failure.
-AgentHandler = Callable[["StepLogger", Agent], AgentRunResult]
+# An agent implementation: given a step logger, its own Agent row (for
+# config) and the current AgentRun (for proposing actions against), runs
+# its work and returns the run's outcome, or raises on failure.
+AgentHandler = Callable[["StepLogger", Agent, AgentRun], AgentRunResult]
 
 _registry: dict[str, AgentHandler] = {}
 

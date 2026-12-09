@@ -17,7 +17,9 @@ from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
 
 
-def _noop_handler(_step_logger: StepLogger, _agent: Agent) -> AgentRunResult:
+def _noop_handler(
+    _step_logger: StepLogger, _agent: Agent, _run: AgentRun
+) -> AgentRunResult:
     return AgentRunResult(summary="ok", output={})
 
 
@@ -25,7 +27,9 @@ def test_run_agent_succeeds_and_logs_steps(db: Session) -> None:
     agent = create_test_agent(db)
 
     @register_agent(agent.slug)
-    def handler(step_logger: StepLogger, _agent: Agent) -> AgentRunResult:
+    def handler(
+        step_logger: StepLogger, _agent: Agent, _run: AgentRun
+    ) -> AgentRunResult:
         with step_logger.step("fetch"):
             pass
         with step_logger.step("save") as step:
@@ -56,7 +60,9 @@ def test_run_agent_fails_and_marks_step_failed(db: Session) -> None:
     agent = create_test_agent(db)
 
     @register_agent(agent.slug)
-    def handler(step_logger: StepLogger, _agent: Agent) -> AgentRunResult:
+    def handler(
+        step_logger: StepLogger, _agent: Agent, _run: AgentRun
+    ) -> AgentRunResult:
         with step_logger.step("fetch"):
             raise ValueError("network down")
 

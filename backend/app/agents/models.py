@@ -81,6 +81,45 @@ class AgentRunStep(SQLModel, table=True):
     run: AgentRun | None = Relationship(back_populates="steps")
 
 
+class ProposedAction(SQLModel, table=True):
+    __tablename__ = "proposed_action"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    run_id: uuid.UUID = Field(
+        foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
+    )
+    action_type: str = Field(max_length=100)
+    payload_summary: str | None = Field(default=None, max_length=255)
+    # 0-4, see docs/agents/architecture.md §4. Resolved by the rules engine
+    # (app.agents.core.rules) from the agent's `autonomy` config at the time
+    # the action was proposed, not read again afterwards.
+    autonomy_level: int
+    # informed (0, read-only) | executed (1/2, live) | simulated (1/2,
+    # dry-run) | denied (4, or 3 until approvals exist)
+    decision: str = Field(max_length=20)
+    executed_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class Notification(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    agent_id: uuid.UUID = Field(
+        foreign_key="agent.id", nullable=False, ondelete="CASCADE"
+    )
+    run_id: uuid.UUID = Field(
+        foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
+    )
+    # in_app only for now; Telegram is a later roadmap step (architecture.md §11).
+    channel: str = Field(default="in_app", max_length=20)
+    title: str = Field(max_length=255)
+    body: str = Field(max_length=500)
+    # None while queued for a digest (see app.agents.core.notifications);
+    # set once actually delivered.
+    sent_at: datetime | None = Field(default=None)
+    read_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
 # Properties to return via the API
 
 

@@ -36,6 +36,12 @@ def seed_builtin_agents(session: Session) -> None:
                 "cooldown_minutes": 30,
             },
             config={"stale_after_minutes": 60},
+            # See docs/agents/meteo.md "Actions and autonomy". Meteo has
+            # always fetched and stored real data in practice (both actions
+            # are "silent" by design, see architecture.md §4) — `mode="live"`
+            # just makes that explicit now that the rules engine enforces it.
+            mode="live",
+            autonomy={"fetch_forecast": 0, "store_forecast_snapshot": 1},
             limits={"running_timeout_minutes": 15},
         )
         session.add(meteo)

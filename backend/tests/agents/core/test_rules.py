@@ -1,0 +1,170 @@
+import pytest
+from sqlmodel import Session, select
+
+from app.agents.core.rules import UnknownAutonomyLevelError, propose_action
+from app.agents.models import Agent, AgentRun, Notification, ProposedAction
+from tests.utils.agent import create_test_agent
+
+
+def _start_run(db: Session, agent: Agent) -> AgentRun:
+    run = AgentRun(agent_id=agent.id, trigger="manual")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+class _Recorder:
+    """Tracks whether the gated callback actually ran."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self) -> str:
+        self.calls += 1
+        return "did it"
+
+
+@pytest.mark.parametrize("mode", ["dry_run", "live"])
+def test_level_0_always_executes_regardless_of_mode(db: Session, mode: str) -> None:
+    agent = create_test_agent(db, mode=mode, autonomy={"read": 0})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "read", "reading something")
+    result = gate.execute(fn)
+
+    assert fn.calls == 1
+    assert result == "did it"
+    assert gate.proposed_action.decision == "informed"
+    assert gate.proposed_action.autonomy_level == 0
+    assert gate.proposed_action.executed_at is not None
+
+
+def test_level_1_dry_run_does_not_execute(db: Session) -> None:
+    agent = create_test_agent(db, mode="dry_run", autonomy={"write": 1})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "write", "writing something")
+    result = gate.execute(fn)
+
+    assert fn.calls == 0
+    assert result is None
+    assert gate.proposed_action.decision == "simulated"
+    assert gate.proposed_action.executed_at is None
+
+
+def test_level_1_live_executes(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"write": 1})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "write", "writing something")
+    result = gate.execute(fn)
+
+    assert fn.calls == 1
+    assert result == "did it"
+    assert gate.proposed_action.decision == "executed"
+    assert gate.proposed_action.executed_at is not None
+
+
+def test_level_2_live_executes_and_notifies(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"notify_action": 2})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "notify_action", "did a notifiable thing")
+    gate.execute(fn)
+
+    assert fn.calls == 1
+    notifications = db.exec(
+        select(Notification).where(Notification.run_id == run.id)
+    ).all()
+    assert len(notifications) == 1
+    assert notifications[0].sent_at is not None
+    assert notifications[0].body == "did a notifiable thing"
+
+
+def test_level_2_dry_run_does_not_execute_or_notify(db: Session) -> None:
+    agent = create_test_agent(db, mode="dry_run", autonomy={"notify_action": 2})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "notify_action", "would notify")
+    gate.execute(fn)
+
+    assert fn.calls == 0
+    assert (
+        db.exec(select(Notification).where(Notification.run_id == run.id)).first()
+        is None
+    )
+
+
+@pytest.mark.parametrize("mode", ["dry_run", "live"])
+def test_forbidden_action_never_executes_regardless_of_mode(
+    db: Session, mode: str
+) -> None:
+    """The level-4 guarantee: whatever proposed this action — deterministic
+    code here, a model call once agents use one — the gate is what decides,
+    and it never runs the callback for a forbidden action type."""
+    agent = create_test_agent(db, mode=mode, autonomy={"dangerous": 4})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "dangerous", "do something risky")
+    result = gate.execute(fn)
+
+    assert fn.calls == 0
+    assert result is None
+    assert gate.proposed_action.decision == "denied"
+
+
+def test_unlisted_action_type_defaults_to_forbidden(db: Session) -> None:
+    """Least privilege: an action type the agent's spec never declared is
+    denied, not allowed — silence means "not allowed", not "anything goes".
+    """
+    agent = create_test_agent(db, mode="live", autonomy={})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "something_unplanned", None)
+    gate.execute(fn)
+
+    assert fn.calls == 0
+    assert gate.proposed_action.decision == "denied"
+    assert gate.proposed_action.autonomy_level == 4
+
+
+def test_level_3_is_denied_until_approvals_are_built(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"ask_first": 3})
+    run = _start_run(db, agent)
+    fn = _Recorder()
+
+    gate = propose_action(db, agent, run, "ask_first", "needs approval")
+    gate.execute(fn)
+
+    assert fn.calls == 0
+    assert gate.proposed_action.decision == "denied"
+
+
+def test_unknown_autonomy_level_raises(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"weird": 99})
+    run = _start_run(db, agent)
+
+    with pytest.raises(UnknownAutonomyLevelError):
+        propose_action(db, agent, run, "weird", None)
+
+
+def test_proposed_action_is_persisted(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"write": 1})
+    run = _start_run(db, agent)
+
+    gate = propose_action(db, agent, run, "write", "writing something")
+
+    stored = db.exec(
+        select(ProposedAction).where(ProposedAction.id == gate.proposed_action.id)
+    ).one()
+    assert stored.run_id == run.id
+    assert stored.action_type == "write"
+    assert stored.payload_summary == "writing something"

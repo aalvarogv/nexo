@@ -38,11 +38,7 @@ export function HourlyChart({ hourly }: { hourly: HourlyForecast[] }) {
   }))
   // Ticks every 3 hours so labels stay readable on a 390px screen.
   const ticks = data
-    .filter(
-      (hour) =>
-        hour.hourLabel.endsWith(":00") &&
-        Number(hour.hourLabel.slice(0, 2)) % 3 === 0,
-    )
+    .filter((hour) => Number(hour.hourLabel.slice(0, 2)) % 3 === 0)
     .map((hour) => hour.hourLabel)
 
   return (

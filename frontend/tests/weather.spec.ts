@@ -103,3 +103,38 @@ test("renders the hourly chart with a legend and axis units", async ({
   await expect(page.getByText("Temperature (°C)")).toBeVisible()
   await expect(page.getByText("Rain probability (%)")).toBeVisible()
 })
+
+// Before Meteo's first successful run, readMeteoForecast() 404s. WeatherCard
+// and WeatherView share one hook (useMeteoForecast) for this, so both must
+// show the loading state they poll through, never the generic error card.
+test.describe("before Meteo's first successful run", () => {
+  async function mockNoForecastYet(page: Page): Promise<void> {
+    await page.route("**/api/v1/agents/meteo/forecast", async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "No forecast available yet" }),
+      })
+    })
+  }
+
+  test("shows the loading state, not the generic error, when visiting /weather directly", async ({
+    page,
+  }) => {
+    await mockNoForecastYet(page)
+    await page.goto("/weather")
+    await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible()
+    await expect(page.getByText("Couldn't load this")).not.toBeVisible()
+  })
+
+  test("keeps the loading state, not a crash, when navigating there from the WeatherCard", async ({
+    page,
+  }) => {
+    await mockNoForecastYet(page)
+    await page.goto("/")
+    await page.getByRole("link", { name: "Weather" }).click()
+    await expect(page).toHaveURL("/weather")
+    await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible()
+    await expect(page.getByText("Couldn't load this")).not.toBeVisible()
+  })
+})

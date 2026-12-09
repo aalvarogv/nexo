@@ -1,18 +1,12 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
 import { Suspense } from "react"
-import type { MeteoForecastPublic } from "@/client"
-import { AgentsService } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HourlyChart } from "./HourlyChart"
+import { useMeteoForecast } from "./useMeteoForecast"
 import { WeatherDaySummary } from "./WeatherDaySummary"
 
 const DAY_TABS = ["Today", "Tomorrow", "Day after"] as const
-
-async function fetchForecast(): Promise<MeteoForecastPublic> {
-  return (await AgentsService.readMeteoForecast()).data
-}
 
 function WeatherViewSkeleton() {
   return (
@@ -25,10 +19,11 @@ function WeatherViewSkeleton() {
 }
 
 function WeatherViewContent() {
-  const { data: forecast } = useSuspenseQuery({
-    queryFn: fetchForecast,
-    queryKey: ["meteo-forecast"],
-  })
+  const { data: forecast } = useMeteoForecast()
+
+  if (!forecast) {
+    return <WeatherViewSkeleton />
+  }
 
   return (
     <div className="flex flex-col gap-4">

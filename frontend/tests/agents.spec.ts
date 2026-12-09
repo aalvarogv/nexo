@@ -102,3 +102,38 @@ test.describe("mobile navigation", () => {
     await expect(page.getByRole("link", { name: "Admin" })).toBeVisible()
   })
 })
+
+test.describe("agent stats page", () => {
+  test("shows every agent's stats and links to it from the overview", async ({
+    page,
+  }) => {
+    await page.goto("/agents")
+    await page.getByRole("link", { name: "View stats" }).click()
+    await expect(page).toHaveURL("/agents/stats")
+    await expect(
+      page.getByRole("heading", { name: "Agent stats" }),
+    ).toBeVisible()
+
+    await expect(page.getByRole("row", { name: /Meteo/ })).toBeVisible()
+    await expect(page.getByRole("row", { name: /Centinela/ })).toBeVisible()
+  })
+
+  test("filtering by department narrows the table", async ({ page }) => {
+    await page.goto("/agents/stats")
+    await expect(page.getByRole("row", { name: /Meteo/ })).toBeVisible()
+
+    await page.getByRole("combobox").click()
+    await page.getByRole("option", { name: "System" }).click()
+
+    await expect(page.getByRole("row", { name: /Centinela/ })).toBeVisible()
+    await expect(page.getByRole("row", { name: /Meteo/ })).toHaveCount(0)
+  })
+
+  test("switching to the 30 day tab keeps the table visible", async ({
+    page,
+  }) => {
+    await page.goto("/agents/stats")
+    await page.getByRole("tab", { name: "30 days" }).click()
+    await expect(page.getByRole("row", { name: /Centinela/ })).toBeVisible()
+  })
+})

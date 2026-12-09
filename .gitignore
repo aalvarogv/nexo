@@ -7,6 +7,7 @@ backend/app/frontend/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+frontend/.tanstack/
 
 # Local environment (secrets)
 .env

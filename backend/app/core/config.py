@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     # unusable (never falls back to an open/unauthenticated state).
     AGENT_SCHEDULER_TOKEN: str | None = None
 
+    # Telegram notification channel (see docs/decisions/0005-telegram-notifications.md).
+    # Optional: notifications still work in-app with either unset, they just
+    # never get echoed to Telegram. Owner-only, single chat — not a bot
+    # serving multiple users.
+    TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_CHAT_ID: str | None = None
+
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn

@@ -9,7 +9,8 @@ executes, whether to mark a `Notification` delivered right away.
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from app.agents.models import Agent
+from app.agents.core.telegram import send_telegram_message
+from app.agents.models import Agent, Notification
 
 DEFAULT_TIMEZONE = "Europe/Madrid"
 
@@ -41,3 +42,14 @@ def should_deliver_now(agent: Agent, now: datetime) -> bool:
     if notification_policy(agent).get("mode") == "digest":
         return False
     return not is_quiet_hour(agent, now)
+
+
+def deliver(notification: Notification) -> None:
+    """Echoes an immediately-delivered notification to Telegram, if
+    configured (docs/decisions/0005-telegram-notifications.md). A no-op for
+    anything queued for a digest (`sent_at is None`) — there's nothing to
+    push yet — and for an owner who hasn't set up a bot.
+    """
+    if notification.sent_at is None:
+        return
+    send_telegram_message(f"{notification.title}\n\n{notification.body}")

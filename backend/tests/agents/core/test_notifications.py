@@ -1,9 +1,12 @@
+import uuid
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
 
-from app.agents.core.notifications import is_quiet_hour, should_deliver_now
+from app.agents.core.notifications import deliver, is_quiet_hour, should_deliver_now
+from app.agents.models import Notification
 from tests.utils.agent import create_test_agent
 
 MADRID = ZoneInfo("Europe/Madrid")
@@ -74,3 +77,35 @@ def test_quiet_hours_respects_agent_own_timezone(db: Session) -> None:
     now_in_madrid_evening = datetime(2026, 12, 9, 23, 0, tzinfo=MADRID)
 
     assert is_quiet_hour(agent, now_in_madrid_evening) is False
+
+
+def test_deliver_echoes_to_telegram_when_sent_now() -> None:
+    notification = Notification(
+        agent_id=uuid.uuid4(),
+        run_id=uuid.uuid4(),
+        title="Centinela: notify_stalled_agents",
+        body="Meteo has gone quiet.",
+        sent_at=datetime(2026, 12, 9, 9, 30, tzinfo=MADRID),
+    )
+
+    with patch("app.agents.core.notifications.send_telegram_message") as mock_send:
+        deliver(notification)
+
+    mock_send.assert_called_once_with(
+        "Centinela: notify_stalled_agents\n\nMeteo has gone quiet."
+    )
+
+
+def test_deliver_is_a_no_op_for_a_queued_digest_notification() -> None:
+    notification = Notification(
+        agent_id=uuid.uuid4(),
+        run_id=uuid.uuid4(),
+        title="Title",
+        body="Body",
+        sent_at=None,
+    )
+
+    with patch("app.agents.core.notifications.send_telegram_message") as mock_send:
+        deliver(notification)
+
+    mock_send.assert_not_called()

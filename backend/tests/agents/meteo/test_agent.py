@@ -66,6 +66,10 @@ def test_run_meteo_fails_when_network_is_unavailable(
     db.refresh(meteo_agent)
     assert meteo_agent.status == "error"
 
-    steps = db.exec(select(AgentRunStep).where(AgentRunStep.run_id == run.id)).all()
+    steps = db.exec(
+        select(AgentRunStep)
+        .where(AgentRunStep.run_id == run.id)
+        .order_by(col(AgentRunStep.started_at))
+    ).all()
     assert [s.name for s in steps] == ["Load configuration", "Fetch forecast"]
     assert steps[-1].status == "failed"

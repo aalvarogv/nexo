@@ -12,11 +12,9 @@
 - **Schedule:** once a day, at a configurable local time (default **09:00, Europe/Madrid**). See ADR 0003 for how this runs in production (GitHub Actions) versus locally (in-process scheduler) and the duplicate/orphan-run safeguards shared by every agent.
 - **Event (background refresh):** when the dashboard loads and the cached snapshot is older than a configurable threshold (default **60 minutes**), the WeatherCard shows the stale snapshot immediately, with its age, and triggers a background run; the card updates itself once it finishes. *Not implemented yet — ships with the WeatherCard migration off the `/weather/` bridge (see ADR 0002).*
 - **Manual:** "Run now" from the agent detail page.
-- **Config change:** changing the location triggers an immediate run.
 
 ### Inputs
-- **Location** (config): default **Madrid, Spain**. The owner can search and pick any place by name.
-  - Place search uses the Open-Meteo Geocoding API (free, no key). The selected place is stored with its name, country, latitude, longitude and timezone.
+- **Location** (config): default **Madrid, Spain**, stored in `Agent.config["location"]` (name, country, latitude, longitude, timezone). No UI to change it yet — see "Future improvements".
 - **Forecast source:** Open-Meteo Forecast API (free, no key), `forecast_days=3`, in the location's timezone.
 
 ### Data fetched
@@ -64,14 +62,17 @@ Today also includes the **current** temperature, apparent temperature and condit
   - Tabs or segmented control: **Today · Tomorrow · Day after**. Today is selected by default.
   - Per day: summary (min/max temperature, feels-like min/max, total precipitation, max rain probability, conditions).
   - Hourly chart: temperature and feels-like lines, precipitation probability as bars.
-  - Location selector with search; Madrid by default.
 - **Agents section:** Meteo appears under Environment with status, current step, last/next run and success rate.
 
 ## 3. Acceptance criteria
 
 - With the default configuration, Nexo shows the forecast for Madrid for today, tomorrow and the day after, including temperature, feels-like and precipitation.
-- Changing the location to another city updates the forecast within one run and persists after restarting the app.
 - Each run appears in the agent's history with its steps, duration and status.
 - Disconnecting the network produces a failed run with a clear error, and the UI keeps the last snapshot with its timestamp.
 - Meteo never sends messages or creates approvals.
-- Tests cover: geocoding selection, forecast normalisation (with recorded API responses, no live calls), failure handling and the API endpoint returning the latest snapshot.
+- Tests cover: forecast normalisation (with recorded API responses, no live calls), failure handling and the API endpoint returning the latest snapshot.
+
+## 4. Future improvements
+
+- **Location selector:** let the owner search and pick any place by name, using the Open-Meteo Geocoding API (free, no key). The selected place would be stored the same way (name, country, latitude, longitude, timezone) in `Agent.config["location"]`.
+- **Config change triggers a run:** once the selector above exists, changing the location should trigger an immediate run so the forecast updates without waiting for the next scheduled run.

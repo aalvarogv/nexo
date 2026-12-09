@@ -99,7 +99,19 @@ docker compose watch
 
 The untracked `.env` file (copy `.env.example` to create it) contains local development defaults, passwords, and other configuration. Its hostnames use `localhost` for processes running on your machine. Docker Compose overrides hostnames such as the database and SMTP server with their Compose service names.
 
-`.env` is never committed. Deployment configuration will be documented once Phase 3 of the roadmap (deployment) is implemented.
+`.env` is never committed. Deployment configuration (frontend on Cloudflare Workers, backend on Render, Postgres on Neon) is documented in [ADR 0001](./docs/decisions/0001-free-tier-hosting.md); see the root [README](./README.md#deployment) for a summary.
+
+## Resetting the Local Database
+
+Playwright e2e tests currently run against the same database as interactive local development, so running them repeatedly leaves behind throwaway users and tasks. To start from an empty database:
+
+```bash
+docker compose down -v
+docker compose run --rm backend bash scripts/prestart.sh
+docker compose watch
+```
+
+`down -v` removes the `app-db-data` volume entirely; `prestart.sh` recreates the schema and the first superuser on the next start.
 
 ## Pre-commit Hooks and Code Linting
 

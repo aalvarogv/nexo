@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTriggerAgentScheduleData, agentsTriggerAgentScheduleErrors, agentsTriggerAgentScheduleResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTriggerAgentScheduleData, agentsTriggerAgentScheduleErrors, agentsTriggerAgentScheduleResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -390,6 +390,42 @@ export class AgentsService {
     }
     
     /**
+     * Read Agents Overview
+     */
+    public static readAgentsOverview<ThrowOnError extends boolean = true>(options?: Options<agentsReadAgentsOverviewData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadAgentsOverviewResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/overview',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Notifications
+     */
+    public static readNotifications<ThrowOnError extends boolean = true>(options?: Options<agentsReadNotificationsData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadNotificationsResponses, agentsReadNotificationsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/notifications',
+            ...options
+        });
+    }
+    
+    /**
+     * Mark Notification Read
+     */
+    public static markNotificationRead<ThrowOnError extends boolean = true>(options: Options<agentsMarkNotificationReadData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsMarkNotificationReadResponses, agentsMarkNotificationReadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/notifications/{notification_id}/read',
+            ...options
+        });
+    }
+    
+    /**
      * Read Agent
      */
     public static readAgent<ThrowOnError extends boolean = true>(options: Options<agentsReadAgentData, ThrowOnError>) {
@@ -520,14 +556,35 @@ export class PrivateService {
     /**
      * Seed Agent Run
      *
-     * Seed a succeeded run with a fixed output, so e2e tests can render an
-     * agent's data without ever calling the real third-party API it fetches
-     * from (see docs/decisions/0002-weather-endpoint-as-temporary-bridge.md).
+     * Seed a run — with its steps and proposed actions — so e2e tests can
+     * render an agent's run history without ever calling the real agent code
+     * (originally for Meteo's forecast, see
+     * docs/decisions/0002-weather-endpoint-as-temporary-bridge.md; extended
+     * for the Agents UI's run detail view).
      */
     public static seedAgentRun<ThrowOnError extends boolean = true>(options: Options<privateSeedAgentRunData, ThrowOnError>) {
         return (options.client ?? client).post<privateSeedAgentRunResponses, privateSeedAgentRunErrors, ThrowOnError>({
             responseType: 'json',
             url: '/api/v1/private/agents/{slug}/seed-run',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Seed Notification
+     *
+     * Seeds a delivered in-app notification (and the minimal run it has to
+     * reference), for e2e tests of the notification bell (see
+     * docs/design/ui-guidelines.md "Notification bell").
+     */
+    public static seedNotification<ThrowOnError extends boolean = true>(options: Options<privateSeedNotificationData, ThrowOnError>) {
+        return (options.client ?? client).post<privateSeedNotificationResponses, privateSeedNotificationErrors, ThrowOnError>({
+            responseType: 'json',
+            url: '/api/v1/private/agents/{slug}/seed-notification',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

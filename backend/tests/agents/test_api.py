@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.runner import StepLogger
 from app.agents.meteo import client as meteo_client
-from app.agents.models import Agent, AgentRun, Department
+from app.agents.models import Agent, AgentRun, Department, Notification
 from app.core.config import settings
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
@@ -51,6 +51,30 @@ def test_read_agents_includes_meteo(
     assert response.status_code == 200
     slugs = [a["slug"] for a in response.json()["data"]]
     assert "meteo" in slugs
+
+
+def test_read_agents_overview_includes_meteo_with_computed_fields(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    agent = _meteo_agent(db)
+    db.add(
+        AgentRun(
+            agent_id=agent.id,
+            trigger="manual",
+            status="succeeded",
+            finished_at=get_datetime_utc(),
+        )
+    )
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/overview", headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    meteo = next(a for a in response.json()["data"] if a["slug"] == "meteo")
+    assert meteo["last_run_status"] == "succeeded"
+    assert meteo["last_run_at"] is not None
+    assert meteo["current_step"] is None
 
 
 def test_read_agent_not_found(
@@ -126,6 +150,12 @@ def test_run_agent_now(
     )
     assert run_response.status_code == 200
     assert len(run_response.json()["steps"]) == 4
+    proposed_actions = run_response.json()["proposed_actions"]
+    assert [a["action_type"] for a in proposed_actions] == [
+        "fetch_forecast",
+        "store_forecast_snapshot",
+    ]
+    assert all(a["decision"] in ("informed", "executed") for a in proposed_actions)
 
 
 def test_run_agent_rejects_when_paused(
@@ -405,3 +435,75 @@ def test_refresh_in_cooldown_is_a_noop(
     assert response.status_code == 200
     assert response.json()["status"] == "fresh"
     assert _run_count(db, agent) == 1
+
+
+def test_notifications_require_auth(client: TestClient) -> None:
+    response = client.get(f"{settings.API_V1_STR}/agents/notifications")
+    assert response.status_code == 401
+
+
+def test_read_notifications_reports_unread_count(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    # Other tests leave their own Notification rows behind (the db fixture
+    # only cleans up at the end of the whole run), so this asserts the
+    # *delta* a fresh unread notification makes, not an absolute count.
+    before = client.get(
+        f"{settings.API_V1_STR}/agents/notifications", headers=superuser_token_headers
+    ).json()
+
+    agent = _meteo_agent(db)
+    run = AgentRun(agent_id=agent.id, trigger="manual", status="succeeded")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    db.add(
+        Notification(
+            agent_id=agent.id, run_id=run.id, title="Unread", body="unread body"
+        )
+    )
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/notifications", headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == before["count"] + 1
+    assert body["unread_count"] == before["unread_count"] + 1
+
+
+def test_mark_notification_read(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    agent = _meteo_agent(db)
+    run = AgentRun(agent_id=agent.id, trigger="manual", status="succeeded")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    notification = Notification(
+        agent_id=agent.id, run_id=run.id, title="Title", body="Body"
+    )
+    db.add(notification)
+    db.commit()
+    db.refresh(notification)
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/notifications/{notification.id}/read",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["read_at"] is not None
+
+    db.refresh(notification)
+    assert notification.read_at is not None
+
+
+def test_mark_notification_read_unknown_id(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/notifications/{uuid.uuid4()}/read",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 404

@@ -19,6 +19,8 @@ import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTasksRouteImport } from './routes/_layout/tasks'
 import { Route as LayoutWeatherRouteImport } from './routes/_layout/weather'
+import { Route as LayoutAgentsIndexRouteImport } from './routes/_layout/agents/index'
+import { Route as LayoutAgentsAgentIdRouteImport } from './routes/_layout/agents/$agentId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -69,6 +71,16 @@ const LayoutWeatherRoute = LayoutWeatherRouteImport.update({
   path: '/weather',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAgentsIndexRoute = LayoutAgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAgentsAgentIdRoute = LayoutAgentsAgentIdRouteImport.update({
+  id: '/agents/$agentId',
+  path: '/agents/$agentId',
+  getParentRoute: () => LayoutRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -80,6 +92,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof LayoutSettingsRoute
   '/tasks': typeof LayoutTasksRoute
   '/weather': typeof LayoutWeatherRoute
+  '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
+  '/agents/': typeof LayoutAgentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -91,6 +105,8 @@ export interface FileRoutesByTo {
   '/tasks': typeof LayoutTasksRoute
   '/weather': typeof LayoutWeatherRoute
   '/': typeof LayoutIndexRoute
+  '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
+  '/agents': typeof LayoutAgentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -104,6 +120,8 @@ export interface FileRoutesById {
   '/_layout/tasks': typeof LayoutTasksRoute
   '/_layout/weather': typeof LayoutWeatherRoute
   '/_layout/': typeof LayoutIndexRoute
+  '/_layout/agents/$agentId': typeof LayoutAgentsAgentIdRoute
+  '/_layout/agents/': typeof LayoutAgentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -117,6 +135,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/tasks'
     | '/weather'
+    | '/agents/$agentId'
+    | '/agents/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -128,6 +148,8 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/weather'
     | '/'
+    | '/agents/$agentId'
+    | '/agents'
   id:
     | '__root__'
     | '/_layout'
@@ -140,6 +162,8 @@ export interface FileRouteTypes {
     | '/_layout/tasks'
     | '/_layout/weather'
     | '/_layout/'
+    | '/_layout/agents/$agentId'
+    | '/_layout/agents/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -222,6 +246,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutWeatherRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/agents/': {
+      id: '/_layout/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof LayoutAgentsIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/agents/$agentId': {
+      id: '/_layout/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/agents/$agentId'
+      preLoaderRoute: typeof LayoutAgentsAgentIdRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
@@ -231,6 +269,8 @@ interface LayoutRouteChildren {
   LayoutTasksRoute: typeof LayoutTasksRoute
   LayoutWeatherRoute: typeof LayoutWeatherRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutAgentsAgentIdRoute: typeof LayoutAgentsAgentIdRoute
+  LayoutAgentsIndexRoute: typeof LayoutAgentsIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -239,6 +279,8 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutTasksRoute: LayoutTasksRoute,
   LayoutWeatherRoute: LayoutWeatherRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutAgentsAgentIdRoute: LayoutAgentsAgentIdRoute,
+  LayoutAgentsIndexRoute: LayoutAgentsIndexRoute,
 }
 
 const LayoutRouteWithChildren =

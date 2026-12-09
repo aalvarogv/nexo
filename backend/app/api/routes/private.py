@@ -4,7 +4,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
-from app.agents.models import Agent, AgentRun
+from app.agents.models import (
+    Agent,
+    AgentRun,
+    AgentRunStep,
+    Notification,
+    ProposedAction,
+)
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
 from app.models import (
@@ -41,8 +47,28 @@ def create_user(user_in: PrivateUserCreate, session: SessionDep) -> Any:
     return user
 
 
+class PrivateAgentRunStepCreate(BaseModel):
+    name: str
+    status: str = "succeeded"
+    detail: str | None = None
+
+
+class PrivateAgentProposedActionCreate(BaseModel):
+    action_type: str
+    payload_summary: str | None = None
+    autonomy_level: int
+    decision: str
+    executed: bool = True
+
+
 class PrivateAgentRunCreate(BaseModel):
-    output: dict[str, Any]
+    output: dict[str, Any] | None = None
+    trigger: str = "manual"
+    status: str = "succeeded"
+    error: str | None = None
+    summary: str | None = None
+    steps: list[PrivateAgentRunStepCreate] = []
+    proposed_actions: list[PrivateAgentProposedActionCreate] = []
 
 
 @router.post("/agents/{slug}/seed-run")
@@ -50,22 +76,93 @@ def seed_agent_run(
     slug: str, run_in: PrivateAgentRunCreate, session: SessionDep
 ) -> Any:
     """
-    Seed a succeeded run with a fixed output, so e2e tests can render an
-    agent's data without ever calling the real third-party API it fetches
-    from (see docs/decisions/0002-weather-endpoint-as-temporary-bridge.md).
+    Seed a run — with its steps and proposed actions — so e2e tests can
+    render an agent's run history without ever calling the real agent code
+    (originally for Meteo's forecast, see
+    docs/decisions/0002-weather-endpoint-as-temporary-bridge.md; extended
+    for the Agents UI's run detail view).
     """
     agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
+    now = get_datetime_utc()
     run = AgentRun(
         agent_id=agent.id,
-        trigger="manual",
-        status="succeeded",
-        finished_at=get_datetime_utc(),
+        trigger=run_in.trigger,
+        status=run_in.status,
+        finished_at=now if run_in.status != "running" else None,
+        error=run_in.error,
+        summary=run_in.summary,
         output=run_in.output,
     )
     session.add(run)
+    session.commit()
+    session.refresh(run)
+
+    for step_in in run_in.steps:
+        session.add(
+            AgentRunStep(
+                run_id=run.id,
+                name=step_in.name,
+                status=step_in.status,
+                finished_at=now if step_in.status != "running" else None,
+                detail=step_in.detail,
+            )
+        )
+
+    for action_in in run_in.proposed_actions:
+        session.add(
+            ProposedAction(
+                run_id=run.id,
+                action_type=action_in.action_type,
+                payload_summary=action_in.payload_summary,
+                autonomy_level=action_in.autonomy_level,
+                decision=action_in.decision,
+                executed_at=now if action_in.executed else None,
+            )
+        )
+
+    session.commit()
+
+    return {"ok": True, "run_id": str(run.id)}
+
+
+class PrivateNotificationCreate(BaseModel):
+    title: str
+    body: str
+    read: bool = False
+
+
+@router.post("/agents/{slug}/seed-notification")
+def seed_notification(
+    slug: str, notification_in: PrivateNotificationCreate, session: SessionDep
+) -> Any:
+    """Seeds a delivered in-app notification (and the minimal run it has to
+    reference), for e2e tests of the notification bell (see
+    docs/design/ui-guidelines.md "Notification bell").
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    now = get_datetime_utc()
+    run = AgentRun(
+        agent_id=agent.id, trigger="manual", status="succeeded", finished_at=now
+    )
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+
+    notification = Notification(
+        agent_id=agent.id,
+        run_id=run.id,
+        title=notification_in.title,
+        body=notification_in.body,
+        sent_at=now,
+        read_at=now if notification_in.read else None,
+    )
+    session.add(notification)
     session.commit()
 
     return {"ok": True}

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -54,6 +54,33 @@ def is_due(
         return False
 
     return True
+
+
+def next_scheduled_at(
+    agent: Agent, now: datetime, last_successful_schedule_run: AgentRun | None
+) -> datetime | None:
+    """When `agent`'s schedule trigger will next fire, for display only.
+
+    `None` means the agent has no schedule configured at all (manual/event
+    only) — not that it's overdue. An overdue agent (due now but not run
+    yet today, e.g. the scheduler hasn't caught up) reports *now* rather
+    than a time in the past.
+    """
+    if agent.schedule is None:
+        return None
+
+    schedule = _schedule(agent)
+    tz = ZoneInfo(schedule["timezone"])
+    hour, minute = (int(part) for part in schedule["daily_at"].split(":"))
+    local_now = now.astimezone(tz)
+
+    if is_due(agent, now, last_successful_schedule_run):
+        return now
+
+    next_local = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if next_local <= local_now:
+        next_local += timedelta(days=1)
+    return next_local.astimezone(UTC)
 
 
 @dataclass

@@ -101,6 +101,17 @@ The untracked `.env` file (copy `.env.example` to create it) contains local deve
 
 `.env` is never committed. Deployment configuration (frontend on Cloudflare Workers, backend on Render, Postgres on Neon) is documented in [ADR 0001](./docs/decisions/0001-free-tier-hosting.md); see the root [README](./README.md#deployment) for a summary.
 
+## Telegram Notifications (Optional)
+
+Agent notifications always show up in-app (the bell in the header). They can also be echoed to Telegram — see [ADR 0005](./docs/decisions/0005-telegram-notifications.md). Leaving this unset is fine; nothing else depends on it.
+
+To set it up:
+
+1. Message [@BotFather](https://t.me/BotFather) on Telegram, send `/newbot`, and follow the prompts. It replies with a bot token.
+2. Send your new bot any message (bots can't message you first).
+3. Visit `https://api.telegram.org/bot<token>/getUpdates` in a browser and read `message.chat.id` from the JSON response — that's your chat id.
+4. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` and restart the backend.
+
 ## Resetting the Local Database
 
 Playwright e2e tests currently run against the same database as interactive local development, so running them repeatedly leaves behind throwaway users and tasks. To start from an empty database:

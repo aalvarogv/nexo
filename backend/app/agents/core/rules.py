@@ -15,7 +15,7 @@ from typing import TypeVar
 
 from sqlmodel import Session
 
-from app.agents.core.notifications import should_deliver_now
+from app.agents.core.notifications import deliver, should_deliver_now
 from app.agents.models import Agent, AgentRun, Notification, ProposedAction
 from app.models import get_datetime_utc
 
@@ -68,7 +68,9 @@ class ProposedActionGate:
         self._session.add(self.proposed_action)
 
         if self._notify_on_success:
-            self._session.add(self._build_notification(now))
+            notification = self._build_notification(now)
+            self._session.add(notification)
+            deliver(notification)
 
         self._session.commit()
         return result

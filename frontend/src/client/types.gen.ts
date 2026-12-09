@@ -5,6 +5,88 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentOverviewPublic
+ */
+export type AgentOverviewPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Department Id
+     */
+    department_id: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Schedule
+     */
+    schedule: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Config
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Autonomy
+     */
+    autonomy: {
+        [key: string]: unknown;
+    };
+    /**
+     * Limits
+     */
+    limits: {
+        [key: string]: unknown;
+    };
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Current Step
+     */
+    current_step: string | null;
+    /**
+     * Last Run At
+     */
+    last_run_at: string | null;
+    /**
+     * Last Run Status
+     */
+    last_run_status: string | null;
+    /**
+     * Next Run At
+     */
+    next_run_at: string | null;
+    /**
+     * Success Rate 7D
+     */
+    success_rate_7d: number | null;
+};
+
+/**
  * AgentPublic
  */
 export type AgentPublic = {
@@ -200,6 +282,10 @@ export type AgentRunWithSteps = {
      * Steps
      */
     steps: Array<AgentRunStepPublic>;
+    /**
+     * Proposed Actions
+     */
+    proposed_actions: Array<ProposedActionPublic>;
 };
 
 /**
@@ -252,6 +338,20 @@ export type AgentUpdate = {
     config?: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * AgentsOverviewPublic
+ */
+export type AgentsOverviewPublic = {
+    /**
+     * Data
+     */
+    data: Array<AgentOverviewPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -517,15 +617,161 @@ export type NewPassword = {
 };
 
 /**
+ * NotificationPublic
+ */
+export type NotificationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Sent At
+     */
+    sent_at: string | null;
+    /**
+     * Read At
+     */
+    read_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * NotificationsPublic
+ */
+export type NotificationsPublic = {
+    /**
+     * Data
+     */
+    data: Array<NotificationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Unread Count
+     */
+    unread_count: number;
+};
+
+/**
+ * PrivateAgentProposedActionCreate
+ */
+export type PrivateAgentProposedActionCreate = {
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Payload Summary
+     */
+    payload_summary?: string | null;
+    /**
+     * Autonomy Level
+     */
+    autonomy_level: number;
+    /**
+     * Decision
+     */
+    decision: string;
+    /**
+     * Executed
+     */
+    executed?: boolean;
+};
+
+/**
  * PrivateAgentRunCreate
  */
 export type PrivateAgentRunCreate = {
     /**
      * Output
      */
-    output: {
+    output?: {
         [key: string]: unknown;
-    };
+    } | null;
+    /**
+     * Trigger
+     */
+    trigger?: string;
+    /**
+     * Status
+     */
+    status?: string;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Summary
+     */
+    summary?: string | null;
+    /**
+     * Steps
+     */
+    steps?: Array<PrivateAgentRunStepCreate>;
+    /**
+     * Proposed Actions
+     */
+    proposed_actions?: Array<PrivateAgentProposedActionCreate>;
+};
+
+/**
+ * PrivateAgentRunStepCreate
+ */
+export type PrivateAgentRunStepCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status?: string;
+    /**
+     * Detail
+     */
+    detail?: string | null;
+};
+
+/**
+ * PrivateNotificationCreate
+ */
+export type PrivateNotificationCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Read
+     */
+    read?: boolean;
 };
 
 /**
@@ -548,6 +794,44 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ProposedActionPublic
+ */
+export type ProposedActionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Payload Summary
+     */
+    payload_summary: string | null;
+    /**
+     * Autonomy Level
+     */
+    autonomy_level: number;
+    /**
+     * Decision
+     */
+    decision: string;
+    /**
+     * Executed At
+     */
+    executed_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
 };
 
 /**
@@ -1437,6 +1721,86 @@ export type agentsReadAgentsResponses = {
 
 export type agentsReadAgentsResponse = agentsReadAgentsResponses[keyof agentsReadAgentsResponses];
 
+export type agentsReadAgentsOverviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/overview';
+};
+
+export type agentsReadAgentsOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentsOverviewPublic;
+};
+
+export type agentsReadAgentsOverviewResponse = agentsReadAgentsOverviewResponses[keyof agentsReadAgentsOverviewResponses];
+
+export type agentsReadNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/notifications';
+};
+
+export type agentsReadNotificationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadNotificationsError = agentsReadNotificationsErrors[keyof agentsReadNotificationsErrors];
+
+export type agentsReadNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationsPublic;
+};
+
+export type agentsReadNotificationsResponse = agentsReadNotificationsResponses[keyof agentsReadNotificationsResponses];
+
+export type agentsMarkNotificationReadData = {
+    body?: never;
+    path: {
+        /**
+         * Notification Id
+         */
+        notification_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/notifications/{notification_id}/read';
+};
+
+export type agentsMarkNotificationReadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsMarkNotificationReadError = agentsMarkNotificationReadErrors[keyof agentsMarkNotificationReadErrors];
+
+export type agentsMarkNotificationReadResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationPublic;
+};
+
+export type agentsMarkNotificationReadResponse = agentsMarkNotificationReadResponses[keyof agentsMarkNotificationReadResponses];
+
 export type agentsReadAgentData = {
     body?: never;
     path: {
@@ -1721,6 +2085,36 @@ export type privateSeedAgentRunError = privateSeedAgentRunErrors[keyof privateSe
 export type privateSeedAgentRunResponses = {
     /**
      * Response Private-Seed Agent Run
+     *
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type privateSeedNotificationData = {
+    body: PrivateNotificationCreate;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/private/agents/{slug}/seed-notification';
+};
+
+export type privateSeedNotificationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedNotificationError = privateSeedNotificationErrors[keyof privateSeedNotificationErrors];
+
+export type privateSeedNotificationResponses = {
+    /**
+     * Response Private-Seed Notification
      *
      * Successful Response
      */

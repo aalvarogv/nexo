@@ -61,7 +61,16 @@ class AgentRun(SQLModel, table=True):
     output: dict[str, Any] | None = Field(default=None, sa_type=JSON)
 
     agent: Agent | None = Relationship(back_populates="runs")
-    steps: list[AgentRunStep] = Relationship(back_populates="run", cascade_delete=True)
+    steps: list[AgentRunStep] = Relationship(
+        back_populates="run",
+        cascade_delete=True,
+        sa_relationship_kwargs={"order_by": "AgentRunStep.started_at"},
+    )
+    proposed_actions: list[ProposedAction] = Relationship(
+        back_populates="run",
+        cascade_delete=True,
+        sa_relationship_kwargs={"order_by": "ProposedAction.created_at"},
+    )
 
 
 class AgentRunStep(SQLModel, table=True):
@@ -99,6 +108,8 @@ class ProposedAction(SQLModel, table=True):
     decision: str = Field(max_length=20)
     executed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=get_datetime_utc)
+
+    run: AgentRun | None = Relationship(back_populates="proposed_actions")
 
 
 class Notification(SQLModel, table=True):
@@ -192,8 +203,20 @@ class AgentRunStepPublic(SQLModel):
     detail: str | None
 
 
+class ProposedActionPublic(SQLModel):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    action_type: str
+    payload_summary: str | None
+    autonomy_level: int
+    decision: str
+    executed_at: datetime | None
+    created_at: datetime
+
+
 class AgentRunWithSteps(AgentRunPublic):
     steps: list[AgentRunStepPublic]
+    proposed_actions: list[ProposedActionPublic]
 
 
 class AgentScheduledTriggerResult(SQLModel):
@@ -204,3 +227,38 @@ class AgentScheduledTriggerResult(SQLModel):
 
 class AgentRefreshResult(SQLModel):
     status: str  # "fresh" | "running" | "refreshing"
+
+
+# Overview: AgentPublic plus the computed fields the Agents overview page
+# needs (architecture.md §10) — computed on read, never stored.
+class AgentOverviewPublic(AgentPublic):
+    current_step: str | None
+    last_run_at: datetime | None
+    last_run_status: str | None
+    next_run_at: datetime | None
+    # succeeded / (succeeded + failed) over the last 7 days; None if there
+    # were no finished runs in that window at all (not the same as 0%).
+    success_rate_7d: float | None
+
+
+class AgentsOverviewPublic(SQLModel):
+    data: list[AgentOverviewPublic]
+    count: int
+
+
+class NotificationPublic(SQLModel):
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    run_id: uuid.UUID
+    channel: str
+    title: str
+    body: str
+    sent_at: datetime | None
+    read_at: datetime | None
+    created_at: datetime
+
+
+class NotificationsPublic(SQLModel):
+    data: list[NotificationPublic]
+    count: int
+    unread_count: int

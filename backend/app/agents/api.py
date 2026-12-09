@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlmodel import Session, col, func, select
 
+from app.agents.core.overview import build_overview
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
     AgentCooldownError,
@@ -24,11 +25,15 @@ from app.agents.models import (
     AgentRunsPublic,
     AgentRunWithSteps,
     AgentScheduledTriggerResult,
+    AgentsOverviewPublic,
     AgentsPublic,
     AgentUpdate,
     Department,
     DepartmentPublic,
     DepartmentsPublic,
+    Notification,
+    NotificationPublic,
+    NotificationsPublic,
 )
 from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
 from app.core.db import engine
@@ -54,6 +59,55 @@ def read_agents(session: SessionDep, _current_user: CurrentUser) -> Any:
     agents = session.exec(select(Agent).order_by(col(Agent.name))).all()
     data = [AgentPublic.model_validate(a) for a in agents]
     return AgentsPublic(data=data, count=len(data))
+
+
+@router.get("/overview", response_model=AgentsOverviewPublic)
+def read_agents_overview(session: SessionDep, _current_user: CurrentUser) -> Any:
+    agents = session.exec(select(Agent).order_by(col(Agent.name))).all()
+    data = [build_overview(session, agent) for agent in agents]
+    return AgentsOverviewPublic(data=data, count=len(data))
+
+
+# Registered before /{agent_id}: FastAPI matches path segments as plain
+# strings before validating their type, so a literal route with the same
+# depth must come first or "notifications" gets fed to agent_id and 422s.
+@router.get("/notifications", response_model=NotificationsPublic)
+def read_notifications(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    skip: int = 0,
+    limit: int = 20,
+) -> Any:
+    count_statement = select(func.count()).select_from(Notification)
+    count = session.exec(count_statement).one()
+    unread_count = session.exec(
+        select(func.count())
+        .select_from(Notification)
+        .where(col(Notification.read_at).is_(None))
+    ).one()
+    notifications = session.exec(
+        select(Notification)
+        .order_by(col(Notification.created_at).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    data = [NotificationPublic.model_validate(n) for n in notifications]
+    return NotificationsPublic(data=data, count=count, unread_count=unread_count)
+
+
+@router.post("/notifications/{notification_id}/read", response_model=NotificationPublic)
+def mark_notification_read(
+    session: SessionDep, _current_user: CurrentUser, notification_id: uuid.UUID
+) -> Any:
+    notification = session.get(Notification, notification_id)
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    if notification.read_at is None:
+        notification.read_at = get_datetime_utc()
+        session.add(notification)
+        session.commit()
+        session.refresh(notification)
+    return notification
 
 
 @router.get("/{agent_id}", response_model=AgentPublic)

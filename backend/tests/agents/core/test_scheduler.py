@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
 
-from app.agents.core.scheduler import is_due
+from app.agents.core.scheduler import is_due, next_scheduled_at
 from app.agents.models import AgentRun
 from tests.utils.agent import create_test_agent
 
@@ -52,3 +52,38 @@ def test_is_due_true_when_last_run_was_yesterday(db: Session) -> None:
     last_run = _succeeded_run(_madrid(2026, 12, 9, 9, 5))
 
     assert is_due(agent, now, last_run) is True
+
+
+def test_next_scheduled_at_is_none_without_a_schedule(db: Session) -> None:
+    agent = create_test_agent(db, schedule=None)
+    now = _madrid(2026, 12, 10, 9, 30)
+
+    assert next_scheduled_at(agent, now, None) is None
+
+
+def test_next_scheduled_at_is_later_today_before_daily_at(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    now = _madrid(2026, 12, 10, 8, 0)
+
+    next_run = next_scheduled_at(agent, now, None)
+
+    assert next_run is not None
+    assert next_run.astimezone(MADRID) == _madrid(2026, 12, 10, 9, 0)
+
+
+def test_next_scheduled_at_is_now_when_overdue(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    now = _madrid(2026, 12, 10, 9, 30)
+
+    assert next_scheduled_at(agent, now, None) == now
+
+
+def test_next_scheduled_at_is_tomorrow_once_already_run_today(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    now = _madrid(2026, 12, 10, 9, 30)
+    last_run = _succeeded_run(_madrid(2026, 12, 10, 9, 5))
+
+    next_run = next_scheduled_at(agent, now, last_run)
+
+    assert next_run is not None
+    assert next_run.astimezone(MADRID) == _madrid(2026, 12, 11, 9, 0)

@@ -81,6 +81,12 @@ A segmented control switching between **Today · Tomorrow · Day after** inside 
 ### Hourly chart
 A combined line + bar chart for one day's hourly detail: a solid line in the screen's domain accent for the primary metric (e.g. temperature), a lighter or dashed line in the same accent for a secondary metric (e.g. feels-like), and a bar series in a neutral muted colour for a different unit (e.g. rain probability) on its own axis — never a second saturated accent, per "few colours used with intent" (§1). Shows a skeleton with the same layout while loading (see "Skeleton states").
 
+### AgentCard
+One agent's status at a glance, carrying its **department** colour the same way `MetricCard` carries a domain colour ("Intensity by theme" above applies the same way). Shows: status (idle, running, paused, error — a status badge, never colour alone), current step while running, last/next run, and one key metric. Cards group under a department heading; a department with no agents yet is omitted rather than shown empty.
+
+### Notification bell
+A header icon with a small unread-count badge, opening a dropdown of recent notifications (title, body, relative time). Opening it does not silently mark everything read — each notification is marked read individually (tap/click), so the badge only clears for what was actually seen.
+
 ### Skeleton states
 Every component that loads data shows a skeleton with the same layout while loading. The deployed backend may take time to wake up, so loading states are a first-class part of the design, not an afterthought.
 
@@ -89,7 +95,7 @@ Every list and card has a friendly empty state ("No events today") and a clear e
 
 ## 4. Navigation and layout
 
-- **Mobile:** bottom tab bar with the main sections (Today, Agenda, Tasks, Mail, More). Large touch targets (minimum 44 × 44 px). Respect iPhone safe areas.
+- **Mobile:** fixed bottom tab bar with three permanent destinations plus a **More** button that opens the full nav as a sheet (see ADR 0004 for why only three, and why More reuses the sidebar rather than being its own component). Large touch targets (minimum 44 × 44 px). Respect iPhone safe areas (`env(safe-area-inset-bottom)`).
 - **Desktop:** sidebar navigation; content in a responsive grid of cards.
 - One primary action per screen (e.g. "Add task"), easy to reach with the thumb on mobile.
 

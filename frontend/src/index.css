@@ -38,6 +38,8 @@
   --color-domain-habits: var(--domain-habits);
   --color-domain-money: var(--domain-money);
   --color-domain-plans: var(--domain-plans);
+  --color-domain-business: var(--domain-business);
+  --color-domain-system: var(--domain-system);
   --color-domain-agenda-fill: var(--domain-agenda-fill);
   --color-domain-tasks-fill: var(--domain-tasks-fill);
   --color-domain-mail-fill: var(--domain-mail-fill);
@@ -45,6 +47,8 @@
   --color-domain-habits-fill: var(--domain-habits-fill);
   --color-domain-money-fill: var(--domain-money-fill);
   --color-domain-plans-fill: var(--domain-plans-fill);
+  --color-domain-business-fill: var(--domain-business-fill);
+  --color-domain-system-fill: var(--domain-system-fill);
   --color-domain-fill-foreground: var(--domain-fill-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -88,6 +92,8 @@
   --domain-habits: oklch(0.55 0.14 145);
   --domain-money: oklch(0.55 0.11 180);
   --domain-plans: oklch(0.55 0.15 10);
+  --domain-business: oklch(0.6 0.14 55);
+  --domain-system: oklch(0.55 0 0);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.5982 0.10687 182.4689);
@@ -129,6 +135,8 @@
   --domain-habits: oklch(0.7 0.1 145);
   --domain-money: oklch(0.7 0.08 180);
   --domain-plans: oklch(0.7 0.1 10);
+  --domain-business: oklch(0.72 0.12 55);
+  --domain-system: oklch(0.7 0 0);
   --domain-agenda-fill: oklch(0.42 0.12 255);
   --domain-tasks-fill: oklch(0.5 0.15 70);
   --domain-mail-fill: oklch(0.42 0.13 300);
@@ -136,6 +144,8 @@
   --domain-habits-fill: oklch(0.42 0.12 145);
   --domain-money-fill: oklch(0.42 0.1 180);
   --domain-plans-fill: oklch(0.42 0.13 10);
+  --domain-business-fill: oklch(0.45 0.1 55);
+  --domain-system-fill: oklch(0.32 0 0);
   --domain-fill-foreground: oklch(0.96 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);

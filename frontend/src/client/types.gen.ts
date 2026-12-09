@@ -321,6 +321,64 @@ export type AgentScheduledTriggerResult = {
 };
 
 /**
+ * AgentStatsPublic
+ */
+export type AgentStatsPublic = {
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Agent Name
+     */
+    agent_name: string;
+    /**
+     * Department Id
+     */
+    department_id: string;
+    /**
+     * Department Name
+     */
+    department_name: string;
+    /**
+     * Runs Count
+     */
+    runs_count: number;
+    /**
+     * Executed Actions Count
+     */
+    executed_actions_count: number;
+    /**
+     * Success Rate
+     */
+    success_rate: number | null;
+    /**
+     * Avg Duration Seconds
+     */
+    avg_duration_seconds: number | null;
+    /**
+     * Denied Actions Count
+     */
+    denied_actions_count: number;
+    /**
+     * Rejection Rate
+     */
+    rejection_rate: number | null;
+    /**
+     * Is Stalled
+     */
+    is_stalled: boolean;
+    /**
+     * Input Tokens
+     */
+    input_tokens: number;
+    /**
+     * Output Tokens
+     */
+    output_tokens: number;
+};
+
+/**
  * AgentUpdate
  */
 export type AgentUpdate = {
@@ -366,6 +424,20 @@ export type AgentsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * AgentsStatsPublic
+ */
+export type AgentsStatsPublic = {
+    /**
+     * Period Days
+     */
+    period_days: number;
+    /**
+     * Data
+     */
+    data: Array<AgentStatsPublic>;
 };
 
 /**
@@ -1800,6 +1872,40 @@ export type agentsMarkNotificationReadResponses = {
 };
 
 export type agentsMarkNotificationReadResponse = agentsMarkNotificationReadResponses[keyof agentsMarkNotificationReadResponses];
+
+export type agentsReadAgentsStatsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Period Days
+         */
+        period_days?: number;
+        /**
+         * Department Id
+         */
+        department_id?: string | null;
+    };
+    url: '/api/v1/agents/stats';
+};
+
+export type agentsReadAgentsStatsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadAgentsStatsError = agentsReadAgentsStatsErrors[keyof agentsReadAgentsStatsErrors];
+
+export type agentsReadAgentsStatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentsStatsPublic;
+};
+
+export type agentsReadAgentsStatsResponse = agentsReadAgentsStatsResponses[keyof agentsReadAgentsStatsResponses];
 
 export type agentsReadAgentData = {
     body?: never;

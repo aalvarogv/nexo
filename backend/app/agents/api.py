@@ -15,6 +15,7 @@ from app.agents.core.runner import (
 )
 from app.agents.core.scheduler import trigger_scheduled_run
 from app.agents.core.staleness import is_stale, latest_successful_run
+from app.agents.core.stats import build_agent_stats, period_start
 from app.agents.meteo.schemas import MeteoForecastPublic
 from app.agents.models import (
     Agent,
@@ -27,6 +28,7 @@ from app.agents.models import (
     AgentScheduledTriggerResult,
     AgentsOverviewPublic,
     AgentsPublic,
+    AgentsStatsPublic,
     AgentUpdate,
     Department,
     DepartmentPublic,
@@ -38,6 +40,8 @@ from app.agents.models import (
 from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
 from app.core.db import engine
 from app.models import get_datetime_utc
+
+VALID_STATS_PERIOD_DAYS = (7, 30)
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -108,6 +112,30 @@ def mark_notification_read(
         session.commit()
         session.refresh(notification)
     return notification
+
+
+@router.get("/stats", response_model=AgentsStatsPublic)
+def read_agents_stats(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    period_days: int = 7,
+    department_id: uuid.UUID | None = None,
+) -> Any:
+    if period_days not in VALID_STATS_PERIOD_DAYS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"period_days must be one of {VALID_STATS_PERIOD_DAYS}",
+        )
+
+    statement = select(Agent).order_by(col(Agent.name))
+    if department_id is not None:
+        statement = statement.where(Agent.department_id == department_id)
+    agents = session.exec(statement).all()
+
+    now = get_datetime_utc()
+    since = period_start(now, period_days)
+    data = [build_agent_stats(session, agent, since, now) for agent in agents]
+    return AgentsStatsPublic(period_days=period_days, data=data)
 
 
 @router.get("/{agent_id}", response_model=AgentPublic)

@@ -46,3 +46,41 @@ def seed_builtin_agents(session: Session) -> None:
         )
         session.add(meteo)
         session.commit()
+
+    system_department = session.exec(
+        select(Department).where(Department.name == "System")
+    ).first()
+    if not system_department:
+        system_department = Department(name="System", colour="grey")
+        session.add(system_department)
+        session.commit()
+        session.refresh(system_department)
+
+    centinela = session.exec(select(Agent).where(Agent.slug == "centinela")).first()
+    if not centinela:
+        centinela = Agent(
+            department_id=system_department.id,
+            slug="centinela",
+            name="Centinela",
+            description=(
+                "Watches every scheduled agent and flags the ones that have gone quiet."
+            ),
+            schedule={
+                "daily_at": "09:30",
+                "timezone": "Europe/Madrid",
+                "cooldown_minutes": 30,
+            },
+            config={},
+            # New agents start in dry-run (see docs/agents/centinela.md
+            # "Data and models") — the owner switches it to live once
+            # satisfied with what it reports.
+            mode="dry_run",
+            autonomy={
+                "scan_agents": 0,
+                "save_health_report": 0,
+                "notify_stalled_agents": 2,
+            },
+            limits={"running_timeout_minutes": 10},
+        )
+        session.add(centinela)
+        session.commit()

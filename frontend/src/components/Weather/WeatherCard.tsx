@@ -1,5 +1,6 @@
 import type { Query } from "@tanstack/react-query"
 import { useSuspenseQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { AxiosError } from "axios"
 import { Suspense, useEffect, useRef } from "react"
 import type { MeteoForecastPublic } from "@/client"
@@ -80,7 +81,7 @@ function WeatherCardContent() {
   const today = forecast.days[0]
 
   return (
-    <>
+    <Link to="/weather" className="flex flex-col gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">
         {forecast.location.name}, today
       </h2>
@@ -92,7 +93,7 @@ function WeatherCardContent() {
         suffix="°C"
         context={`${label} · ${Math.round(today.temperature_min_c)}° / ${Math.round(today.temperature_max_c)}° · Updated ${formatAge(forecast.finished_at)}`}
       />
-    </>
+    </Link>
   )
 }
 

@@ -71,6 +71,7 @@ class AgentRun(SQLModel, table=True):
         cascade_delete=True,
         sa_relationship_kwargs={"order_by": "ProposedAction.created_at"},
     )
+    llm_calls: list[LlmCall] = Relationship(back_populates="run", cascade_delete=True)
 
 
 class AgentRunStep(SQLModel, table=True):
@@ -110,6 +111,29 @@ class ProposedAction(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
     run: AgentRun | None = Relationship(back_populates="proposed_actions")
+
+
+class LlmCall(SQLModel, table=True):
+    """One model call made during a run. No agent produces these yet (all
+    are currently deterministic, see docs/agents/architecture.md §5) — the
+    table exists so token-usage stats (§7) have somewhere real to read
+    from once one does, instead of being bolted on later.
+    """
+
+    __tablename__ = "llm_call"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    run_id: uuid.UUID = Field(
+        foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
+    )
+    provider: str = Field(max_length=50)
+    model: str = Field(max_length=100)
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+    run: AgentRun | None = Relationship(back_populates="llm_calls")
 
 
 class Notification(SQLModel, table=True):
@@ -262,3 +286,30 @@ class NotificationsPublic(SQLModel):
     data: list[NotificationPublic]
     count: int
     unread_count: int
+
+
+# Stats page (architecture.md §7). All computed on read from agent_run /
+# proposed_action / llm_call for the requested period — nothing here is
+# stored by hand.
+class AgentStatsPublic(SQLModel):
+    agent_id: uuid.UUID
+    agent_name: str
+    department_id: uuid.UUID
+    department_name: str
+    runs_count: int
+    executed_actions_count: int
+    # succeeded / (succeeded + failed) finished runs in the period; None if
+    # there were none (not the same as 0%).
+    success_rate: float | None
+    avg_duration_seconds: float | None
+    denied_actions_count: int
+    # denied / total proposed actions in the period; None if there were none.
+    rejection_rate: float | None
+    is_stalled: bool
+    input_tokens: int
+    output_tokens: int
+
+
+class AgentsStatsPublic(SQLModel):
+    period_days: int
+    data: list[AgentStatsPublic]

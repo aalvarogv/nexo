@@ -507,3 +507,47 @@ def test_mark_notification_read_unknown_id(
         headers=superuser_token_headers,
     )
     assert response.status_code == 404
+
+
+def test_read_agents_stats_includes_meteo(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/stats",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["period_days"] == 7
+    slugs = {row["agent_name"] for row in body["data"]}
+    assert "Meteo" in slugs
+
+
+def test_read_agents_stats_rejects_an_unsupported_period(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/stats",
+        headers=superuser_token_headers,
+        params={"period_days": 14},
+    )
+    assert response.status_code == 422
+
+
+def test_read_agents_stats_filters_by_department(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    environment = db.exec(
+        select(Department).where(Department.name == "Environment")
+    ).one()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/stats",
+        headers=superuser_token_headers,
+        params={"department_id": str(environment.id), "period_days": 30},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["period_days"] == 30
+    assert all(row["department_id"] == str(environment.id) for row in body["data"])
+    assert any(row["agent_name"] == "Meteo" for row in body["data"])

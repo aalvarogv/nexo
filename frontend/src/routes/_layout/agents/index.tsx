@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Suspense } from "react"
 
 import { AgentsService } from "@/client"
@@ -70,11 +70,19 @@ function AgentsOverviewFallback() {
 function AgentsOverview() {
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-        <p className="text-muted-foreground">
-          Your personal agents, grouped by department
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
+          <p className="text-muted-foreground">
+            Your personal agents, grouped by department
+          </p>
+        </div>
+        <Link
+          to="/agents/stats"
+          className="text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          View stats
+        </Link>
       </div>
       <QueryErrorCard>
         <Suspense fallback={<AgentsOverviewFallback />}>

@@ -18,8 +18,10 @@ def create_test_agent(
     db: Session,
     *,
     status: str = "idle",
+    mode: str = "dry_run",
     schedule: dict[str, Any] | None = None,
     config: dict[str, Any] | None = None,
+    autonomy: dict[str, Any] | None = None,
     limits: dict[str, Any] | None = None,
 ) -> Agent:
     department = create_test_department(db)
@@ -28,8 +30,10 @@ def create_test_agent(
         slug=random_lower_string(),
         name=random_lower_string(),
         status=status,
+        mode=mode,
         schedule=schedule,
         config=config or {},
+        autonomy=autonomy or {},
         limits=limits or {},
     )
     db.add(agent)

@@ -23,6 +23,10 @@ Early development. The project is being built incrementally, a few hours a week,
 ### Later
 Habits, a job-application tracker, university mail, GitHub activity, a Vinted sales tracker, personal finances, an AI-generated daily summary, and a Telegram bot as the conversational entry point.
 
+## Agents
+
+Nexo is growing a small agents platform: single-purpose workers, grouped by department and governed by explicit rules, each with its own run history (see [`docs/agents/architecture.md`](./docs/agents/architecture.md)). The first agent, **Meteo**, fetches and persists the forecast that feeds the "Today" screen. Render's free tier has no in-process scheduler, so a daily GitHub Actions workflow triggers it in production — see [ADR 0003](./docs/decisions/0003-meteo-scheduling.md).
+
 ## Technology Stack
 
 - ⚡ [**FastAPI**](https://fastapi.tiangolo.com) for the backend API.
@@ -53,7 +57,7 @@ General development docs: [development.md](./development.md). This includes the 
 
 ## Deployment
 
-Not yet available. Nexo will deploy to free-tier services with no credit card required (static frontend, backend on Render, managed Postgres, scheduled sync jobs on GitHub Actions). Deployment docs will be added once that phase is implemented.
+Nexo runs on free-tier services, no credit card required: the frontend on Cloudflare Workers (static assets), the backend on Render, and Postgres on Neon. See [ADR 0001](./docs/decisions/0001-free-tier-hosting.md) for the reasoning behind each choice.
 
 ## License
 

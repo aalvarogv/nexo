@@ -1,0 +1,166 @@
+from unittest.mock import patch
+
+import pytest
+from pydantic import BaseModel
+from sqlmodel import Session, col, select
+
+from app.agents.core.llm import claim_next_llm_job, complete_llm_job, request_completion
+from app.agents.models import Agent, AgentRun, LlmCall, LlmJob
+from app.agents.providers.base import StructuredResult
+from tests.utils.agent import create_test_agent
+
+
+class _Diagnosis(BaseModel):
+    action: str
+
+
+@pytest.fixture(autouse=True)
+def _drain_pending_llm_jobs(db: Session) -> None:
+    """The `db` fixture is session-scoped (tests/conftest.py), so jobs
+    other tests leave pending would otherwise jump the queue ahead of
+    the ones a test below creates for itself.
+    """
+    while claim_next_llm_job(db) is not None:
+        pass
+
+
+def _start_run(db: Session, agent: Agent) -> AgentRun:
+    run = AgentRun(agent_id=agent.id, trigger="manual")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def test_public_sensitivity_calls_the_hosted_provider_and_logs_an_llm_call(
+    db: Session,
+) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    fake_result = StructuredResult(
+        data=_Diagnosis(action="re_enable"),
+        model="gemini-2.5-flash",
+        input_tokens=12,
+        output_tokens=4,
+        latency_ms=250,
+    )
+    with patch(
+        "app.agents.core.llm._hosted_provider.complete", return_value=fake_result
+    ):
+        data = request_completion(
+            db,
+            agent,
+            run,
+            prompt="diagnose this",
+            response_model=_Diagnosis,
+            sensitivity="public",
+        )
+
+    assert data == _Diagnosis(action="re_enable")
+    calls = db.exec(select(LlmCall).where(col(LlmCall.run_id) == run.id)).all()
+    assert len(calls) == 1
+    assert calls[0].provider == "gemini"
+    assert calls[0].input_tokens == 12
+
+
+def test_public_sensitivity_returns_none_and_still_logs_when_the_provider_fails(
+    db: Session,
+) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    with patch("app.agents.core.llm._hosted_provider.complete", return_value=None):
+        data = request_completion(
+            db,
+            agent,
+            run,
+            prompt="diagnose this",
+            response_model=_Diagnosis,
+            sensitivity="public",
+        )
+
+    assert data is None
+    calls = db.exec(select(LlmCall).where(col(LlmCall.run_id) == run.id)).all()
+    assert len(calls) == 1
+    assert calls[0].input_tokens == 0
+
+
+def test_private_sensitivity_queues_a_job_and_never_calls_the_hosted_provider(
+    db: Session,
+) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    with patch("app.agents.core.llm._hosted_provider.complete") as mock_complete:
+        data = request_completion(
+            db,
+            agent,
+            run,
+            prompt="classify this private email",
+            response_model=_Diagnosis,
+            sensitivity="private",
+        )
+
+    assert data is None
+    mock_complete.assert_not_called()
+    jobs = db.exec(select(LlmJob).where(col(LlmJob.run_id) == run.id)).all()
+    assert len(jobs) == 1
+    assert jobs[0].status == "pending"
+    assert jobs[0].response_schema == _Diagnosis.model_json_schema()
+
+
+def test_claim_next_llm_job_claims_the_oldest_pending_job(db: Session) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    request_completion(
+        db, agent, run, prompt="first", response_model=_Diagnosis, sensitivity="private"
+    )
+    request_completion(
+        db,
+        agent,
+        run,
+        prompt="second",
+        response_model=_Diagnosis,
+        sensitivity="private",
+    )
+
+    claimed = claim_next_llm_job(db)
+
+    assert claimed is not None
+    assert claimed.prompt == "first"
+    assert claimed.status == "claimed"
+    assert claimed.claimed_at is not None
+
+
+def test_claim_next_llm_job_returns_none_when_nothing_is_pending(db: Session) -> None:
+    assert claim_next_llm_job(db) is None
+
+
+def test_complete_llm_job_marks_it_done_with_a_result(db: Session) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    request_completion(
+        db, agent, run, prompt="x", response_model=_Diagnosis, sensitivity="private"
+    )
+    job = claim_next_llm_job(db)
+    assert job is not None
+
+    completed = complete_llm_job(db, job, result={"action": "pause"})
+
+    assert completed.status == "done"
+    assert completed.result == {"action": "pause"}
+    assert completed.completed_at is not None
+
+
+def test_complete_llm_job_marks_it_failed_with_an_error(db: Session) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    request_completion(
+        db, agent, run, prompt="x", response_model=_Diagnosis, sensitivity="private"
+    )
+    job = claim_next_llm_job(db)
+    assert job is not None
+
+    completed = complete_llm_job(db, job, error="ollama unreachable")
+
+    assert completed.status == "failed"
+    assert completed.error == "ollama unreachable"
+    assert completed.result is None

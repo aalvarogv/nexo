@@ -910,6 +910,42 @@ export type HourlyForecast = {
 };
 
 /**
+ * LlmJobClaim
+ */
+export type LlmJobClaim = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Response Schema
+     */
+    response_schema: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * LlmJobCompletion
+ */
+export type LlmJobCompletion = {
+    /**
+     * Result
+     */
+    result?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+};
+
+/**
  * LocationConfig
  */
 export type LocationConfig = {
@@ -2398,6 +2434,54 @@ export type agentsDecideApprovalNowResponses = {
 };
 
 export type agentsDecideApprovalNowResponse = agentsDecideApprovalNowResponses[keyof agentsDecideApprovalNowResponses];
+
+export type agentsClaimLlmJobData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/llm-jobs/claim';
+};
+
+export type agentsClaimLlmJobResponses = {
+    /**
+     * Response Agents-Claim Llm Job
+     *
+     * Successful Response
+     */
+    200: LlmJobClaim | null;
+};
+
+export type agentsClaimLlmJobResponse = agentsClaimLlmJobResponses[keyof agentsClaimLlmJobResponses];
+
+export type agentsCompleteLlmJobNowData = {
+    body: LlmJobCompletion;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/llm-jobs/{job_id}/complete';
+};
+
+export type agentsCompleteLlmJobNowErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCompleteLlmJobNowError = agentsCompleteLlmJobNowErrors[keyof agentsCompleteLlmJobNowErrors];
+
+export type agentsCompleteLlmJobNowResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsCompleteLlmJobNowResponse = agentsCompleteLlmJobNowResponses[keyof agentsCompleteLlmJobNowResponses];
 
 export type agentsReadAgentData = {
     body?: never;

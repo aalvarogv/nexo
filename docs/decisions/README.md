@@ -11,3 +11,5 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0007 — Garmin integration: provider interface, mock for now](0007-garmin-integration.md)
 - [0008 — Approvals (level 3): real decisions, not a stub](0008-approvals.md)
 - [0009 — Agent messaging: fixed pairs, not a pub/sub broker](0009-agent-messaging.md)
+- [0010 — LLM provider strategy: Gemini free tier, Ollama for everything private](0010-llm-provider-strategy.md)
+- [0011 — The local worker: a standalone script, not a backend process](0011-local-worker.md)

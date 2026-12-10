@@ -18,6 +18,7 @@ reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
 )
 scheduler_token_header = APIKeyHeader(name="X-Scheduler-Token", auto_error=False)
+worker_token_header = APIKeyHeader(name="X-Worker-Token", auto_error=False)
 
 
 def get_db() -> Generator[Session]:
@@ -65,6 +66,22 @@ def verify_scheduler_token(
 
 
 SchedulerTokenDep = Annotated[None, Depends(verify_scheduler_token)]
+
+
+def verify_worker_token(
+    token: Annotated[str | None, Depends(worker_token_header)],
+) -> None:
+    """Machine-to-machine auth for the local Ollama worker (runs on the
+    owner's own PC, not in Docker/Render) claiming and completing LlmJob
+    rows. Separate token from AGENT_SCHEDULER_TOKEN: a different machine,
+    a different credential to rotate independently.
+    """
+    valid_token = settings.AGENT_WORKER_TOKEN
+    if not valid_token or not token or not secrets.compare_digest(token, valid_token):
+        raise HTTPException(status_code=403, detail="Invalid worker token")
+
+
+WorkerTokenDep = Annotated[None, Depends(verify_worker_token)]
 
 
 def get_current_active_superuser(current_user: CurrentUser) -> User:

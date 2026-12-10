@@ -75,17 +75,14 @@ Global rules for all agents:
 
 ## 5. Model providers and data sensitivity
 
-Agents never call a model provider directly. They use a provider-agnostic interface that selects a model based on the task and the **sensitivity** of the data:
+Agents never call a model provider directly. They call `app.agents.core.llm.request_completion(..., sensitivity=...)`, which routes on a binary **sensitivity** — built in Block 6, see `docs/decisions/0010-llm-provider-strategy.md`:
 
-| Sensitivity | Allowed providers |
+| Sensitivity | Routing |
 |---|---|
-| Public (e.g. weather) | Any |
-| Personal (e.g. calendar, tasks) | Local models; free cloud tiers only if explicitly allowed by the agent spec |
-| Sensitive (e.g. finances) | Local models only |
+| `"public"` (e.g. weather classification, agent health data) | Hosted provider (Gemini free tier), called synchronously; logged as an `llm_call` |
+| `"private"` (mail, health data, the CV — CLAUDE.md §4) | Queued as an `llm_job` for the local worker (`worker/ollama_worker.py`, `docs/decisions/0011-local-worker.md`) — the backend can't reach the owner's own machine, so nothing runs inline; `request_completion` returns `None` immediately |
 
-Provider order of preference: deterministic code → local model (Ollama) → free cloud tier (e.g. Gemini) → Claude via the Agent SDK (limited daily budget). No paid API usage.
-
-Every call records input tokens, output tokens, latency and provider, as returned by each provider's response metadata.
+Every call that does run inline (the public path) records input tokens, output tokens, latency and provider on an `llm_call` row, read from the provider's own response metadata — never estimated. A result that fails to validate against the caller's expected Pydantic model is treated as no result, the same as a provider outage, never retried blindly into whatever text came back.
 
 ## 6. Scheduling and execution
 
@@ -97,12 +94,13 @@ Every call records input tokens, output tokens, latency and provider, as returne
 - Configuration (schedule, location, preferences) lives in the **database**, editable from the dashboard. Credentials and the scheduler's trigger token live in environment variables. Nothing personal is committed to the repository.
 - GitHub auto-disables scheduled workflows on a **public repository** after 60 days with no repository activity — a known operational gap for a quiet period, not solved here.
 
-The backend structure for agents, in place since phase 4 (`providers/` and the rules engine are not built yet):
+The backend structure for agents, in place since phase 4:
 
 ```
 backend/app/agents/
-├── core/        # runner, run/step logging, rules engine, scheduler, registry
-├── providers/   # model interface: Ollama, Gemini, Claude
+├── core/        # runner, run/step logging, rules engine, scheduler, registry,
+│                # approvals, messaging, llm (sensitivity routing)
+├── providers/   # model interface: Gemini (hosted), Ollama (shape only — see §5)
 ├── models.py
 ├── api.py       # /agents router
 └── meteo/       # one package per agent
@@ -131,6 +129,7 @@ The Agents section exposes, per agent and per department:
 | `agent_run` | id, agent_id, trigger (schedule / event / manual), status, started_at, finished_at, error, summary, output (JSON) |
 | `agent_run_step` | id, run_id, name, status, started_at, finished_at, detail |
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
+| `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at |
 | `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
 | `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |

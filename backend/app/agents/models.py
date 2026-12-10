@@ -378,6 +378,19 @@ class ApprovalDecision(SQLModel):
     edited_payload: dict[str, Any] | None = None
 
 
+# What the local worker (worker/ollama_worker.py) gets back from a claim —
+# everything it needs to run the job and report back, nothing more.
+class LlmJobClaim(SQLModel):
+    id: uuid.UUID
+    prompt: str
+    response_schema: dict[str, Any]
+
+
+class LlmJobCompletion(SQLModel):
+    result: dict[str, Any] | None = None
+    error: str | None = None
+
+
 class AgentRunWithSteps(AgentRunPublic):
     steps: list[AgentRunStepPublic]
     proposed_actions: list[ProposedActionPublic]

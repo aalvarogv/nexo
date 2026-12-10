@@ -12,6 +12,7 @@ from app.agents.core.approvals import (
     expire_pending_approvals,
     list_approvals,
 )
+from app.agents.core.llm import claim_next_llm_job, complete_llm_job
 from app.agents.core.overview import build_overview
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
@@ -46,12 +47,15 @@ from app.agents.models import (
     Department,
     DepartmentPublic,
     DepartmentsPublic,
+    LlmJob,
+    LlmJobClaim,
+    LlmJobCompletion,
     Notification,
     NotificationPublic,
     NotificationsPublic,
     ProposedAction,
 )
-from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
+from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep, WorkerTokenDep
 from app.core.db import engine
 from app.models import get_datetime_utc
 
@@ -201,6 +205,34 @@ def decide_approval_now(
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     return build_approval_public(session, approval)
+
+
+@router.post("/llm-jobs/claim", response_model=LlmJobClaim | None)
+def claim_llm_job(session: SessionDep, _worker_token: WorkerTokenDep) -> Any:
+    """Called by the local Ollama worker (see docs/decisions/0011-local-worker.md)
+    polling for private-sensitivity LLM calls. Returns the oldest pending
+    job, or nothing — "nothing to do yet" is a normal empty response, not
+    an error, same as `/trigger-due`'s per-agent "skipped" entries.
+    """
+    job = claim_next_llm_job(session)
+    return job
+
+
+@router.post("/llm-jobs/{job_id}/complete", status_code=204)
+def complete_llm_job_now(
+    session: SessionDep,
+    _worker_token: WorkerTokenDep,
+    job_id: uuid.UUID,
+    completion: LlmJobCompletion,
+) -> None:
+    job = session.get(LlmJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status != "claimed":
+        raise HTTPException(
+            status_code=409, detail=f"Job is '{job.status}', not claimed"
+        )
+    complete_llm_job(session, job, result=completion.result, error=completion.error)
 
 
 @router.get("/{agent_id}", response_model=AgentPublic)

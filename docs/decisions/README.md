@@ -4,3 +4,8 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 
 - [0001 — Free-tier hosting for phase 3](0001-free-tier-hosting.md)
 - [0002 — Weather endpoint as a temporary bridge until the Meteo agent](0002-weather-endpoint-as-temporary-bridge.md)
+- [0003 — Meteo scheduling: triggers, GitHub Actions cron and duplicate-run safety](0003-meteo-scheduling.md)
+- [0004 — Mobile navigation: bottom tab bar + More](0004-mobile-navigation.md)
+- [0005 — Telegram as a second notification channel (send-only)](0005-telegram-notifications.md)
+- [0006 — Generalised agent scheduling: one hourly trigger for every agent](0006-generalised-agent-scheduling.md)
+- [0007 — Garmin integration: provider interface, mock for now](0007-garmin-integration.md)

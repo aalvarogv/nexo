@@ -303,24 +303,6 @@ export type AgentRunsPublic = {
 };
 
 /**
- * AgentScheduledTriggerResult
- */
-export type AgentScheduledTriggerResult = {
-    /**
-     * Status
-     */
-    status: string;
-    /**
-     * Reason
-     */
-    reason?: string | null;
-    /**
-     * Run Id
-     */
-    run_id?: string | null;
-};
-
-/**
  * AgentStatsPublic
  */
 export type AgentStatsPublic = {
@@ -376,6 +358,28 @@ export type AgentStatsPublic = {
      * Output Tokens
      */
     output_tokens: number;
+};
+
+/**
+ * AgentTriggerDueEntry
+ */
+export type AgentTriggerDueEntry = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
 };
 
 /**
@@ -438,6 +442,16 @@ export type AgentsStatsPublic = {
      * Data
      */
     data: Array<AgentStatsPublic>;
+};
+
+/**
+ * AgentsTriggerDueResult
+ */
+export type AgentsTriggerDueResult = {
+    /**
+     * Data
+     */
+    data: Array<AgentTriggerDueEntry>;
 };
 
 /**
@@ -2327,35 +2341,21 @@ export type agentsRunAgentNowResponses = {
 
 export type agentsRunAgentNowResponse = agentsRunAgentNowResponses[keyof agentsRunAgentNowResponses];
 
-export type agentsTriggerAgentScheduleData = {
+export type agentsTriggerDueAgentsData = {
     body?: never;
-    path: {
-        /**
-         * Slug
-         */
-        slug: string;
-    };
+    path?: never;
     query?: never;
-    url: '/api/v1/agents/{slug}/trigger-scheduled';
+    url: '/api/v1/agents/trigger-due';
 };
 
-export type agentsTriggerAgentScheduleErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsTriggerAgentScheduleError = agentsTriggerAgentScheduleErrors[keyof agentsTriggerAgentScheduleErrors];
-
-export type agentsTriggerAgentScheduleResponses = {
+export type agentsTriggerDueAgentsResponses = {
     /**
      * Successful Response
      */
-    200: AgentScheduledTriggerResult;
+    200: AgentsTriggerDueResult;
 };
 
-export type agentsTriggerAgentScheduleResponse = agentsTriggerAgentScheduleResponses[keyof agentsTriggerAgentScheduleResponses];
+export type agentsTriggerDueAgentsResponse = agentsTriggerDueAgentsResponses[keyof agentsTriggerDueAgentsResponses];
 
 export type agentsReadAgentRunsData = {
     body?: never;

@@ -21,9 +21,28 @@ DEFAULT_SCHEDULE: dict[str, Any] = {
     "cooldown_minutes": 30,
 }
 
+# Index 0 = Monday, matching `datetime.weekday()`, so `WEEKDAY_CODES[n]`
+# reads straight off `local_now.weekday()` with no offset arithmetic.
+WEEKDAY_CODES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
 
 def _schedule(agent: Agent) -> dict[str, Any]:
     return {**DEFAULT_SCHEDULE, **(agent.schedule or {})}
+
+
+def _matches_day(schedule: dict[str, Any], local_now: datetime) -> bool:
+    """True for a daily schedule (no `day_of_week` key) or when `local_now`
+    falls on the configured weekday.
+
+    `day_of_week` is additive, not a schema change — see
+    `docs/decisions/0006-generalised-agent-scheduling.md`: an existing daily
+    agent's `schedule` simply never sets it, so this reads the same as
+    before for Meteo and Centinela.
+    """
+    day_of_week = schedule.get("day_of_week")
+    if day_of_week is None:
+        return True
+    return bool(WEEKDAY_CODES[local_now.weekday()] == day_of_week)
 
 
 def is_due(
@@ -31,17 +50,21 @@ def is_due(
 ) -> bool:
     """Whether a `schedule` trigger should actually run `agent` right now.
 
-    Due once local time reaches `daily_at` and no successful `schedule` run
-    has finished yet today (local date). GitHub Actions doesn't guarantee
-    exact timing for scheduled workflows, so a late or delayed caller simply
-    runs as soon as it arrives instead of missing the whole day — see ADR
-    0003.
+    Due once local time reaches `daily_at`, the day matches (if the
+    schedule names a `day_of_week`), and no successful `schedule` run has
+    finished yet today (local date). GitHub Actions doesn't guarantee exact
+    timing for scheduled workflows, so a late or delayed caller simply runs
+    as soon as it arrives instead of missing the whole day — see ADR 0003
+    and ADR 0006.
     """
     schedule = _schedule(agent)
     tz = ZoneInfo(schedule["timezone"])
     local_now = now.astimezone(tz)
-    hour, minute = (int(part) for part in schedule["daily_at"].split(":"))
 
+    if not _matches_day(schedule, local_now):
+        return False
+
+    hour, minute = (int(part) for part in schedule["daily_at"].split(":"))
     if local_now.time() < time(hour, minute):
         return False
 
@@ -80,6 +103,12 @@ def next_scheduled_at(
     next_local = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if next_local <= local_now:
         next_local += timedelta(days=1)
+
+    day_of_week = schedule.get("day_of_week")
+    if day_of_week is not None:
+        while WEEKDAY_CODES[next_local.weekday()] != day_of_week:
+            next_local += timedelta(days=1)
+
     return next_local.astimezone(UTC)
 
 

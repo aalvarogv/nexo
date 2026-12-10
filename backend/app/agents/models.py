@@ -470,6 +470,10 @@ class AgentStatsPublic(SQLModel):
     is_stalled: bool
     input_tokens: int
     output_tokens: int
+    # Fraction of this agent's eval cases whose most recent EvalResult
+    # passed. None if the agent has no eval cases registered yet (not the
+    # same as 0%) — see app.agents.core.evals.
+    eval_accuracy: float | None
 
 
 class AgentsStatsPublic(SQLModel):

@@ -358,6 +358,10 @@ export type AgentStatsPublic = {
      * Output Tokens
      */
     output_tokens: number;
+    /**
+     * Eval Accuracy
+     */
+    eval_accuracy: number | null;
 };
 
 /**

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, col, select
 
+from app.agents.core.evals import latest_eval_accuracy
 from app.agents.core.health import check_agent_health
 from app.agents.models import (
     Agent,
@@ -83,6 +84,7 @@ def build_agent_stats(
         is_stalled=health.stalled if health else False,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        eval_accuracy=latest_eval_accuracy(session, agent.slug),
     )
 
 

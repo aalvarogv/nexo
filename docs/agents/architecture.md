@@ -119,6 +119,7 @@ The Agents section exposes, per agent and per department:
 | Which agents need help? | Approvals requested, **rejection rate** of proposed actions, errors and retries |
 | Which agents have gone quiet? | Time since last successful run vs. expected schedule; stale agents are flagged and reported by the System department |
 | Which agents consume the most? | Input/output tokens per agent, per provider and over time; share of the Claude budget used by agents |
+| How accurate is its decision logic? | Eval accuracy (`app.agents.core.evals`, Block 6 onward — fraction of the agent's synthetic eval cases whose most recent run passed; `None`, not 0%, until it has at least one registered case) |
 
 ## 8. Data model (initial)
 
@@ -133,6 +134,8 @@ The Agents section exposes, per agent and per department:
 | `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
 | `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |
+| `eval_case` | id, agent_slug, name, input (JSON), expected (JSON), created_at |
+| `eval_result` | id, eval_case_id, run_at, actual (JSON), passed |
 | `notification` | id, agent_id, run_id, channel, title, body, sent_at, read_at |
 
 Metrics are computed from these tables (SQL views or service functions), never stored by hand.

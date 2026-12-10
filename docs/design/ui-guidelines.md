@@ -41,6 +41,7 @@ Agent **departments** (see `docs/agents/architecture.md`) are a different concep
 | Agenda | Agenda | Blue |
 | Organisation | Tasks | Amber |
 | Environment | Weather | Slate |
+| Health | Habits | Green |
 | Finance | Money | Teal |
 | Business | — | Orange (new token) |
 | System | — | Neutral grey (doesn't compete with the other accents) |

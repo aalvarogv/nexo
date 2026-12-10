@@ -13,7 +13,7 @@ Nexo includes a platform to run personal agents that automate recurring tasks. T
 
 | Concept | Description |
 |---|---|
-| **Department** | Group of agents by life area (Communication, Agenda, Organisation, Environment, Business, Finance, System). Managed as data: departments can be created, renamed or removed from the dashboard. A department is a different concept from the UI's colour domains — its colour comes from the "Department colours" table in `docs/design/ui-guidelines.md`. |
+| **Department** | Group of agents by life area (Communication, Agenda, Organisation, Environment, Health, Business, Finance, System). Managed as data: departments can be created, renamed or removed from the dashboard. A department is a different concept from the UI's colour domains — its colour comes from the "Department colours" table in `docs/design/ui-guidelines.md`. |
 | **Agent** | A single-purpose worker with a spec: goal, triggers, inputs, actions, autonomy rules, notification rules, data rules, limits and outputs. |
 | **Run** | One execution of an agent, from trigger to finish. |
 | **Step** | A named stage inside a run (e.g. "Fetching forecast", "Saving results"). Steps power the "what is it doing now" view. |

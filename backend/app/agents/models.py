@@ -243,10 +243,19 @@ class AgentRunWithSteps(AgentRunPublic):
     proposed_actions: list[ProposedActionPublic]
 
 
-class AgentScheduledTriggerResult(SQLModel):
-    status: str  # "ran" | "skipped"
+# One agent's outcome from a `POST /agents/trigger-due` sweep — see
+# docs/decisions/0006-generalised-agent-scheduling.md. Replaces the former
+# per-agent `AgentScheduledTriggerResult` (one `trigger-scheduled` call per
+# agent, one GitHub Actions workflow per agent).
+class AgentTriggerDueEntry(SQLModel):
+    slug: str
+    status: str  # "ran" | "skipped" | "error"
     reason: str | None = None
     run_id: uuid.UUID | None = None
+
+
+class AgentsTriggerDueResult(SQLModel):
+    data: list[AgentTriggerDueEntry]
 
 
 class AgentRefreshResult(SQLModel):

@@ -2,6 +2,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import sentry_sdk
@@ -40,7 +41,7 @@ def _run_scheduled_agent(agent_id: uuid.UUID) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     """Starts the local-dev scheduler (see ADR 0003); production relies on
-    GitHub Actions calling `/agents/{slug}/trigger-scheduled` instead."""
+    GitHub Actions calling `/agents/trigger-due` hourly instead (ADR 0006)."""
     scheduler = None
     if settings.ENABLE_AGENT_SCHEDULER:
         scheduler = AsyncIOScheduler()
@@ -53,13 +54,18 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
                 hour, minute = (
                     int(part) for part in schedule.get("daily_at", "09:00").split(":")
                 )
+                cron_kwargs: dict[str, Any] = {
+                    "hour": hour,
+                    "minute": minute,
+                    "timezone": ZoneInfo(schedule.get("timezone", "Europe/Madrid")),
+                }
+                # Additive, see app.agents.core.scheduler._matches_day: a
+                # daily agent's schedule simply never sets this key.
+                if "day_of_week" in schedule:
+                    cron_kwargs["day_of_week"] = schedule["day_of_week"]
                 scheduler.add_job(
                     _run_scheduled_agent,
-                    CronTrigger(
-                        hour=hour,
-                        minute=minute,
-                        timezone=ZoneInfo(schedule.get("timezone", "Europe/Madrid")),
-                    ),
+                    CronTrigger(**cron_kwargs),
                     args=[agent.id],
                     id=f"agent-schedule-{agent.slug}",
                 )

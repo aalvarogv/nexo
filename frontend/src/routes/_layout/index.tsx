@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { HabitsToday } from "@/components/Habits/HabitsToday"
 import { TodayTasks } from "@/components/Tasks/TodayTasks"
 import { WeatherCard } from "@/components/Weather/WeatherCard"
 import useAuth from "@/hooks/useAuth"
@@ -37,6 +38,7 @@ function Today() {
       <div className="grid gap-4 sm:grid-cols-2">
         <WeatherCard />
         <TodayTasks />
+        <HabitsToday />
       </div>
     </div>
   )

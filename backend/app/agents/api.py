@@ -25,10 +25,11 @@ from app.agents.models import (
     AgentRunPublic,
     AgentRunsPublic,
     AgentRunWithSteps,
-    AgentScheduledTriggerResult,
     AgentsOverviewPublic,
     AgentsPublic,
     AgentsStatsPublic,
+    AgentsTriggerDueResult,
+    AgentTriggerDueEntry,
     AgentUpdate,
     Department,
     DepartmentPublic,
@@ -192,29 +193,42 @@ def run_agent_now(
         raise HTTPException(status_code=501, detail=str(error)) from error
 
 
-@router.post("/{slug}/trigger-scheduled", response_model=AgentScheduledTriggerResult)
-def trigger_agent_schedule(
-    session: SessionDep, _scheduler_token: SchedulerTokenDep, slug: str
-) -> Any:
-    """Called by the GitHub Actions scheduled workflow (see ADR 0003).
+@router.post("/trigger-due", response_model=AgentsTriggerDueResult)
+def trigger_due_agents(session: SessionDep, _scheduler_token: SchedulerTokenDep) -> Any:
+    """Called hourly by the GitHub Actions workflow (see ADR 0006).
 
-    Never errors just because it isn't the agent's turn yet: a "not due"
-    skip is a normal 200 response, so a workflow run that lands outside the
-    agent's configured window never shows up as a failure.
+    Checks every scheduled agent in one call and runs whichever are due,
+    rather than one endpoint (and one workflow) per agent. Never errors just
+    because it isn't an agent's turn yet: "not due" is a normal, per-agent
+    `status: "skipped"` entry, not a failure.
     """
-    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
+    agents = session.exec(
+        select(Agent).where(col(Agent.schedule).is_not(None)).order_by(col(Agent.name))
+    ).all()
 
-    try:
-        result = trigger_scheduled_run(session, agent)
-    except AgentNotRegisteredError as error:
-        raise HTTPException(status_code=501, detail=str(error)) from error
-
-    if not result.ran:
-        return AgentScheduledTriggerResult(status="skipped", reason=result.reason)
-    assert result.run is not None
-    return AgentScheduledTriggerResult(status="ran", run_id=result.run.id)
+    entries: list[AgentTriggerDueEntry] = []
+    for agent in agents:
+        try:
+            result = trigger_scheduled_run(session, agent)
+        except AgentNotRegisteredError as error:
+            entries.append(
+                AgentTriggerDueEntry(slug=agent.slug, status="error", reason=str(error))
+            )
+            continue
+        if not result.ran:
+            entries.append(
+                AgentTriggerDueEntry(
+                    slug=agent.slug, status="skipped", reason=result.reason
+                )
+            )
+        else:
+            assert result.run is not None
+            entries.append(
+                AgentTriggerDueEntry(
+                    slug=agent.slug, status="ran", run_id=result.run.id
+                )
+            )
+    return AgentsTriggerDueResult(data=entries)
 
 
 @router.get("/{agent_id}/runs", response_model=AgentRunsPublic)

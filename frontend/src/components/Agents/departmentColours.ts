@@ -37,6 +37,13 @@ const colourClasses = {
     text: "text-domain-money",
     fill: "dark:bg-domain-money-fill",
   },
+  green: {
+    border: "border-domain-habits",
+    wash: "bg-domain-habits/8",
+    icon: "bg-domain-habits/20 text-domain-habits",
+    text: "text-domain-habits",
+    fill: "dark:bg-domain-habits-fill",
+  },
   orange: {
     border: "border-domain-business",
     wash: "bg-domain-business/8",

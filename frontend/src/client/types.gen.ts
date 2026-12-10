@@ -303,24 +303,6 @@ export type AgentRunsPublic = {
 };
 
 /**
- * AgentScheduledTriggerResult
- */
-export type AgentScheduledTriggerResult = {
-    /**
-     * Status
-     */
-    status: string;
-    /**
-     * Reason
-     */
-    reason?: string | null;
-    /**
-     * Run Id
-     */
-    run_id?: string | null;
-};
-
-/**
  * AgentStatsPublic
  */
 export type AgentStatsPublic = {
@@ -376,6 +358,28 @@ export type AgentStatsPublic = {
      * Output Tokens
      */
     output_tokens: number;
+};
+
+/**
+ * AgentTriggerDueEntry
+ */
+export type AgentTriggerDueEntry = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
 };
 
 /**
@@ -438,6 +442,16 @@ export type AgentsStatsPublic = {
      * Data
      */
     data: Array<AgentStatsPublic>;
+};
+
+/**
+ * AgentsTriggerDueResult
+ */
+export type AgentsTriggerDueResult = {
+    /**
+     * Data
+     */
+    data: Array<AgentTriggerDueEntry>;
 };
 
 /**
@@ -582,6 +596,205 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * HabitCheckIn
+ */
+export type HabitCheckIn = {
+    /**
+     * Done
+     */
+    done?: boolean | null;
+    /**
+     * Value
+     */
+    value?: number | null;
+};
+
+/**
+ * HabitCreate
+ */
+export type HabitCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: string;
+    /**
+     * Target
+     */
+    target?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Auto Fill Source
+     */
+    auto_fill_source?: string | null;
+    /**
+     * Is Archived
+     */
+    is_archived?: boolean;
+};
+
+/**
+ * HabitDayPublic
+ */
+export type HabitDayPublic = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Done
+     */
+    done: boolean;
+    /**
+     * Value
+     */
+    value: number | null;
+};
+
+/**
+ * HabitPublic
+ */
+export type HabitPublic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: string;
+    /**
+     * Target
+     */
+    target?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Auto Fill Source
+     */
+    auto_fill_source?: string | null;
+    /**
+     * Is Archived
+     */
+    is_archived?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * HabitUpdate
+ */
+export type HabitUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Target
+     */
+    target?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Auto Fill Source
+     */
+    auto_fill_source?: string | null;
+    /**
+     * Is Archived
+     */
+    is_archived?: boolean | null;
+};
+
+/**
+ * HabitWithProgressPublic
+ */
+export type HabitWithProgressPublic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: string;
+    /**
+     * Target
+     */
+    target?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Auto Fill Source
+     */
+    auto_fill_source?: string | null;
+    /**
+     * Is Archived
+     */
+    is_archived?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    today: HabitDayPublic | null;
+    /**
+     * Recent Days
+     */
+    recent_days: Array<HabitDayPublic>;
+    /**
+     * Current Streak
+     */
+    current_streak: number;
+    /**
+     * Best Streak
+     */
+    best_streak: number;
+};
+
+/**
+ * HabitsWithProgressPublic
+ */
+export type HabitsWithProgressPublic = {
+    /**
+     * Data
+     */
+    data: Array<HabitWithProgressPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1761,6 +1974,137 @@ export type tasksUpdateTaskResponses = {
 
 export type tasksUpdateTaskResponse = tasksUpdateTaskResponses[keyof tasksUpdateTaskResponses];
 
+export type habitsReadHabitsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/habits/';
+};
+
+export type habitsReadHabitsResponses = {
+    /**
+     * Successful Response
+     */
+    200: HabitsWithProgressPublic;
+};
+
+export type habitsReadHabitsResponse = habitsReadHabitsResponses[keyof habitsReadHabitsResponses];
+
+export type habitsCreateHabitData = {
+    body: HabitCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/habits/';
+};
+
+export type habitsCreateHabitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type habitsCreateHabitError = habitsCreateHabitErrors[keyof habitsCreateHabitErrors];
+
+export type habitsCreateHabitResponses = {
+    /**
+     * Successful Response
+     */
+    200: HabitPublic;
+};
+
+export type habitsCreateHabitResponse = habitsCreateHabitResponses[keyof habitsCreateHabitResponses];
+
+export type habitsDeleteHabitData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/habits/{id}';
+};
+
+export type habitsDeleteHabitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type habitsDeleteHabitError = habitsDeleteHabitErrors[keyof habitsDeleteHabitErrors];
+
+export type habitsDeleteHabitResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type habitsDeleteHabitResponse = habitsDeleteHabitResponses[keyof habitsDeleteHabitResponses];
+
+export type habitsUpdateHabitData = {
+    body: HabitUpdate;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/habits/{id}';
+};
+
+export type habitsUpdateHabitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type habitsUpdateHabitError = habitsUpdateHabitErrors[keyof habitsUpdateHabitErrors];
+
+export type habitsUpdateHabitResponses = {
+    /**
+     * Successful Response
+     */
+    200: HabitPublic;
+};
+
+export type habitsUpdateHabitResponse = habitsUpdateHabitResponses[keyof habitsUpdateHabitResponses];
+
+export type habitsCheckInHabitData = {
+    body: HabitCheckIn;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/habits/{id}/check-in';
+};
+
+export type habitsCheckInHabitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type habitsCheckInHabitError = habitsCheckInHabitErrors[keyof habitsCheckInHabitErrors];
+
+export type habitsCheckInHabitResponses = {
+    /**
+     * Successful Response
+     */
+    200: HabitWithProgressPublic;
+};
+
+export type habitsCheckInHabitResponse = habitsCheckInHabitResponses[keyof habitsCheckInHabitResponses];
+
 export type agentsReadDepartmentsData = {
     body?: never;
     path?: never;
@@ -1997,35 +2341,21 @@ export type agentsRunAgentNowResponses = {
 
 export type agentsRunAgentNowResponse = agentsRunAgentNowResponses[keyof agentsRunAgentNowResponses];
 
-export type agentsTriggerAgentScheduleData = {
+export type agentsTriggerDueAgentsData = {
     body?: never;
-    path: {
-        /**
-         * Slug
-         */
-        slug: string;
-    };
+    path?: never;
     query?: never;
-    url: '/api/v1/agents/{slug}/trigger-scheduled';
+    url: '/api/v1/agents/trigger-due';
 };
 
-export type agentsTriggerAgentScheduleErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsTriggerAgentScheduleError = agentsTriggerAgentScheduleErrors[keyof agentsTriggerAgentScheduleErrors];
-
-export type agentsTriggerAgentScheduleResponses = {
+export type agentsTriggerDueAgentsResponses = {
     /**
      * Successful Response
      */
-    200: AgentScheduledTriggerResult;
+    200: AgentsTriggerDueResult;
 };
 
-export type agentsTriggerAgentScheduleResponse = agentsTriggerAgentScheduleResponses[keyof agentsTriggerAgentScheduleResponses];
+export type agentsTriggerDueAgentsResponse = agentsTriggerDueAgentsResponses[keyof agentsTriggerDueAgentsResponses];
 
 export type agentsReadAgentRunsData = {
     body?: never;

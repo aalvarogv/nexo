@@ -1,7 +1,8 @@
 import uuid
 from datetime import UTC, date, datetime
 
-from pydantic import EmailStr
+from pydantic import EmailStr, model_validator
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -53,6 +54,7 @@ class User(UserBase, table=True):
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
     tasks: list[Task] = Relationship(back_populates="owner", cascade_delete=True)
+    habits: list[Habit] = Relationship(back_populates="owner", cascade_delete=True)
 
 
 # Properties to return via API, id is always required
@@ -106,6 +108,157 @@ class TaskPublic(TaskBase):
 
 class TasksPublic(SQLModel):
     data: list[TaskPublic]
+    count: int
+
+
+HABIT_TYPES = {"boolean", "numeric"}
+# Which Baymax-synced metric fills a habit automatically, see
+# docs/agents/baymax.md "Actions and autonomy". None means manual
+# check-in only.
+HABIT_AUTO_FILL_SOURCES = {"steps", "sleep_hours", "workout"}
+_NUMERIC_AUTO_FILL_SOURCES = {"steps", "sleep_hours"}
+
+
+def validate_habit_fields(
+    type_: str,
+    target: float | None,
+    unit: str | None,
+    auto_fill_source: str | None,
+) -> None:
+    """Shared by `HabitCreate` and the update route (which needs the
+    habit's existing `type`, not resent on every PATCH — see
+    `app.api.routes.habits.update_habit`)."""
+    if type_ not in HABIT_TYPES:
+        raise ValueError(f"type must be one of {sorted(HABIT_TYPES)}")
+    if type_ == "numeric" and (target is None or unit is None):
+        raise ValueError("numeric habits require both target and unit")
+    if type_ == "boolean" and (target is not None or unit is not None):
+        raise ValueError("boolean habits cannot have a target or unit")
+    if auto_fill_source is not None:
+        if auto_fill_source not in HABIT_AUTO_FILL_SOURCES:
+            raise ValueError(
+                f"auto_fill_source must be one of {sorted(HABIT_AUTO_FILL_SOURCES)}"
+            )
+        if auto_fill_source == "workout" and type_ != "boolean":
+            raise ValueError("'workout' only fills boolean habits")
+        if auto_fill_source in _NUMERIC_AUTO_FILL_SOURCES and type_ != "numeric":
+            raise ValueError(f"'{auto_fill_source}' only fills numeric habits")
+
+
+# Shared properties
+class HabitBase(SQLModel):
+    name: str = Field(min_length=1, max_length=255)
+    type: str = Field(max_length=20)
+    target: float | None = Field(default=None)
+    unit: str | None = Field(default=None, max_length=50)
+    auto_fill_source: str | None = Field(default=None, max_length=20)
+    is_archived: bool = False
+
+
+# Properties to receive on habit creation
+class HabitCreate(HabitBase):
+    @model_validator(mode="after")
+    def _validate(self) -> HabitCreate:
+        validate_habit_fields(self.type, self.target, self.unit, self.auto_fill_source)
+        return self
+
+
+# Properties to receive on habit update. `type` is intentionally not
+# editable: entries already logged under one type (e.g. numeric) would be
+# meaningless under the other — delete and recreate instead.
+class HabitUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    target: float | None = Field(default=None)
+    unit: str | None = Field(default=None, max_length=50)
+    auto_fill_source: str | None = Field(default=None, max_length=20)
+    is_archived: bool | None = None
+
+
+# Database model, database table inferred from class name
+class Habit(HabitBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    owner: User | None = Relationship(back_populates="habits")
+    entries: list[HabitEntry] = Relationship(
+        back_populates="habit",
+        cascade_delete=True,
+        sa_relationship_kwargs={"order_by": "HabitEntry.date"},
+    )
+
+
+# Properties to return via API, id is always required
+class HabitPublic(HabitBase):
+    id: uuid.UUID
+    owner_id: uuid.UUID
+    created_at: datetime
+
+
+class HabitsPublic(SQLModel):
+    data: list[HabitPublic]
+    count: int
+
+
+# One day's check-in for a habit. `done` is always set — for a numeric
+# habit it's computed from `value >= target` at write time (see
+# app.api.routes.habits and app.agents.baymax.agent), denormalised so
+# reading a streak never needs to join back to the habit.
+class HabitEntryBase(SQLModel):
+    date: date
+    done: bool = False
+    value: float | None = Field(default=None)
+
+
+# Database model, database table inferred from class name
+class HabitEntry(HabitEntryBase, table=True):
+    __tablename__ = "habit_entry"
+    __table_args__ = (UniqueConstraint("habit_id", "date"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    habit_id: uuid.UUID = Field(
+        foreign_key="habit.id", nullable=False, ondelete="CASCADE"
+    )
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+    habit: Habit | None = Relationship(back_populates="entries")
+
+
+# Properties to return via API, id is always required
+class HabitEntryPublic(HabitEntryBase):
+    id: uuid.UUID
+    habit_id: uuid.UUID
+
+
+# What the owner sends to check in: boolean habits send `done`; numeric
+# habits send `value` (and `done` is derived from the habit's target).
+class HabitCheckIn(SQLModel):
+    done: bool | None = None
+    value: float | None = None
+
+
+# One entry in a habit's 7-day strip — a computed read model (like
+# app.agents.core.overview), never stored.
+class HabitDayPublic(SQLModel):
+    date: date
+    done: bool
+    value: float | None
+
+
+# A habit plus everything the UI needs to render it without a second
+# request: today's entry, a short recent history, and current/best streaks.
+# Streaks are computed on the fly from check-in history every time — never
+# persisted (see .claude/progress.md Block 5 decisions).
+class HabitWithProgressPublic(HabitPublic):
+    today: HabitDayPublic | None
+    recent_days: list[HabitDayPublic]
+    current_streak: int
+    best_streak: int
+
+
+class HabitsWithProgressPublic(SQLModel):
+    data: list[HabitWithProgressPublic]
     count: int
 
 

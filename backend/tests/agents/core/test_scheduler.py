@@ -87,3 +87,31 @@ def test_next_scheduled_at_is_tomorrow_once_already_run_today(db: Session) -> No
 
     assert next_run is not None
     assert next_run.astimezone(MADRID) == _madrid(2026, 12, 11, 9, 0)
+
+
+# `day_of_week` cases (ADR 0006). 2026-12-10 is a Thursday ("thu"),
+# 2026-12-13 is the following Sunday ("sun").
+
+
+def test_is_due_false_on_wrong_weekday(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00", "day_of_week": "sun"})
+    now = _madrid(2026, 12, 10, 9, 30)  # Thursday
+
+    assert is_due(agent, now, None) is False
+
+
+def test_is_due_true_on_matching_weekday(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00", "day_of_week": "thu"})
+    now = _madrid(2026, 12, 10, 9, 30)  # Thursday
+
+    assert is_due(agent, now, None) is True
+
+
+def test_next_scheduled_at_skips_forward_to_matching_weekday(db: Session) -> None:
+    agent = create_test_agent(db, schedule={"daily_at": "09:00", "day_of_week": "sun"})
+    now = _madrid(2026, 12, 10, 9, 30)  # Thursday, already past daily_at
+
+    next_run = next_scheduled_at(agent, now, None)
+
+    assert next_run is not None
+    assert next_run.astimezone(MADRID) == _madrid(2026, 12, 13, 9, 0)  # Sunday

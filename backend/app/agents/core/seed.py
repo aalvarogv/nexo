@@ -84,3 +84,40 @@ def seed_builtin_agents(session: Session) -> None:
         )
         session.add(centinela)
         session.commit()
+
+    health_department = session.exec(
+        select(Department).where(Department.name == "Health")
+    ).first()
+    if not health_department:
+        health_department = Department(name="Health", colour="green")
+        session.add(health_department)
+        session.commit()
+        session.refresh(health_department)
+
+    baymax = session.exec(select(Agent).where(Agent.slug == "baymax")).first()
+    if not baymax:
+        baymax = Agent(
+            department_id=health_department.id,
+            slug="baymax",
+            name="Baymax",
+            description=(
+                "Syncs sleep, steps and workouts from Garmin and fills linked habits."
+            ),
+            # Before the owner's day starts, so linked habits (e.g. a steps
+            # goal) are already filled by the time the Today screen is
+            # checked — see docs/agents/baymax.md.
+            schedule={
+                "daily_at": "07:00",
+                "timezone": "Europe/Madrid",
+                "cooldown_minutes": 30,
+            },
+            config={},
+            # New agents start in dry-run (see docs/agents/baymax.md "Data
+            # and models") — the owner switches it to live once satisfied
+            # with what it would fill.
+            mode="dry_run",
+            autonomy={"fetch_daily_summary": 0, "fill_habit_entries": 1},
+            limits={"running_timeout_minutes": 10},
+        )
+        session.add(baymax)
+        session.commit()

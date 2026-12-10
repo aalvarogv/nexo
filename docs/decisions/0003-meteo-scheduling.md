@@ -1,6 +1,6 @@
 # ADR 0003 — Meteo scheduling: triggers, GitHub Actions cron and duplicate-run safety
 
-- **Status:** Accepted
+- **Status:** Partially superseded by ADR 0006 — the per-agent GitHub Actions workflow and `trigger-scheduled` endpoint ("Production (Render)" below) are replaced by a single hourly `trigger-due` workflow/endpoint shared by every scheduled agent. The "is it actually due?" rule, duplicate/orphan-run safety, and the local in-process scheduler described below are unchanged and still apply.
 - **Date:** 2026-12-04
 
 ## Context

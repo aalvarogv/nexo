@@ -10,3 +10,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0006 — Generalised agent scheduling: one hourly trigger for every agent](0006-generalised-agent-scheduling.md)
 - [0007 — Garmin integration: provider interface, mock for now](0007-garmin-integration.md)
 - [0008 — Approvals (level 3): real decisions, not a stub](0008-approvals.md)
+- [0009 — Agent messaging: fixed pairs, not a pub/sub broker](0009-agent-messaging.md)

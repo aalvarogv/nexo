@@ -133,6 +133,7 @@ The Agents section exposes, per agent and per department:
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
 | `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
+| `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |
 | `notification` | id, agent_id, run_id, channel, title, body, sent_at, read_at |
 
 Metrics are computed from these tables (SQL views or service functions), never stored by hand.
@@ -182,7 +183,7 @@ A spec listed as "(Block N)" doesn't exist yet — the row is a placeholder in t
 
 ## 13. Interaction map
 
-Agents don't call each other directly — they publish events and other agents subscribe, through the agent messaging system built in Block 6 (§8's data model gains a message/event table then; nothing below is live until it ships). This map records the intended senders, events and receivers so each block implements its half correctly.
+Agents don't call each other directly — they publish events and other agents subscribe, through the agent messaging system built in Block 6 (`agent_message` table, `app/agents/core/messaging.py`; see `docs/decisions/0009-agent-messaging.md`). Nothing below is live yet — no real sender or receiver exists until Block 7. This map records the intended senders, events and receivers so each block implements its half correctly.
 
 | Sender | Event | Receiver(s) | Built in |
 |---|---|---|---|

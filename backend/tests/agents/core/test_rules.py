@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.agents.core.rules import UnknownAutonomyLevelError, propose_action
-from app.agents.models import Agent, AgentRun, Notification, ProposedAction
+from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
 from tests.utils.agent import create_test_agent
 
 
@@ -136,16 +136,30 @@ def test_unlisted_action_type_defaults_to_forbidden(db: Session) -> None:
     assert gate.proposed_action.autonomy_level == 4
 
 
-def test_level_3_is_denied_until_approvals_are_built(db: Session) -> None:
+def test_level_3_creates_a_pending_approval(db: Session) -> None:
     agent = create_test_agent(db, mode="live", autonomy={"ask_first": 3})
     run = _start_run(db, agent)
     fn = _Recorder()
 
-    gate = propose_action(db, agent, run, "ask_first", "needs approval")
-    gate.execute(fn)
+    gate = propose_action(
+        db, agent, run, "ask_first", "needs approval", payload={"x": 1}
+    )
+    result = gate.execute(fn)
 
+    # The real side effect never lives in `fn` for a level-3 action — it
+    # only runs later, from the stored `payload`, via a registered
+    # executor (app.agents.core.executors), once approved.
     assert fn.calls == 0
-    assert gate.proposed_action.decision == "denied"
+    assert result is None
+    assert gate.proposed_action.decision == "pending_approval"
+    assert gate.proposed_action.payload == {"x": 1}
+
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == gate.proposed_action.id)
+    ).one()
+    assert approval.status == "pending"
+    assert approval.resolved_at is None
+    assert approval.expires_at > approval.requested_at
 
 
 def test_unknown_autonomy_level_raises(db: Session) -> None:

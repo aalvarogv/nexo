@@ -9,3 +9,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0005 — Telegram as a second notification channel (send-only)](0005-telegram-notifications.md)
 - [0006 — Generalised agent scheduling: one hourly trigger for every agent](0006-generalised-agent-scheduling.md)
 - [0007 — Garmin integration: provider interface, mock for now](0007-garmin-integration.md)
+- [0008 — Approvals (level 3): real decisions, not a stub](0008-approvals.md)

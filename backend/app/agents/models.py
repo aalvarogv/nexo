@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
 
-from sqlalchemy import JSON
+from sqlalchemy import JSON, Text
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.models import get_datetime_utc
@@ -100,17 +100,28 @@ class ProposedAction(SQLModel, table=True):
     )
     action_type: str = Field(max_length=100)
     payload_summary: str | None = Field(default=None, max_length=255)
+    # Structured data an approved action's executor acts on (see
+    # app.agents.core.executors) — only level-3 actions set this today;
+    # levels 0-2 execute inline via a closure and never need it stored.
+    payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     # 0-4, see docs/agents/architecture.md §4. Resolved by the rules engine
     # (app.agents.core.rules) from the agent's `autonomy` config at the time
     # the action was proposed, not read again afterwards.
     autonomy_level: int
     # informed (0, read-only) | executed (1/2, live) | simulated (1/2,
-    # dry-run) | denied (4, or 3 until approvals exist)
+    # dry-run) | denied (4) | pending_approval/approved/rejected/expired (3)
     decision: str = Field(max_length=20)
     executed_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
     run: AgentRun | None = Relationship(back_populates="proposed_actions")
+    # `Optional[Approval]`, not `Approval | None`: SQLAlchemy's forward-ref
+    # resolver (clsregistry) can't parse the PEP 604 union spelling of a
+    # not-yet-defined class name (Approval is defined further down this
+    # file) — only the `typing.Optional[...]` spelling resolves correctly.
+    approval: Optional[Approval] = Relationship(  # noqa: UP045
+        back_populates="proposed_action", cascade_delete=True
+    )
 
 
 class LlmCall(SQLModel, table=True):
@@ -134,6 +145,108 @@ class LlmCall(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
     run: AgentRun | None = Relationship(back_populates="llm_calls")
+
+
+class Approval(SQLModel, table=True):
+    """A pending decision on a level-3 proposed action. See
+    docs/decisions/0008-approvals.md — resolving one is a human decision,
+    never the rules engine's, so it happens outside `app.agents.core.rules`.
+    """
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    proposed_action_id: uuid.UUID = Field(
+        foreign_key="proposed_action.id",
+        nullable=False,
+        ondelete="CASCADE",
+        unique=True,
+    )
+    # pending | approved | rejected | expired
+    status: str = Field(default="pending", max_length=20)
+    requested_at: datetime = Field(default_factory=get_datetime_utc)
+    resolved_at: datetime | None = Field(default=None)
+    expires_at: datetime
+
+    proposed_action: ProposedAction | None = Relationship(back_populates="approval")
+
+
+class AgentMessage(SQLModel, table=True):
+    """One agent-to-agent event. See docs/decisions/0009-agent-messaging.md.
+
+    Deliberately not a generic pub/sub broker: who receives which event is
+    fixed in code (docs/agents/architecture.md §13), not configurable data,
+    so a message always names its one receiver — an event with several
+    receivers is published once per receiver, not broadcast.
+    """
+
+    __tablename__ = "agent_message"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    from_agent_id: uuid.UUID = Field(
+        foreign_key="agent.id", nullable=False, ondelete="CASCADE"
+    )
+    to_agent_id: uuid.UUID = Field(
+        foreign_key="agent.id", nullable=False, ondelete="CASCADE"
+    )
+    event_type: str = Field(max_length=100)
+    payload: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    consumed_at: datetime | None = Field(default=None)
+
+
+class LlmJob(SQLModel, table=True):
+    """A private-sensitivity LLM call waiting for the local worker (see
+    docs/decisions/0011-local-worker.md) — the backend cannot reach Ollama
+    directly, so a private call is queued here instead of made inline.
+    """
+
+    __tablename__ = "llm_job"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    agent_id: uuid.UUID = Field(
+        foreign_key="agent.id", nullable=False, ondelete="CASCADE"
+    )
+    run_id: uuid.UUID = Field(
+        foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
+    )
+    prompt: str = Field(sa_type=Text)
+    # The JSON schema (from a Pydantic model) the worker's result must
+    # satisfy — see app.agents.providers.base.
+    response_schema: dict[str, Any] = Field(sa_type=JSON)
+    # pending | claimed | done | failed
+    status: str = Field(default="pending", max_length=20)
+    result: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    error: str | None = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    claimed_at: datetime | None = Field(default=None)
+    completed_at: datetime | None = Field(default=None)
+
+
+class EvalCase(SQLModel, table=True):
+    """One synthetic test case for an agent's decision logic. See
+    docs/agents/architecture.md — every new agent from Block 6 onward
+    ships with a set of these; `app.agents.core.evals` runs them.
+    """
+
+    __tablename__ = "eval_case"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    agent_slug: str = Field(max_length=50, index=True)
+    name: str = Field(max_length=255)
+    input: dict[str, Any] = Field(sa_type=JSON)
+    expected: dict[str, Any] = Field(sa_type=JSON)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class EvalResult(SQLModel, table=True):
+    __tablename__ = "eval_result"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    eval_case_id: uuid.UUID = Field(
+        foreign_key="eval_case.id", nullable=False, ondelete="CASCADE"
+    )
+    run_at: datetime = Field(default_factory=get_datetime_utc)
+    actual: dict[str, Any] = Field(sa_type=JSON)
+    passed: bool
 
 
 class Notification(SQLModel, table=True):
@@ -232,10 +345,37 @@ class ProposedActionPublic(SQLModel):
     run_id: uuid.UUID
     action_type: str
     payload_summary: str | None
+    payload: dict[str, Any] | None
     autonomy_level: int
     decision: str
     executed_at: datetime | None
     created_at: datetime
+
+
+# One pending (or resolved) approval, joined with enough of its proposed
+# action/agent to render an inbox row without a second round trip.
+class ApprovalPublic(SQLModel):
+    id: uuid.UUID
+    proposed_action_id: uuid.UUID
+    status: str
+    requested_at: datetime
+    resolved_at: datetime | None
+    expires_at: datetime
+    agent_id: uuid.UUID
+    agent_name: str
+    action_type: str
+    payload_summary: str | None
+    payload: dict[str, Any] | None
+
+
+class ApprovalsPublic(SQLModel):
+    data: list[ApprovalPublic]
+    count: int
+
+
+class ApprovalDecision(SQLModel):
+    decision: str  # "approved" | "rejected"
+    edited_payload: dict[str, Any] | None = None
 
 
 class AgentRunWithSteps(AgentRunPublic):

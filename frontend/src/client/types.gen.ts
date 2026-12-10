@@ -455,6 +455,88 @@ export type AgentsTriggerDueResult = {
 };
 
 /**
+ * ApprovalDecision
+ */
+export type ApprovalDecision = {
+    /**
+     * Decision
+     */
+    decision: string;
+    /**
+     * Edited Payload
+     */
+    edited_payload?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * ApprovalPublic
+ */
+export type ApprovalPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Proposed Action Id
+     */
+    proposed_action_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Resolved At
+     */
+    resolved_at: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Agent Name
+     */
+    agent_name: string;
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Payload Summary
+     */
+    payload_summary: string | null;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * ApprovalsPublic
+ */
+export type ApprovalsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ApprovalPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -1101,6 +1183,12 @@ export type ProposedActionPublic = {
      * Payload Summary
      */
     payload_summary: string | null;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Autonomy Level
      */
@@ -2250,6 +2338,66 @@ export type agentsReadAgentsStatsResponses = {
 };
 
 export type agentsReadAgentsStatsResponse = agentsReadAgentsStatsResponses[keyof agentsReadAgentsStatsResponses];
+
+export type agentsReadApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: string | null;
+    };
+    url: '/api/v1/agents/approvals';
+};
+
+export type agentsReadApprovalsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadApprovalsError = agentsReadApprovalsErrors[keyof agentsReadApprovalsErrors];
+
+export type agentsReadApprovalsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalsPublic;
+};
+
+export type agentsReadApprovalsResponse = agentsReadApprovalsResponses[keyof agentsReadApprovalsResponses];
+
+export type agentsDecideApprovalNowData = {
+    body: ApprovalDecision;
+    path: {
+        /**
+         * Approval Id
+         */
+        approval_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/approvals/{approval_id}/decision';
+};
+
+export type agentsDecideApprovalNowErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDecideApprovalNowError = agentsDecideApprovalNowErrors[keyof agentsDecideApprovalNowErrors];
+
+export type agentsDecideApprovalNowResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalPublic;
+};
+
+export type agentsDecideApprovalNowResponse = agentsDecideApprovalNowResponses[keyof agentsDecideApprovalNowResponses];
 
 export type agentsReadAgentData = {
     body?: never;

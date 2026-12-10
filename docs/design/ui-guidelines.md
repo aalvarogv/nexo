@@ -82,6 +82,9 @@ A segmented control switching between **Today · Tomorrow · Day after** inside 
 ### Hourly chart
 A combined line + bar chart for one day's hourly detail: a solid line in the screen's domain accent for the primary metric (e.g. temperature), a lighter or dashed line in the same accent for a secondary metric (e.g. feels-like), and a bar series in a neutral muted colour for a different unit (e.g. rain probability) on its own axis — never a second saturated accent, per "few colours used with intent" (§1). Shows a skeleton with the same layout while loading (see "Skeleton states").
 
+### HabitList
+Compact rows, one per habit: name, a check-in control (checkbox for a boolean habit; a number input plus its unit for a numeric one, e.g. "7,200 / 8,000 steps"), and a 7-day strip (seven small dots/squares, oldest to newest, filled for a done day). A habit auto-filled by an agent (Baymax) shows a small sync icon next to its check-in control instead of hiding the control — the owner can still override a given day. Current and best streak (e.g. "🔥 5 · best 12") show under the name, omitted entirely for a habit with no streak yet rather than showing "0". Inline "Add habit" at the end, same placement as TaskList's inline add.
+
 ### AgentCard
 One agent's status at a glance, carrying its **department** colour the same way `MetricCard` carries a domain colour ("Intensity by theme" above applies the same way). Shows: status (idle, running, paused, error — a status badge, never colour alone), current step while running, last/next run, and one key metric. Cards group under a department heading; a department with no agents yet is omitted rather than shown empty.
 

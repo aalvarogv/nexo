@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTriggerAgentScheduleData, agentsTriggerAgentScheduleErrors, agentsTriggerAgentScheduleResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTriggerAgentScheduleData, agentsTriggerAgentScheduleErrors, agentsTriggerAgentScheduleResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, habitsCheckInHabitData, habitsCheckInHabitErrors, habitsCheckInHabitResponses, habitsCreateHabitData, habitsCreateHabitErrors, habitsCreateHabitResponses, habitsDeleteHabitData, habitsDeleteHabitErrors, habitsDeleteHabitResponses, habitsReadHabitsData, habitsReadHabitsResponses, habitsUpdateHabitData, habitsUpdateHabitErrors, habitsUpdateHabitResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -355,6 +355,90 @@ export class TasksService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/tasks/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class HabitsService {
+    /**
+     * Read Habits
+     *
+     * Retrieve habits, each with today's entry, a 7-day history and streaks.
+     */
+    public static readHabits<ThrowOnError extends boolean = true>(options?: Options<habitsReadHabitsData, ThrowOnError>) {
+        return (options?.client ?? client).get<habitsReadHabitsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/habits/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Habit
+     *
+     * Create a new habit.
+     */
+    public static createHabit<ThrowOnError extends boolean = true>(options: Options<habitsCreateHabitData, ThrowOnError>) {
+        return (options.client ?? client).post<habitsCreateHabitResponses, habitsCreateHabitErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/habits/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Habit
+     *
+     * Delete a habit.
+     */
+    public static deleteHabit<ThrowOnError extends boolean = true>(options: Options<habitsDeleteHabitData, ThrowOnError>) {
+        return (options.client ?? client).delete<habitsDeleteHabitResponses, habitsDeleteHabitErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/habits/{id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Habit
+     *
+     * Update a habit.
+     */
+    public static updateHabit<ThrowOnError extends boolean = true>(options: Options<habitsUpdateHabitData, ThrowOnError>) {
+        return (options.client ?? client).patch<habitsUpdateHabitResponses, habitsUpdateHabitErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/habits/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Check In Habit
+     *
+     * Record today's check-in for a habit (create or overwrite the day).
+     */
+    public static checkInHabit<ThrowOnError extends boolean = true>(options: Options<habitsCheckInHabitData, ThrowOnError>) {
+        return (options.client ?? client).post<habitsCheckInHabitResponses, habitsCheckInHabitErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/habits/{id}/check-in',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

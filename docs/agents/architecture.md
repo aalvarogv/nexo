@@ -22,6 +22,14 @@ Nexo includes a platform to run personal agents that automate recurring tasks. T
 | **LLM call** | A call to a language model made during a run, with provider, model, token usage and latency. |
 | **Notification** | A message sent to the owner (in-app now; Telegram in a later phase). |
 
+### Automation vs. agent
+
+- **Automation:** deterministic, scheduled, no judgement involved (e.g. a data sync, a health check).
+- **Agent:** perceives context from several sources, decides with judgement (an LLM where the input is unstructured), and acts within its autonomy levels (§4) — anything irreversible goes through approval (level 3).
+- **Principle: deterministic core, LLM at the edges.** LLMs interpret text and draft; code computes numbers, validates structured LLM output against a schema, and executes. Agents can only call whitelisted tools. LLMs never invent figures — they write only from facts code has already computed.
+
+Every agent in the catalogue (§12) is, by this definition, an agent, not an automation — even the ones that are still fully deterministic today (Meteo, Centinela, Baymax): they already perceive context and decide within autonomy levels, judgement just hasn't needed an LLM yet. A plain cron job with no proposed actions and no autonomy levels (e.g. the external watchdog in Block 6) is an automation, not an agent, and is not listed in the catalogue.
+
 ## 3. Run lifecycle
 
 ```
@@ -55,6 +63,7 @@ Global rules for all agents:
 - **Model output never executes anything directly.** Agents produce proposed actions; the rules engine decides.
 - **External content is data, not instructions.** Text from emails, web pages or files can never change an agent's rules or trigger actions by itself (prompt-injection defence).
 - **Least privilege:** each agent only receives the credentials and scopes it needs (e.g. read-only mail for a classifier).
+- **Whitelisted tools:** an agent can only call the tools explicitly listed in its spec (`docs/agents/<agent>.md`) — never an arbitrary function the model names. Enforced in code (the agent handler), not by prompting.
 - **Dry-run mode:** new agents start in simulation, logging what they *would* do without doing it.
   - **Current status:** enforced by the rules engine (`app/agents/core/rules.py`). An agent handler never performs a side-effecting action itself — it calls `propose_action(session, agent, run, action_type, payload_summary)`, which records a `ProposedAction` row and returns a `ProposedActionGate`; only `gate.execute(fn)` decides whether `fn` actually runs. Level 0 always executes (read-only, nothing to gate); levels 1 and 2 only execute when `agent.mode == "live"` (dry-run logs the attempt as `decision="simulated"` and never calls `fn`); levels 3 and 4 never execute at all. An action type the agent's autonomy config doesn't mention defaults to level 4 (least privilege: silence means "not allowed"). Meteo's two actions (fetch = level 0, store = level 1) go through this gate; its `mode` is `"live"`, since it has always fetched and stored real data in practice.
   - **Level 3 (approvals) is not built yet** (no `Approval` table, no expiry handling — see section 11, roadmap step 3): `propose_action` treats it the same as level 4, denying it, fail-safe, until approvals exist.
@@ -149,7 +158,41 @@ Follows `docs/design/ui-guidelines.md`.
 
 ## 11. Roadmap of the platform
 
-1. Core: data model, worker + scheduler, run/step logging, rules engine (levels 0–2 first), Agents section (overview + detail), first agent **Meteo**.
-2. Stats page and staleness detection (System department).
-3. Approvals (level 3) and notifications; Telegram channel.
-4. New agents, one at a time, each with its own spec.
+1. Core: data model, worker + scheduler, run/step logging, rules engine (levels 0–2 first), Agents section (overview + detail), first agent **Meteo**. Done.
+2. Stats page and staleness detection (System department); second agent **Centinela**. Done.
+3. Telegram channel (send-only, ADR 0005); Health department, Habits module and third agent **Baymax**. Done.
+4. Agent platform v2: approvals (level 3), agent messaging, LLM provider layer, local worker, evals framework, Centinela v2 (Block 6).
+5. New agents, one at a time, each with its own spec and eval set — see the agent catalogue (§12) and the interaction map (§13) for the full list and how they connect.
+
+## 12. Agent catalogue
+
+| Agent | Department | Role | Key autonomy levels | Spec |
+|---|---|---|---|---|
+| **Meteo** | Environment | Forecast sync; v2 adds an actionable daily brief and trip detection | fetch = 0, store = 1 | `docs/agents/meteo.md` |
+| **Centinela** | System | Detects scheduled agents gone quiet; v2 adds a playbook-driven response | report = 0, notify = 2, re-enable a paused agent = 3 | `docs/agents/centinela.md` |
+| **Baymax** | Health | Syncs Garmin data (mocked) and fills linked habits; v2 ingests real Apple Health data and computes a readiness signal | fetch = 0, fill habit entries = 1 | `docs/agents/baymax.md` |
+| **Pat** | Communication | Reads Gmail (IMAP), classifies/summarises, drafts replies, routes other agents' inputs | read = 0, store = 1, draft reply = 3 | `docs/agents/pat.md` (Block 7) |
+| **Casio** | Agenda | Reads iCloud Calendar, extracts meetings, finds conflicts/free slots | read = 0, store = 1, create event = 3 | `docs/agents/casio.md` (Block 8) |
+| **Florentino** | Organisation | Job-application tracking, matching, company research, prep packs | read = 0, store = 1, notify = 2, status change = 3 | `docs/agents/florentino.md` (Block 9) |
+| **Mourinho** | Business | Drafts LinkedIn content from the owner's activity and check-ins; never posts | read = 0, store draft = 1, notify = 2 (no posting action exists) | `docs/agents/mourinho.md` (Block 10) |
+| **Rocky** | Health | Weekly training plan from Baymax's readiness and Meteo's forecast | read = 0, log session = 1, plan / plan change = 3 | `docs/agents/rocky.md` (Block 12) |
+| **Lisa** | Organisation | Weekly review narrative from cross-module stats | read = 0, store review = 1, notify = 2 | `docs/agents/lisa.md` (Block 13) |
+
+A spec listed as "(Block N)" doesn't exist yet — the row is a placeholder in the catalogue until that block ships its own `docs/agents/<agent>.md`.
+
+## 13. Interaction map
+
+Agents don't call each other directly — they publish events and other agents subscribe, through the agent messaging system built in Block 6 (§8's data model gains a message/event table then; nothing below is live until it ships). This map records the intended senders, events and receivers so each block implements its half correctly.
+
+| Sender | Event | Receiver(s) | Built in |
+|---|---|---|---|
+| Pat | job email / job alert detected | Florentino | Block 7 (sender), Block 9 (receiver) |
+| Pat | meeting request detected | Casio | Block 7 (sender), Block 8 (receiver) |
+| Pat | booking / trip detected | Casio, Meteo | Block 7 (sender), Block 8 (receivers) |
+| Pat | company email about an application | Florentino (status update proposal) | Block 7 (sender), Block 9 (receiver) |
+| Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 8 (sender), Block 12 (receiver) |
+| Baymax | daily readiness signal (green / amber / red) | Rocky | Block 11 (sender), Block 12 (receiver) |
+| Florentino | target roles / content themes | Mourinho | Block 9 (sender), Block 10 (receiver) |
+| Centinela | playbook action taken on another agent | the affected agent (via its own run, not a message) | Block 6 |
+
+Until Block 6 ships the messaging system, none of this runs — each row is a commitment for whichever block builds the sender, the receiver, or both.

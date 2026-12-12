@@ -79,6 +79,10 @@ def seed_builtin_agents(session: Session) -> None:
                 "scan_agents": 0,
                 "save_health_report": 0,
                 "notify_stalled_agents": 2,
+                # Block 6 playbook actions (docs/decisions/0012-centinela-playbooks.md).
+                "retrigger_schedule": 2,
+                "circuit_breaker_pause": 2,
+                "propose_reenable": 3,
             },
             limits={"running_timeout_minutes": 10},
         )

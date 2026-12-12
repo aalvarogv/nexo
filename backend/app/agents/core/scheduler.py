@@ -112,6 +112,44 @@ def next_scheduled_at(
     return next_local.astimezone(UTC)
 
 
+def most_recent_due_at(agent: Agent, now: datetime) -> datetime | None:
+    """The most recent scheduled moment at or before `now`, or `None` if
+    `agent` has no schedule or hasn't reached one yet since it was
+    created (a `day_of_week` schedule whose matching day hasn't come
+    round, or a daily schedule created after today's `daily_at`).
+
+    Mirrors `is_due`/`next_scheduled_at`'s day/time matching but looks
+    backward: this is "was the agent due, and since when" (Centinela's
+    stalled check, `app.agents.core.health`), as opposed to "should the
+    scheduler run it right now" (`is_due`). The `created_at` bound is
+    what stops a freshly added agent from reading as stalled over an
+    occurrence that happened before it existed.
+    """
+    if agent.schedule is None:
+        return None
+
+    schedule = _schedule(agent)
+    tz = ZoneInfo(schedule["timezone"])
+    local_now = now.astimezone(tz)
+    hour, minute = (int(part) for part in schedule["daily_at"].split(":"))
+
+    candidate = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if candidate > local_now:
+        candidate -= timedelta(days=1)
+
+    day_of_week = schedule.get("day_of_week")
+    if day_of_week is not None:
+        for _ in range(7):
+            if WEEKDAY_CODES[candidate.weekday()] == day_of_week:
+                break
+            candidate -= timedelta(days=1)
+
+    due_at = candidate.astimezone(UTC)
+    if due_at < agent.created_at:
+        return None
+    return due_at
+
+
 @dataclass
 class ScheduleCheckResult:
     ran: bool

@@ -13,3 +13,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0009 — Agent messaging: fixed pairs, not a pub/sub broker](0009-agent-messaging.md)
 - [0010 — LLM provider strategy: Gemini free tier, Ollama for everything private](0010-llm-provider-strategy.md)
 - [0011 — The local worker: a standalone script, not a backend process](0011-local-worker.md)
+- [0012 — Centinela v2: a fixed playbook catalogue, and "stalled" redefined against the schedule](0012-centinela-playbooks.md)

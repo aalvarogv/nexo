@@ -28,7 +28,7 @@ Nexo includes a platform to run personal agents that automate recurring tasks. T
 - **Agent:** perceives context from several sources, decides with judgement (an LLM where the input is unstructured), and acts within its autonomy levels (§4) — anything irreversible goes through approval (level 3).
 - **Principle: deterministic core, LLM at the edges.** LLMs interpret text and draft; code computes numbers, validates structured LLM output against a schema, and executes. Agents can only call whitelisted tools. LLMs never invent figures — they write only from facts code has already computed.
 
-Every agent in the catalogue (§12) is, by this definition, an agent, not an automation — even the ones that are still fully deterministic today (Meteo, Centinela, Baymax): they already perceive context and decide within autonomy levels, judgement just hasn't needed an LLM yet. A plain cron job with no proposed actions and no autonomy levels (e.g. the external watchdog in Block 6) is an automation, not an agent, and is not listed in the catalogue.
+Every agent in the catalogue (§12) is, by this definition, an agent, not an automation — even the ones that are still fully deterministic today (Meteo, Centinela, Baymax): they already perceive context and decide within autonomy levels, judgement just hasn't needed an LLM yet. A plain cron job with no proposed actions and no autonomy levels (e.g. the external watchdog, `docs/decisions/0013-external-watchdog.md`) is an automation, not an agent, and is not listed in the catalogue.
 
 ## 3. Run lifecycle
 

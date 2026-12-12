@@ -1,0 +1,58 @@
+name: "External watchdog"
+
+# See docs/decisions/0013-external-watchdog.md. Deliberately outside the
+# backend: if the backend itself is down (not just one agent), nothing
+# running inside it — including Centinela — is in a position to notice
+# or report it. A plain health check with no proposed actions and no
+# autonomy levels, so it's an automation, not an agent
+# (docs/agents/architecture.md §2) and isn't in the agent catalogue.
+on:
+  schedule:
+    # Offset from trigger-due.yml's :07 so the two don't always land in
+    # the same minute.
+    - cron: "23 * * * *"
+      timezone: "Europe/Madrid"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watchdog:
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check backend health
+        id: health
+        continue-on-error: true
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          # Render's free tier sleeps after inactivity — one retry with a
+          # generous timeout absorbs an ordinary cold start so it isn't
+          # mistaken for the backend actually being down.
+          curl --fail --silent --show-error \
+            --max-time 60 --retry 1 --retry-delay 15 \
+            --retry-connrefused --retry-all-errors \
+            "${BACKEND_URL}/api/v1/utils/health-check/"
+
+      - name: Notify via Telegram if the backend is down
+        if: steps.health.outcome == 'failure'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ]; then
+            echo "Telegram isn't configured — skipping notification." >&2
+            exit 0
+          fi
+          curl --silent --show-error --max-time 10 --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=Nexo backend health check failed: ${BACKEND_URL} did not respond." \
+            > /dev/null
+
+      - name: Fail the run if the backend was down
+        if: steps.health.outcome == 'failure'
+        run: exit 1

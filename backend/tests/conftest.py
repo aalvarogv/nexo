@@ -1,5 +1,7 @@
 from collections.abc import Generator
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, delete
@@ -17,6 +19,30 @@ from tests.utils.utils import get_superuser_token_headers
 # a developer's local `.env` has `ENABLE_AGENT_SCHEDULER=true`. Tests must
 # never do that, regardless of local settings.
 settings.ENABLE_AGENT_SCHEDULER = False
+
+
+class BlockedNetworkCallError(RuntimeError):
+    pass
+
+
+@pytest.fixture(autouse=True)
+def _block_real_network_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach the real network — every provider that calls out
+    (Meteo's Open-Meteo client, the LLM providers, Telegram) is meant to
+    be mocked at its own call site instead, the way `tests/agents/meteo`
+    already does with `patch.object(client, "_request", ...)`.
+
+    `TestClient` goes through `httpx.ASGITransport`, not this one, so the
+    `client` fixture is unaffected.
+    """
+
+    def _blocked(*_args: Any, **_kwargs: Any) -> None:
+        raise BlockedNetworkCallError(
+            "A test tried to make a real network call via httpx. Mock the "
+            "call site instead of letting it reach httpx.HTTPTransport."
+        )
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", _blocked)
 
 
 @pytest.fixture(scope="session", autouse=True)

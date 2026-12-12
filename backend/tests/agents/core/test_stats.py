@@ -128,7 +128,9 @@ def test_stats_computes_rejection_rate_and_token_usage(db: Session) -> None:
 
 
 def test_stats_reports_is_stalled_for_an_overdue_schedule(db: Session) -> None:
-    agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    agent = create_test_agent(
+        db, schedule={"daily_at": "09:00"}, created_at=_now() - timedelta(days=60)
+    )
 
     stats = build_agent_stats(db, agent, period_start(_now(), 7), _now())
 

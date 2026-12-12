@@ -1,12 +1,23 @@
 from datetime import timedelta
+from unittest.mock import patch
 
+import httpx
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session, col, delete, select
 
 from app.agents.core.runner import run_agent
+from app.agents.meteo import client as meteo_client
 from app.agents.models import Agent, AgentRun, Notification, ProposedAction
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
+from tests.utils.open_meteo import RAW_FORECAST
+
+# Far enough back that `most_recent_due_at` always finds a past occurrence
+# regardless of the daily_at below, and `daily_at="00:01"` keeps that
+# occurrence's grace window (default 60 min) almost always already
+# elapsed by the time a test runs, whatever the real wall clock says.
+LONG_AGO = get_datetime_utc() - timedelta(days=2)
+ALWAYS_DUE_SCHEDULE = {"daily_at": "00:01"}
 
 
 @pytest.fixture
@@ -16,6 +27,33 @@ def centinela_agent(db: Session) -> Agent:
     agent = db.exec(select(Agent).where(Agent.slug == "centinela")).one()
     agent.status = "idle"
     db.add(agent)
+    # Same reason as `meteo_agent` below: an earlier test's own Centinela
+    # run (and the `retrigger_schedule` proposals it logged) would
+    # otherwise leak into this one via the shared, unrolled-back session
+    # `db` — in particular, the once-per-day retrigger cap
+    # (`retrigger_proposed_today`) would see it as already used today.
+    db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))
+    db.commit()
+    db.refresh(agent)
+    return agent
+
+
+@pytest.fixture
+def meteo_agent(db: Session) -> Agent:
+    agent = db.exec(select(Agent).where(Agent.slug == "meteo")).one()
+    agent.status = "idle"
+    agent.mode = "live"
+    # Pushed back so it reads as genuinely overdue (see `LONG_AGO` above) —
+    # the real seeded row is created at session start, which is almost
+    # never due yet by itself (see `most_recent_due_at`'s `created_at`
+    # bound), and these tests need it due on purpose.
+    agent.created_at = LONG_AGO
+    db.add(agent)
+    # `db` is session-scoped (shared, unrolled-back, across this whole
+    # test file — see CLAUDE.md's "Deferred: e2e test isolation"): an
+    # earlier test's real Meteo run would otherwise leak in and decide
+    # whether it still reads as stalled here.
+    db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))
     db.commit()
     db.refresh(agent)
     return agent
@@ -24,9 +62,7 @@ def centinela_agent(db: Session) -> Agent:
 def test_run_centinela_in_dry_run_still_reports_but_never_notifies(
     db: Session, centinela_agent: Agent
 ) -> None:
-    # The never-run test agent below guarantees at least one stalled agent,
-    # regardless of what other tests have done to the shared seeded agents.
-    create_test_agent(db, schedule={"daily_at": "09:00"})
+    create_test_agent(db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO)
 
     run = run_agent(db, centinela_agent, trigger="manual")
 
@@ -57,7 +93,9 @@ def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
     db.add(centinela_agent)
     db.commit()
 
-    stalled_agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    stalled_agent = create_test_agent(
+        db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO
+    )
 
     run = run_agent(db, centinela_agent, trigger="manual")
 
@@ -66,6 +104,10 @@ def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
     stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
     assert stalled_agent.slug in stalled_slugs
 
+    # `stalled_agent` has no registered handler, so its own retrigger
+    # attempt fails with `AgentNotRegisteredError` and sends no
+    # notification of its own (see `_propose_playbook_action`) — only the
+    # combined "Notify stalled agents" step does.
     notifications = db.exec(
         select(Notification).where(Notification.run_id == run.id)
     ).all()
@@ -80,7 +122,9 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
     db.add(centinela_agent)
     db.commit()
 
-    healthy_agent = create_test_agent(db, schedule={"daily_at": "09:00"})
+    healthy_agent = create_test_agent(
+        db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO
+    )
     db.add(
         AgentRun(
             agent_id=healthy_agent.id,
@@ -99,3 +143,91 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
     stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
     assert healthy_agent.slug in checked_slugs
     assert healthy_agent.slug not in stalled_slugs
+
+
+def test_run_centinela_retriggers_a_stalled_registered_agent(
+    db: Session, centinela_agent: Agent, meteo_agent: Agent
+) -> None:
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    with patch.object(meteo_client, "_request", return_value=RAW_FORECAST):
+        run = run_agent(db, centinela_agent, trigger="manual")
+
+    assert run.status == "succeeded"
+    assert run.output is not None
+    playbook_actions = run.output["playbook_actions"]
+    meteo_action = next(
+        a for a in playbook_actions if a["agent_id"] == str(meteo_agent.id)
+    )
+    assert meteo_action["action"] == "retrigger_schedule"
+    assert meteo_action["skipped_reason"] is None
+
+    # The retrigger really ran Meteo, as a stand-in for its missed
+    # scheduled run — not a one-off event — so this is exactly what
+    # `app.agents.core.health.last_successful_schedule_run` looks for,
+    # and Meteo stops reading as stalled without Centinela's report
+    # having to say so itself.
+    meteo_runs = db.exec(
+        select(AgentRun)
+        .where(col(AgentRun.agent_id) == meteo_agent.id)
+        .order_by(col(AgentRun.started_at).desc())
+    ).all()
+    assert len(meteo_runs) == 1
+    assert meteo_runs[0].trigger == "schedule"
+    assert meteo_runs[0].status == "succeeded"
+
+    notifications = db.exec(
+        select(Notification).where(Notification.run_id == run.id)
+    ).all()
+    retrigger_notifications = [
+        n for n in notifications if n.title == "Centinela: retrigger_schedule"
+    ]
+    assert len(retrigger_notifications) == 1
+    assert "Meteo" in retrigger_notifications[0].body
+
+
+def test_run_centinela_does_not_retrigger_the_same_agent_twice_in_one_day(
+    db: Session, centinela_agent: Agent, meteo_agent: Agent
+) -> None:
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    with (
+        patch.object(meteo_client, "_request", side_effect=httpx.HTTPError("boom")),
+        patch("app.agents.meteo.client.time.sleep"),
+    ):
+        first_run = run_agent(db, centinela_agent, trigger="manual")
+        second_run = run_agent(db, centinela_agent, trigger="manual")
+
+    first_action = next(
+        a
+        for a in first_run.output["playbook_actions"]
+        if a["agent_id"] == str(meteo_agent.id)
+    )
+    assert first_action["action"] == "retrigger_schedule"
+
+    second_action = next(
+        (
+            a
+            for a in second_run.output["playbook_actions"]
+            if a["agent_id"] == str(meteo_agent.id)
+        ),
+        None,
+    )
+    assert second_action is None  # capped — Meteo is still stalled, but not retried
+
+    # Exactly one retrigger attempt against Meteo happened, not two.
+    meteo_runs = db.exec(
+        select(AgentRun).where(col(AgentRun.agent_id) == meteo_agent.id)
+    ).all()
+    assert len(meteo_runs) == 1
+    assert meteo_runs[0].status == "failed"
+
+    # Both runs still report Meteo as stalled, and both still notify about
+    # it via the combined step — the cap only stops the retrigger itself.
+    for run in (first_run, second_run):
+        stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
+        assert "meteo" in stalled_slugs

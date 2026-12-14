@@ -1,20 +1,130 @@
+import uuid
+from datetime import datetime
 from typing import Any
 
+from pydantic import BaseModel
 from sqlmodel import col, select
 
-from app.agents.core.health import check_agent_health
+from app.agents.centinela.playbooks import (
+    HealthScenario,
+    PlaybookAction,
+    consecutive_failures,
+    decide_playbook_action,
+    retrigger_proposed_today,
+)
+from app.agents.core.executors import register_action_executor
+from app.agents.core.health import AgentHealth, check_agent_health
+from app.agents.core.llm import request_completion
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import propose_action
-from app.agents.core.runner import StepLogger
-from app.agents.models import Agent, AgentRun
+from app.agents.core.runner import StepLogger, run_agent
+from app.agents.models import Agent, AgentRun, ProposedAction
 from app.models import get_datetime_utc
 
 # See docs/agents/centinela.md "Actions and autonomy": anything else
-# (pausing agents, changing their config) falls back to forbidden (level 4)
-# in the rules engine, by design — Centinela only reads and reports.
+# (changing another agent's schedule or config) falls back to forbidden
+# (level 4) in the rules engine, by design.
 SCAN_AGENTS = "scan_agents"
 SAVE_HEALTH_REPORT = "save_health_report"
 NOTIFY_STALLED_AGENTS = "notify_stalled_agents"
+RETRIGGER_SCHEDULE = "retrigger_schedule"
+CIRCUIT_BREAKER_PAUSE = "circuit_breaker_pause"
+PROPOSE_REENABLE = "propose_reenable"
+
+PAUSED_BY_CENTINELA_KEY = "paused_by_centinela"
+PAUSED_BY_CENTINELA_AT_KEY = "paused_by_centinela_at"
+
+
+class Diagnosis(BaseModel):
+    """What the optional LLM diagnosis may recommend — never anything
+    outside `PlaybookAction`'s four names, enforced by this field's own
+    type, not by trusting the prompt. Purely informational (level 0):
+    Centinela's own deterministic playbook decision is what actually
+    runs, regardless of what this says.
+    """
+
+    action: PlaybookAction
+    reasoning: str
+
+
+@register_action_executor(PROPOSE_REENABLE)
+def _execute_reenable(
+    session: Any, _agent: Agent, _run: AgentRun, proposed_action: ProposedAction
+) -> None:
+    payload = proposed_action.payload or {}
+    target = session.get(Agent, uuid.UUID(payload["agent_id"]))
+    if target is None:
+        return
+    target.status = "idle"
+    config = dict(target.config)
+    config.pop(PAUSED_BY_CENTINELA_KEY, None)
+    config.pop(PAUSED_BY_CENTINELA_AT_KEY, None)
+    target.config = config
+    session.add(target)
+    session.commit()
+
+
+def _build_scenario(
+    session: Any,
+    agent: Agent,
+    scanned_agent: Agent,
+    health: AgentHealth,
+    now: datetime,
+) -> HealthScenario:
+    paused_by_centinela = bool(scanned_agent.config.get(PAUSED_BY_CENTINELA_KEY))
+    hours_since_paused = None
+    if paused_by_centinela:
+        paused_at_raw = scanned_agent.config.get(PAUSED_BY_CENTINELA_AT_KEY)
+        if paused_at_raw:
+            paused_at = datetime.fromisoformat(paused_at_raw)
+            hours_since_paused = (now - paused_at).total_seconds() / 3600
+    return HealthScenario(
+        stalled=health.stalled,
+        never_succeeded=health.last_success_at is None,
+        consecutive_failures=consecutive_failures(session, scanned_agent),
+        status=scanned_agent.status,
+        paused_by_centinela=paused_by_centinela,
+        hours_since_paused=hours_since_paused,
+        retriggered_today=retrigger_proposed_today(session, agent, scanned_agent, now),
+    )
+
+
+def _diagnose(
+    session: Any,
+    agent: Agent,
+    run: AgentRun,
+    scanned_agent: Agent,
+    scenario: HealthScenario,
+) -> Diagnosis | None:
+    """Level 0, inform only — see `Diagnosis`. Skipped unless the owner
+    opted in (`config["llm_diagnosis_enabled"]`) and there's actually
+    something worth asking about; a healthy agent never generates a call.
+    """
+    worth_asking = (
+        scenario.stalled
+        or scenario.consecutive_failures > 0
+        or scenario.paused_by_centinela
+    )
+    if not agent.config.get("llm_diagnosis_enabled") or not worth_asking:
+        return None
+    prompt = (
+        f"Agent '{scanned_agent.name}' health scenario: stalled={scenario.stalled}, "
+        f"never had a successful run={scenario.never_succeeded}, "
+        f"consecutive failed runs={scenario.consecutive_failures}, "
+        f"status={scenario.status}, paused by Centinela={scenario.paused_by_centinela}, "
+        f"hours since paused={scenario.hours_since_paused}. "
+        "Which single action from the catalogue (retrigger_schedule, "
+        "circuit_breaker_pause, propose_reenable, none) would you "
+        "recommend, and why?"
+    )
+    return request_completion(
+        session,
+        agent,
+        run,
+        prompt=prompt,
+        response_model=Diagnosis,
+        sensitivity="public",
+    )
 
 
 @register_agent("centinela")
@@ -41,7 +151,11 @@ def run_centinela(
 
     checked: list[dict[str, Any]] = []
     stalled: list[dict[str, Any]] = []
+    playbook_actions: list[dict[str, Any]] = []
+
     for scanned_agent in agents:
+        if scanned_agent.id == agent.id:
+            continue  # Centinela never plays its own playbook against itself.
         health = check_agent_health(session, scanned_agent, now)
         if health is None:
             continue
@@ -57,11 +171,36 @@ def run_centinela(
         if health.stalled:
             stalled.append(entry)
 
+        scenario = _build_scenario(session, agent, scanned_agent, health, now)
+        action = decide_playbook_action(scenario)
+        diagnosis = _diagnose(session, agent, run, scanned_agent, scenario)
+
+        if action != "none":
+            with step_logger.step(f"Playbook: {scanned_agent.name}") as step:
+                skipped_reason = _propose_playbook_action(
+                    session, agent, run, scanned_agent, action
+                )
+                step.detail = (
+                    f"Proposed {action} for {scanned_agent.name}"
+                    if skipped_reason is None
+                    else f"Could not {action} for {scanned_agent.name}: {skipped_reason}"
+                )
+            playbook_actions.append(
+                {
+                    "agent_id": str(scanned_agent.id),
+                    "agent_name": scanned_agent.name,
+                    "action": action,
+                    "skipped_reason": skipped_reason,
+                    "diagnosis": diagnosis.model_dump() if diagnosis else None,
+                }
+            )
+
     with step_logger.step("Save health report") as step:
         report = {
             "checked_at": now.isoformat(),
             "checked": checked,
             "stalled": stalled,
+            "playbook_actions": playbook_actions,
         }
         report_gate = propose_action(
             session,
@@ -92,3 +231,73 @@ def run_centinela(
         else "No scheduled agents to check"
     )
     return AgentRunResult(summary=summary, output=output)
+
+
+def _propose_playbook_action(
+    session: Any,
+    agent: Agent,
+    run: AgentRun,
+    scanned_agent: Agent,
+    action: PlaybookAction,
+) -> str | None:
+    """Returns `None` once the action went through, or a short reason it
+    could not be. For `retrigger_schedule` that nests a real `run_agent`
+    call, with `trigger="schedule"` — it is standing in for the missed
+    scheduled run, not a separate event — so the target being paused,
+    already running, in cooldown or unregistered is an ordinary state to
+    report, not a failure of Centinela's own run: those `RuntimeError`s
+    are caught here rather than left to propagate into Centinela's own
+    try/except in the runner. A successful run this way satisfies
+    `last_successful_schedule_run` exactly like one the scheduler itself
+    would have fired, so `app.agents.core.health` stops seeing it as
+    stalled — it doesn't just mask the symptom until the next scan.
+    """
+    payload = {"agent_id": str(scanned_agent.id)}
+
+    if action == "retrigger_schedule":
+        gate = propose_action(
+            session,
+            agent,
+            run,
+            RETRIGGER_SCHEDULE,
+            f"{scanned_agent.name} missed its scheduled run — retriggering it now",
+            payload=payload,
+        )
+        try:
+            gate.execute(lambda: run_agent(session, scanned_agent, "schedule"))
+        except RuntimeError as exc:
+            return str(exc)
+    elif action == "circuit_breaker_pause":
+        failures = consecutive_failures(session, scanned_agent)
+        gate = propose_action(
+            session,
+            agent,
+            run,
+            CIRCUIT_BREAKER_PAUSE,
+            f"{scanned_agent.name} failed its last {failures} runs in a row",
+            payload=payload,
+        )
+        gate.execute(
+            lambda: _pause_agent(session, scanned_agent, now=get_datetime_utc())
+        )
+    elif action == "propose_reenable":
+        propose_action(
+            session,
+            agent,
+            run,
+            PROPOSE_REENABLE,
+            f"{scanned_agent.name} has been paused by Centinela for over "
+            "24h — propose re-enabling it",
+            payload=payload,
+        )
+    return None
+
+
+def _pause_agent(session: Any, target: Agent, *, now: datetime) -> None:
+    target.status = "paused"
+    config = dict(target.config)
+    config[PAUSED_BY_CENTINELA_KEY] = True
+    config[PAUSED_BY_CENTINELA_AT_KEY] = now.isoformat()
+    target.config = config
+    session.add(target)
+    session.commit()

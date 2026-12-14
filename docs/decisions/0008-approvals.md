@@ -1,0 +1,45 @@
+# ADR 0008 — Approvals (level 3): real decisions, not a stub
+
+- **Status:** Accepted
+- **Date:** 2026-12-10
+
+## Context
+
+Level 3 ("ask first") has existed in the rules engine's design since Block 1, but `propose_action` has always treated it exactly like level 4 (forbidden): denied outright, fail-safe, because there was no `Approval` table to hold a pending decision. `docs/agents/architecture.md` §8 already sketched the table's shape (`id, proposed_action_id, status, requested_at, resolved_at, expires_at`); this block builds it for real. Centinela v2 (same block) needs a genuine level-3 action — proposing to re-enable an agent its own circuit breaker paused — so approvals get proven end-to-end rather than shipped as dead code with nothing using it yet.
+
+## Decision
+
+### The real side effect can't live in the handler's closure
+
+Every other autonomy level executes inline: the handler calls `propose_action`, gets a `ProposedActionGate`, and immediately calls `gate.execute(fn)` — `fn` is a closure capturing whatever the handler needs. That closure only exists for the lifetime of the request that proposed the action. An approval can be decided hours or days later, in a different request, so there's nothing to call `fn` on by then.
+
+Two things change to make a deferred execution possible:
+
+1. **`ProposedAction` gains a structured `payload: dict | None` field**, alongside the existing `payload_summary` string. `payload_summary` stays what a human reads in the inbox; `payload` is what code acts on. This is also why "edit" (part of this block's own requirement) makes sense at all — editing a string summary wouldn't change anything real, editing structured data would.
+2. **A new action-executor registry** (`app.agents.core.executors`, same shape as `app.agents.core.registry`'s agent-handler registry): `action_type -> Callable[[Session, Agent, AgentRun, ProposedAction], None]`. When an approval is approved, the approvals-decision endpoint looks up the executor for that action type and calls it with the (possibly edited) `payload` — never the original handler's closure.
+
+A level-3 action's handler still calls `gate.execute(fn)` for consistency with every other level (so "the gate is always the single place that could run something" stays true in code), but `fn` is irrelevant for level 3: `should_execute` is `False`, same as it always has been, so `fn` never runs. The entire real effect lives in the registered executor instead.
+
+### Expiry: deny on expiry, checked lazily
+
+`architecture.md` §4 already specifies "default: deny on expiry." A pending approval gets a fixed `expires_at` (`DEFAULT_APPROVAL_EXPIRY_HOURS = 24`, not yet per-agent configurable — nothing has needed a different window yet) at creation time. Expiring overdue approvals doesn't get its own scheduled job: `expire_pending_approvals(session, now)` runs both when the approvals inbox is read (`GET /agents/approvals`) and as one extra step inside the existing hourly `POST /agents/trigger-due` sweep (ADR 0006) — an expired approval will be caught within an hour even if nobody opens the inbox, and instantly if they do.
+
+### Audit trail: no separate log table
+
+`Approval` (`status`, `requested_at`, `resolved_at`, `expires_at`) plus `ProposedAction` (`decision`, `executed_at`, `created_at`, and now `payload`) together already answer every audit question that matters: what was proposed, when, what was decided, when, and what (if anything) actually executed. A third, separate audit-log table would just restate the same facts a second time — skipped.
+
+### `ProposedAction.decision` grows three new values
+
+`pending_approval` (level 3, just proposed) resolves to exactly one of `approved`, `rejected` or `expired`. `app.agents.core.stats.build_agent_stats` is updated accordingly: `approved` counts as executed (same bucket as `executed`), `rejected`/`expired` count as denied (same bucket as `denied`) — `pending_approval` counts as neither, since it hasn't been decided yet.
+
+### API
+
+- `GET /agents/approvals?status=pending` (default `pending`) — list, joined with enough of the proposed action/run/agent to render an inbox row without a second request.
+- `POST /agents/approvals/{id}/decision` — body `{"decision": "approved" | "rejected", "edited_payload": {...} | null}`. If the executor raises, nothing is committed — the approval stays `pending`, so a failed execution never looks like a successful one in the audit trail.
+
+## Consequences
+
+- **Positive:** approvals are real, end-to-end (Centinela v2's "re-enable a paused agent" proves it), with no separate audit table and no new scheduled job for expiry.
+- **Positive:** the executor registry is reusable by every later block — Pat's draft-reply approval (Block 7), Casio's create-event approval (Block 8), Florentino's status-change approval (Block 9), Mourinho's draft approval (Block 10) and Rocky's plan-change approval (Block 12) all register an executor the same way, instead of each inventing its own deferred-execution mechanism.
+- **Negative:** every level-3 action type now needs *two* things registered (the handler's `propose_action` call, and a separate executor) instead of one inline closure — a small but real extra step a future agent spec must remember.
+- **Known gap:** `DEFAULT_APPROVAL_EXPIRY_HOURS` is a single global constant. If a later agent genuinely needs a different window (e.g. a same-day meeting proposal that must be decided within the hour), this will need to become per-action-type or per-agent configuration — not needed yet, so not built yet.

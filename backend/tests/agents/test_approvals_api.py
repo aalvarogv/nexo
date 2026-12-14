@@ -1,0 +1,163 @@
+import uuid
+from datetime import timedelta
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from app.agents.core.executors import register_action_executor
+from app.agents.core.rules import propose_action
+from app.agents.models import Agent, AgentRun, Approval, ProposedAction
+from app.core.config import settings
+from app.models import get_datetime_utc
+from tests.utils.agent import create_test_agent
+
+
+def _propose_level_3(
+    db: Session, action_type: str, *, payload: dict | None = None
+) -> tuple[Agent, ProposedAction]:
+    agent = create_test_agent(db, mode="live", autonomy={action_type: 3})
+    run = AgentRun(agent_id=agent.id, trigger="manual")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    gate = propose_action(
+        db, agent, run, action_type, "needs approval", payload=payload
+    )
+    return agent, gate.proposed_action
+
+
+def test_read_approvals_lists_pending_by_default(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    agent, proposed_action = _propose_level_3(
+        db, "test_api_pending_action", payload={"k": "v"}
+    )
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/approvals", headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    matching = [r for r in rows if r["proposed_action_id"] == str(proposed_action.id)]
+    assert len(matching) == 1
+    assert matching[0]["status"] == "pending"
+    assert matching[0]["agent_id"] == str(agent.id)
+    assert matching[0]["action_type"] == "test_api_pending_action"
+    assert matching[0]["payload"] == {"k": "v"}
+
+
+def test_read_approvals_expires_overdue_ones_as_a_side_effect(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    _agent, proposed_action = _propose_level_3(db, "test_api_overdue_action")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+    approval.expires_at = get_datetime_utc() - timedelta(minutes=1)
+    db.add(approval)
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/approvals",
+        headers=superuser_token_headers,
+        params={"status": "expired"},
+    )
+    assert response.status_code == 200
+    ids = [r["id"] for r in response.json()["data"]]
+    assert str(approval.id) in ids
+
+
+def test_decide_approval_approves_and_runs_the_executor(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    calls: list[dict] = []
+
+    @register_action_executor("test_api_approve_action")
+    def _execute(
+        _session: Session,
+        _agent: Agent,
+        _run: AgentRun,
+        proposed_action: ProposedAction,
+    ) -> None:
+        calls.append(proposed_action.payload)
+
+    _agent, proposed_action = _propose_level_3(
+        db, "test_api_approve_action", payload={"target": "x"}
+    )
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+    assert calls == [{"target": "x"}]
+
+
+def test_decide_approval_rejects(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    _agent, proposed_action = _propose_level_3(db, "test_api_reject_action")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "rejected"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "rejected"
+
+
+def test_decide_approval_without_an_executor_returns_500(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    _agent, proposed_action = _propose_level_3(db, "test_api_no_executor_action")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 500
+
+
+def test_decide_approval_already_resolved_returns_409(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    _agent, proposed_action = _propose_level_3(db, "test_api_already_resolved_action")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+    client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "rejected"},
+    )
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "rejected"},
+    )
+    assert response.status_code == 409
+
+
+def test_decide_approval_not_found_returns_404(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{uuid.uuid4()}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 404

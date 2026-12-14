@@ -52,6 +52,11 @@ export const statsColumns: ColumnDef<DataTableFeatures, AgentStatsPublic>[] = [
       `${row.original.input_tokens} / ${row.original.output_tokens}`,
   },
   {
+    accessorKey: "eval_accuracy",
+    header: "Eval accuracy",
+    cell: ({ row }) => formatPercent(row.original.eval_accuracy),
+  },
+  {
     accessorKey: "is_stalled",
     header: "Status",
     cell: ({ row }) =>

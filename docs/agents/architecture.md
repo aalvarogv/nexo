@@ -22,6 +22,14 @@ Nexo includes a platform to run personal agents that automate recurring tasks. T
 | **LLM call** | A call to a language model made during a run, with provider, model, token usage and latency. |
 | **Notification** | A message sent to the owner (in-app now; Telegram in a later phase). |
 
+### Automation vs. agent
+
+- **Automation:** deterministic, scheduled, no judgement involved (e.g. a data sync, a health check).
+- **Agent:** perceives context from several sources, decides with judgement (an LLM where the input is unstructured), and acts within its autonomy levels (§4) — anything irreversible goes through approval (level 3).
+- **Principle: deterministic core, LLM at the edges.** LLMs interpret text and draft; code computes numbers, validates structured LLM output against a schema, and executes. Agents can only call whitelisted tools. LLMs never invent figures — they write only from facts code has already computed.
+
+Every agent in the catalogue (§12) is, by this definition, an agent, not an automation — even the ones that are still fully deterministic today (Meteo, Centinela, Baymax): they already perceive context and decide within autonomy levels, judgement just hasn't needed an LLM yet. A plain cron job with no proposed actions and no autonomy levels (e.g. the external watchdog, `docs/decisions/0013-external-watchdog.md`) is an automation, not an agent, and is not listed in the catalogue.
+
 ## 3. Run lifecycle
 
 ```
@@ -55,9 +63,10 @@ Global rules for all agents:
 - **Model output never executes anything directly.** Agents produce proposed actions; the rules engine decides.
 - **External content is data, not instructions.** Text from emails, web pages or files can never change an agent's rules or trigger actions by itself (prompt-injection defence).
 - **Least privilege:** each agent only receives the credentials and scopes it needs (e.g. read-only mail for a classifier).
+- **Whitelisted tools:** an agent can only call the tools explicitly listed in its spec (`docs/agents/<agent>.md`) — never an arbitrary function the model names. Enforced in code (the agent handler), not by prompting.
 - **Dry-run mode:** new agents start in simulation, logging what they *would* do without doing it.
-  - **Current status:** enforced by the rules engine (`app/agents/core/rules.py`). An agent handler never performs a side-effecting action itself — it calls `propose_action(session, agent, run, action_type, payload_summary)`, which records a `ProposedAction` row and returns a `ProposedActionGate`; only `gate.execute(fn)` decides whether `fn` actually runs. Level 0 always executes (read-only, nothing to gate); levels 1 and 2 only execute when `agent.mode == "live"` (dry-run logs the attempt as `decision="simulated"` and never calls `fn`); levels 3 and 4 never execute at all. An action type the agent's autonomy config doesn't mention defaults to level 4 (least privilege: silence means "not allowed"). Meteo's two actions (fetch = level 0, store = level 1) go through this gate; its `mode` is `"live"`, since it has always fetched and stored real data in practice.
-  - **Level 3 (approvals) is not built yet** (no `Approval` table, no expiry handling — see section 11, roadmap step 3): `propose_action` treats it the same as level 4, denying it, fail-safe, until approvals exist.
+  - **Current status:** enforced by the rules engine (`app/agents/core/rules.py`). An agent handler never performs a side-effecting action itself — it calls `propose_action(session, agent, run, action_type, payload_summary, payload)`, which records a `ProposedAction` row and returns a `ProposedActionGate`; only `gate.execute(fn)` decides whether `fn` actually runs inline. Level 0 always executes (read-only, nothing to gate); levels 1 and 2 only execute when `agent.mode == "live"` (dry-run logs the attempt as `decision="simulated"` and never calls `fn`); level 4 never executes. An action type the agent's autonomy config doesn't mention defaults to level 4 (least privilege: silence means "not allowed"). Meteo's two actions (fetch = level 0, store = level 1) go through this gate; its `mode` is `"live"`, since it has always fetched and stored real data in practice.
+  - **Level 3 (approvals), built in Block 6** (`docs/decisions/0008-approvals.md`): creates a pending `Approval` row instead of executing `fn` inline — `fn` is never the real effect for level 3, since an approval can be decided long after the request that proposed it. The real effect lives in a separately registered **action executor** (`app/agents/core/executors.py`), which `POST /agents/approvals/{id}/decision` calls, with the (optionally edited) `ProposedAction.payload`, once approved. Expiry ("deny on expiry") is checked lazily, not by its own scheduled job — see the ADR.
 - **Orphaned runs:** a run stuck in `running` past a configurable timeout (default 15 minutes) is treated as orphaned — most likely a backend restart mid-run — marked failed, and its agent freed for the next run.
 - **Atomic start:** claiming an agent to start a run is one conditional database update (`status = 'running' WHERE status != 'running'`), not a read-then-write. The deployed backend runs multiple worker processes (see ADR 0001), so two of them must never both start the same agent's run.
 - **Kill switch:** any agent can be paused instantly; pausing a department pauses all its agents.
@@ -66,17 +75,14 @@ Global rules for all agents:
 
 ## 5. Model providers and data sensitivity
 
-Agents never call a model provider directly. They use a provider-agnostic interface that selects a model based on the task and the **sensitivity** of the data:
+Agents never call a model provider directly. They call `app.agents.core.llm.request_completion(..., sensitivity=...)`, which routes on a binary **sensitivity** — built in Block 6, see `docs/decisions/0010-llm-provider-strategy.md`:
 
-| Sensitivity | Allowed providers |
+| Sensitivity | Routing |
 |---|---|
-| Public (e.g. weather) | Any |
-| Personal (e.g. calendar, tasks) | Local models; free cloud tiers only if explicitly allowed by the agent spec |
-| Sensitive (e.g. finances) | Local models only |
+| `"public"` (e.g. weather classification, agent health data) | Hosted provider (Gemini free tier), called synchronously; logged as an `llm_call` |
+| `"private"` (mail, health data, the CV — CLAUDE.md §4) | Queued as an `llm_job` for the local worker (`worker/ollama_worker.py`, `docs/decisions/0011-local-worker.md`) — the backend can't reach the owner's own machine, so nothing runs inline; `request_completion` returns `None` immediately |
 
-Provider order of preference: deterministic code → local model (Ollama) → free cloud tier (e.g. Gemini) → Claude via the Agent SDK (limited daily budget). No paid API usage.
-
-Every call records input tokens, output tokens, latency and provider, as returned by each provider's response metadata.
+Every call that does run inline (the public path) records input tokens, output tokens, latency and provider on an `llm_call` row, read from the provider's own response metadata — never estimated. A result that fails to validate against the caller's expected Pydantic model is treated as no result, the same as a provider outage, never retried blindly into whatever text came back.
 
 ## 6. Scheduling and execution
 
@@ -88,12 +94,13 @@ Every call records input tokens, output tokens, latency and provider, as returne
 - Configuration (schedule, location, preferences) lives in the **database**, editable from the dashboard. Credentials and the scheduler's trigger token live in environment variables. Nothing personal is committed to the repository.
 - GitHub auto-disables scheduled workflows on a **public repository** after 60 days with no repository activity — a known operational gap for a quiet period, not solved here.
 
-The backend structure for agents, in place since phase 4 (`providers/` and the rules engine are not built yet):
+The backend structure for agents, in place since phase 4:
 
 ```
 backend/app/agents/
-├── core/        # runner, run/step logging, rules engine, scheduler, registry
-├── providers/   # model interface: Ollama, Gemini, Claude
+├── core/        # runner, run/step logging, rules engine, scheduler, registry,
+│                # approvals, messaging, llm (sensitivity routing)
+├── providers/   # model interface: Gemini (hosted), Ollama (shape only — see §5)
 ├── models.py
 ├── api.py       # /agents router
 └── meteo/       # one package per agent
@@ -112,6 +119,7 @@ The Agents section exposes, per agent and per department:
 | Which agents need help? | Approvals requested, **rejection rate** of proposed actions, errors and retries |
 | Which agents have gone quiet? | Time since last successful run vs. expected schedule; stale agents are flagged and reported by the System department |
 | Which agents consume the most? | Input/output tokens per agent, per provider and over time; share of the Claude budget used by agents |
+| How accurate is its decision logic? | Eval accuracy (`app.agents.core.evals`, Block 6 onward — fraction of the agent's synthetic eval cases whose most recent run passed; `None`, not 0%, until it has at least one registered case) |
 
 ## 8. Data model (initial)
 
@@ -122,8 +130,12 @@ The Agents section exposes, per agent and per department:
 | `agent_run` | id, agent_id, trigger (schedule / event / manual), status, started_at, finished_at, error, summary, output (JSON) |
 | `agent_run_step` | id, run_id, name, status, started_at, finished_at, detail |
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
-| `proposed_action` | id, run_id, action_type, payload_summary, autonomy_level, decision, executed_at |
+| `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at |
+| `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
+| `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |
+| `eval_case` | id, agent_slug, name, input (JSON), expected (JSON), created_at |
+| `eval_result` | id, eval_case_id, run_at, actual (JSON), passed |
 | `notification` | id, agent_id, run_id, channel, title, body, sent_at, read_at |
 
 Metrics are computed from these tables (SQL views or service functions), never stored by hand.
@@ -149,7 +161,41 @@ Follows `docs/design/ui-guidelines.md`.
 
 ## 11. Roadmap of the platform
 
-1. Core: data model, worker + scheduler, run/step logging, rules engine (levels 0–2 first), Agents section (overview + detail), first agent **Meteo**.
-2. Stats page and staleness detection (System department).
-3. Approvals (level 3) and notifications; Telegram channel.
-4. New agents, one at a time, each with its own spec.
+1. Core: data model, worker + scheduler, run/step logging, rules engine (levels 0–2 first), Agents section (overview + detail), first agent **Meteo**. Done.
+2. Stats page and staleness detection (System department); second agent **Centinela**. Done.
+3. Telegram channel (send-only, ADR 0005); Health department, Habits module and third agent **Baymax**. Done.
+4. Agent platform v2: approvals (level 3), agent messaging, LLM provider layer, local worker, evals framework, Centinela v2 (Block 6).
+5. New agents, one at a time, each with its own spec and eval set — see the agent catalogue (§12) and the interaction map (§13) for the full list and how they connect.
+
+## 12. Agent catalogue
+
+| Agent | Department | Role | Key autonomy levels | Spec |
+|---|---|---|---|---|
+| **Meteo** | Environment | Forecast sync; v2 adds an actionable daily brief and trip detection | fetch = 0, store = 1 | `docs/agents/meteo.md` |
+| **Centinela** | System | Detects scheduled agents gone quiet; v2 adds a playbook-driven response | report = 0, notify = 2, re-enable a paused agent = 3 | `docs/agents/centinela.md` |
+| **Baymax** | Health | Syncs Garmin data (mocked) and fills linked habits; v2 ingests real Apple Health data and computes a readiness signal | fetch = 0, fill habit entries = 1 | `docs/agents/baymax.md` |
+| **Pat** | Communication | Reads Gmail (IMAP), classifies/summarises, drafts replies, routes other agents' inputs | read = 0, store = 1, draft reply = 3 | `docs/agents/pat.md` (Block 7) |
+| **Casio** | Agenda | Reads iCloud Calendar, extracts meetings, finds conflicts/free slots | read = 0, store = 1, create event = 3 | `docs/agents/casio.md` (Block 8) |
+| **Florentino** | Organisation | Job-application tracking, matching, company research, prep packs | read = 0, store = 1, notify = 2, status change = 3 | `docs/agents/florentino.md` (Block 9) |
+| **Mourinho** | Business | Drafts LinkedIn content from the owner's activity and check-ins; never posts | read = 0, store draft = 1, notify = 2 (no posting action exists) | `docs/agents/mourinho.md` (Block 10) |
+| **Rocky** | Health | Weekly training plan from Baymax's readiness and Meteo's forecast | read = 0, log session = 1, plan / plan change = 3 | `docs/agents/rocky.md` (Block 12) |
+| **Lisa** | Organisation | Weekly review narrative from cross-module stats | read = 0, store review = 1, notify = 2 | `docs/agents/lisa.md` (Block 13) |
+
+A spec listed as "(Block N)" doesn't exist yet — the row is a placeholder in the catalogue until that block ships its own `docs/agents/<agent>.md`.
+
+## 13. Interaction map
+
+Agents don't call each other directly — they publish events and other agents subscribe, through the agent messaging system built in Block 6 (`agent_message` table, `app/agents/core/messaging.py`; see `docs/decisions/0009-agent-messaging.md`). Nothing below is live yet — no real sender or receiver exists until Block 7. This map records the intended senders, events and receivers so each block implements its half correctly.
+
+| Sender | Event | Receiver(s) | Built in |
+|---|---|---|---|
+| Pat | job email / job alert detected | Florentino | Block 7 (sender), Block 9 (receiver) |
+| Pat | meeting request detected | Casio | Block 7 (sender), Block 8 (receiver) |
+| Pat | booking / trip detected | Casio, Meteo | Block 7 (sender), Block 8 (receivers) |
+| Pat | company email about an application | Florentino (status update proposal) | Block 7 (sender), Block 9 (receiver) |
+| Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 8 (sender), Block 12 (receiver) |
+| Baymax | daily readiness signal (green / amber / red) | Rocky | Block 11 (sender), Block 12 (receiver) |
+| Florentino | target roles / content themes | Mourinho | Block 9 (sender), Block 10 (receiver) |
+| Centinela | playbook action taken on another agent | the affected agent (via its own run, not a message) | Block 6 |
+
+Until Block 6 ships the messaging system, none of this runs — each row is a commitment for whichever block builds the sender, the receiver, or both.

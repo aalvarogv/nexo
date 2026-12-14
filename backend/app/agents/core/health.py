@@ -9,9 +9,13 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, col, select
 
+from app.agents.core.scheduler import most_recent_due_at
 from app.agents.models import Agent, AgentRun
 
-DEFAULT_MAX_QUIET_HOURS = 27  # one scheduled day (24h) plus a grace window
+# How long past a missed occurrence to wait before calling it stalled —
+# absorbs ordinary lateness (a slow GitHub Actions runner, a backend
+# that was asleep on Render's free tier) without false-flagging it.
+DEFAULT_STALL_GRACE_MINUTES = 60
 
 
 @dataclass
@@ -37,17 +41,34 @@ def last_successful_schedule_run(session: Session, agent: Agent) -> AgentRun | N
 def check_agent_health(
     session: Session, agent: Agent, now: datetime
 ) -> AgentHealth | None:
-    """`None` when `agent` has no schedule — there's nothing to expect."""
+    """`None` when `agent` has no schedule — there's nothing to expect.
+
+    Stalled means `agent` was due — per its own schedule, daily or
+    weekly, via `most_recent_due_at` — and hasn't had a successful
+    `schedule`-triggered run since, for longer than its grace period.
+    This is schedule-relative, not a rolling quiet window: a weekly
+    agent isn't "stalled" every day it doesn't run, and a brand-new
+    agent isn't stalled over an occurrence that predates it (bounded by
+    `created_at` inside `most_recent_due_at`). A paused agent is never
+    stalled — pausing is deliberate, not something to flag or retrigger.
+    """
     if agent.schedule is None:
         return None
 
     last_run = last_successful_schedule_run(session, agent)
     last_success_at = last_run.finished_at if last_run else None
 
-    if last_success_at is None:
-        stalled = True
-    else:
-        max_quiet_hours = agent.config.get("max_quiet_hours", DEFAULT_MAX_QUIET_HOURS)
-        stalled = now - last_success_at >= timedelta(hours=max_quiet_hours)
+    if agent.status == "paused":
+        return AgentHealth(agent=agent, last_success_at=last_success_at, stalled=False)
+
+    due_at = most_recent_due_at(agent, now)
+    if due_at is None:
+        return AgentHealth(agent=agent, last_success_at=last_success_at, stalled=False)
+
+    succeeded_since_due = last_success_at is not None and last_success_at >= due_at
+    grace = timedelta(
+        minutes=agent.config.get("stall_grace_minutes", DEFAULT_STALL_GRACE_MINUTES)
+    )
+    stalled = not succeeded_since_due and now - due_at >= grace
 
     return AgentHealth(agent=agent, last_success_at=last_success_at, stalled=stalled)

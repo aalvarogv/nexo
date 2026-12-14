@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from sqlmodel import Session
@@ -23,6 +24,7 @@ def create_test_agent(
     config: dict[str, Any] | None = None,
     autonomy: dict[str, Any] | None = None,
     limits: dict[str, Any] | None = None,
+    created_at: datetime | None = None,
 ) -> Agent:
     department = create_test_department(db)
     agent = Agent(
@@ -38,5 +40,13 @@ def create_test_agent(
     )
     db.add(agent)
     db.commit()
+    if created_at is not None:
+        # Overridden after the insert — `created_at`'s `default_factory`
+        # always wins over a constructor argument otherwise (it's for
+        # scheduling tests that need an agent to predate a past
+        # occurrence of its own schedule, see `most_recent_due_at`).
+        agent.created_at = created_at
+        db.add(agent)
+        db.commit()
     db.refresh(agent)
     return agent

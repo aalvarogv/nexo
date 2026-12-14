@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # agent runs. Required in production; unset means that endpoint is
     # unusable (never falls back to an open/unauthenticated state).
     AGENT_SCHEDULER_TOKEN: str | None = None
+    # Static token the local Ollama worker presents to claim/complete LlmJob
+    # rows (docs/decisions/0011-local-llm-worker.md). Same "unset means
+    # unusable" rule as AGENT_SCHEDULER_TOKEN above.
+    AGENT_WORKER_TOKEN: str | None = None
+    # Free-tier hosted provider for public-sensitivity LLM calls only
+    # (docs/decisions/0010-llm-provider-strategy.md). Unset means the
+    # hosted path silently returns no result, same fail-safe as above.
+    GEMINI_API_KEY: str | None = None
 
     # Telegram notification channel (see docs/decisions/0005-telegram-notifications.md).
     # Optional: notifications still work in-app with either unset, they just

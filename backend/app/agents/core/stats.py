@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, col, select
 
+from app.agents.core.evals import latest_eval_accuracy
 from app.agents.core.health import check_agent_health
 from app.agents.models import (
     Agent,
@@ -17,6 +18,13 @@ from app.agents.models import (
 )
 
 FINISHED_STATUSES = ("succeeded", "failed")
+# "approved" is a level-3 action a human let through (executed via its
+# registered executor, app.agents.core.executors) — counts as executed.
+EXECUTED_DECISIONS = ("executed", "approved")
+# "rejected"/"expired" are a level-3 action a human (or the clock) turned
+# down — both count as denied, same as an outright level-4 "denied".
+# "pending_approval" counts as neither: it hasn't been decided yet.
+DENIED_DECISIONS = ("denied", "rejected", "expired")
 
 
 def build_agent_stats(
@@ -47,8 +55,8 @@ def build_agent_stats(
         if run_ids
         else []
     )
-    executed_actions_count = sum(1 for a in actions if a.decision == "executed")
-    denied_actions_count = sum(1 for a in actions if a.decision == "denied")
+    executed_actions_count = sum(1 for a in actions if a.decision in EXECUTED_DECISIONS)
+    denied_actions_count = sum(1 for a in actions if a.decision in DENIED_DECISIONS)
     rejection_rate = denied_actions_count / len(actions) if actions else None
 
     llm_calls = (
@@ -76,6 +84,7 @@ def build_agent_stats(
         is_stalled=health.stalled if health else False,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        eval_accuracy=latest_eval_accuracy(session, agent.slug),
     )
 
 

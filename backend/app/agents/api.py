@@ -4,6 +4,15 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlmodel import Session, col, func, select
 
+from app.agents.core.approvals import (
+    ApprovalNotPendingError,
+    NoActionExecutorError,
+    build_approval_public,
+    decide_approval,
+    expire_pending_approvals,
+    list_approvals,
+)
+from app.agents.core.llm import claim_next_llm_job, complete_llm_job
 from app.agents.core.overview import build_overview
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
@@ -31,14 +40,22 @@ from app.agents.models import (
     AgentsTriggerDueResult,
     AgentTriggerDueEntry,
     AgentUpdate,
+    Approval,
+    ApprovalDecision,
+    ApprovalPublic,
+    ApprovalsPublic,
     Department,
     DepartmentPublic,
     DepartmentsPublic,
+    LlmJob,
+    LlmJobClaim,
+    LlmJobCompletion,
     Notification,
     NotificationPublic,
     NotificationsPublic,
+    ProposedAction,
 )
-from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep
+from app.api.deps import CurrentUser, SchedulerTokenDep, SessionDep, WorkerTokenDep
 from app.core.db import engine
 from app.models import get_datetime_utc
 
@@ -139,6 +156,85 @@ def read_agents_stats(
     return AgentsStatsPublic(period_days=period_days, data=data)
 
 
+@router.get("/approvals", response_model=ApprovalsPublic)
+def read_approvals(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    status: str | None = "pending",
+) -> Any:
+    expire_pending_approvals(session)
+    data = list_approvals(session, status)
+    return ApprovalsPublic(data=data, count=len(data))
+
+
+@router.post("/approvals/{approval_id}/decision", response_model=ApprovalPublic)
+def decide_approval_now(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    approval_id: uuid.UUID,
+    decision_in: ApprovalDecision,
+) -> Any:
+    approval = session.get(Approval, approval_id)
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    proposed_action = session.get(ProposedAction, approval.proposed_action_id)
+    if not proposed_action:
+        raise HTTPException(status_code=404, detail="Proposed action not found")
+    run = session.get(AgentRun, proposed_action.run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    agent = session.get(Agent, run.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    try:
+        decide_approval(
+            session,
+            approval,
+            proposed_action,
+            agent,
+            run,
+            decision=decision_in.decision,
+            edited_payload=decision_in.edited_payload,
+        )
+    except ApprovalNotPendingError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except NoActionExecutorError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    return build_approval_public(session, approval)
+
+
+@router.post("/llm-jobs/claim", response_model=LlmJobClaim | None)
+def claim_llm_job(session: SessionDep, _worker_token: WorkerTokenDep) -> Any:
+    """Called by the local Ollama worker (see docs/decisions/0011-local-worker.md)
+    polling for private-sensitivity LLM calls. Returns the oldest pending
+    job, or nothing — "nothing to do yet" is a normal empty response, not
+    an error, same as `/trigger-due`'s per-agent "skipped" entries.
+    """
+    job = claim_next_llm_job(session)
+    return job
+
+
+@router.post("/llm-jobs/{job_id}/complete", status_code=204)
+def complete_llm_job_now(
+    session: SessionDep,
+    _worker_token: WorkerTokenDep,
+    job_id: uuid.UUID,
+    completion: LlmJobCompletion,
+) -> None:
+    job = session.get(LlmJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status != "claimed":
+        raise HTTPException(
+            status_code=409, detail=f"Job is '{job.status}', not claimed"
+        )
+    complete_llm_job(session, job, result=completion.result, error=completion.error)
+
+
 @router.get("/{agent_id}", response_model=AgentPublic)
 def read_agent(
     session: SessionDep, _current_user: CurrentUser, agent_id: uuid.UUID
@@ -201,7 +297,11 @@ def trigger_due_agents(session: SessionDep, _scheduler_token: SchedulerTokenDep)
     rather than one endpoint (and one workflow) per agent. Never errors just
     because it isn't an agent's turn yet: "not due" is a normal, per-agent
     `status: "skipped"` entry, not a failure.
+
+    Also expires overdue pending approvals (deny on expiry) — piggybacking
+    on this hourly sweep instead of a separate scheduled job.
     """
+    expire_pending_approvals(session)
     agents = session.exec(
         select(Agent).where(col(Agent.schedule).is_not(None)).order_by(col(Agent.name))
     ).all()

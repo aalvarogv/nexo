@@ -10,19 +10,21 @@ same gate stands between that decision and any real effect.
 """
 
 from collections.abc import Callable
-from datetime import datetime
-from typing import TypeVar
+from datetime import datetime, timedelta
+from typing import Any, TypeVar
 
 from sqlmodel import Session
 
 from app.agents.core.notifications import deliver, should_deliver_now
-from app.agents.models import Agent, AgentRun, Notification, ProposedAction
+from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
 from app.models import get_datetime_utc
 
 FORBIDDEN_LEVEL = 4
-# Approvals (level 3) aren't built yet (architecture.md §11 roadmap step 3):
-# treated as denied, fail-safe, until they are.
 APPROVAL_LEVEL = 3
+# How long an owner has to decide before a pending approval auto-denies
+# (architecture.md §4: "default: deny on expiry"). Not yet per-agent
+# configurable — nothing has needed a different window so far.
+DEFAULT_APPROVAL_EXPIRY_HOURS = 24
 
 T = TypeVar("T")
 
@@ -93,20 +95,30 @@ def propose_action(
     run: AgentRun,
     action_type: str,
     payload_summary: str | None = None,
+    payload: dict[str, Any] | None = None,
 ) -> ProposedActionGate:
     """Records a proposed action and decides what happens to it.
 
     The level comes from `agent.autonomy[action_type]`; an action type the
     agent's spec never declared defaults to forbidden (least privilege:
     silence in the config means "not allowed", not "anything goes").
+
+    `payload` is structured data an approved level-3 action's executor
+    (`app.agents.core.executors`) will act on later — the handler's own
+    closure never survives past this request, so anything a level-3 action
+    needs at approval time must be in `payload`, not captured by `fn` in
+    `ProposedActionGate.execute`.
     """
     level = agent.autonomy.get(action_type, FORBIDDEN_LEVEL)
 
     should_execute: bool
     notify_on_success = False
 
-    if level == FORBIDDEN_LEVEL or level == APPROVAL_LEVEL:
+    if level == FORBIDDEN_LEVEL:
         decision = "denied"
+        should_execute = False
+    elif level == APPROVAL_LEVEL:
+        decision = "pending_approval"
         should_execute = False
     elif level == 0:
         decision = "informed"
@@ -122,12 +134,22 @@ def propose_action(
         run_id=run.id,
         action_type=action_type,
         payload_summary=payload_summary,
+        payload=payload,
         autonomy_level=level,
         decision=decision,
     )
     session.add(proposed_action)
     session.commit()
     session.refresh(proposed_action)
+
+    if decision == "pending_approval":
+        now = get_datetime_utc()
+        approval = Approval(
+            proposed_action_id=proposed_action.id,
+            expires_at=now + timedelta(hours=DEFAULT_APPROVAL_EXPIRY_HOURS),
+        )
+        session.add(approval)
+        session.commit()
 
     return ProposedActionGate(
         session,

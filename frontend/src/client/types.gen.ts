@@ -1164,6 +1164,26 @@ export type PrivateAgentRunStepCreate = {
 };
 
 /**
+ * PrivateApprovalCreate
+ */
+export type PrivateApprovalCreate = {
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Payload Summary
+     */
+    payload_summary?: string | null;
+    /**
+     * Payload
+     */
+    payload?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
  * PrivateNotificationCreate
  */
 export type PrivateNotificationCreate = {
@@ -2787,6 +2807,36 @@ export type privateSeedNotificationError = privateSeedNotificationErrors[keyof p
 export type privateSeedNotificationResponses = {
     /**
      * Response Private-Seed Notification
+     *
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type privateSeedApprovalData = {
+    body: PrivateApprovalCreate;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/private/agents/{slug}/seed-approval';
+};
+
+export type privateSeedApprovalErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedApprovalError = privateSeedApprovalErrors[keyof privateSeedApprovalErrors];
+
+export type privateSeedApprovalResponses = {
+    /**
+     * Response Private-Seed Approval
      *
      * Successful Response
      */

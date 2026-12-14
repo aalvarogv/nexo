@@ -26,7 +26,7 @@ def _propose_level_3(
     return agent, gate.proposed_action
 
 
-def test_read_approvals_lists_pending_by_default(
+def test_read_approvals_with_no_filter_includes_a_pending_one(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
     agent, proposed_action = _propose_level_3(
@@ -44,6 +44,32 @@ def test_read_approvals_lists_pending_by_default(
     assert matching[0]["agent_id"] == str(agent.id)
     assert matching[0]["action_type"] == "test_api_pending_action"
     assert matching[0]["payload"] == {"k": "v"}
+
+
+def test_read_approvals_with_no_filter_also_includes_resolved_ones(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    """No `status` query param means "every status" — the inbox UI relies on
+    this to show history (approved/rejected/expired) alongside pending.
+    """
+    _agent, proposed_action = _propose_level_3(db, "test_api_resolved_action")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+    client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "rejected"},
+    )
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/approvals", headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    matching = [r for r in rows if r["id"] == str(approval.id)]
+    assert len(matching) == 1
+    assert matching[0]["status"] == "rejected"
 
 
 def test_read_approvals_expires_overdue_ones_as_a_side_effect(

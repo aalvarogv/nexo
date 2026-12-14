@@ -1,13 +1,16 @@
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
+from app.agents.core.executors import get_action_executor, register_action_executor
 from app.agents.models import (
     Agent,
     AgentRun,
     AgentRunStep,
+    Approval,
     Notification,
     ProposedAction,
 )
@@ -166,3 +169,59 @@ def seed_notification(
     session.commit()
 
     return {"ok": True}
+
+
+class PrivateApprovalCreate(BaseModel):
+    action_type: str
+    payload_summary: str | None = None
+    payload: dict[str, Any] | None = None
+
+
+@router.post("/agents/{slug}/seed-approval")
+def seed_approval(
+    slug: str, approval_in: PrivateApprovalCreate, session: SessionDep
+) -> Any:
+    """Seeds a pending level-3 approval for e2e tests of the approvals
+    inbox, bypassing a real agent run (same bypass as `seed_agent_run`
+    above). No real agent proposes a level-3 action yet (that starts with
+    Pat, Block 7b), so approving one here would otherwise 500 for lack of
+    a registered executor — this registers a no-op executor for the
+    caller's `action_type` the first time it's seen, purely so the e2e
+    "approve" path has something to run.
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if get_action_executor(approval_in.action_type) is None:
+        register_action_executor(approval_in.action_type)(lambda *_args: None)
+
+    now = get_datetime_utc()
+    run = AgentRun(
+        agent_id=agent.id, trigger="manual", status="succeeded", finished_at=now
+    )
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+
+    proposed_action = ProposedAction(
+        run_id=run.id,
+        action_type=approval_in.action_type,
+        payload_summary=approval_in.payload_summary,
+        payload=approval_in.payload,
+        autonomy_level=3,
+        decision="pending_approval",
+    )
+    session.add(proposed_action)
+    session.commit()
+    session.refresh(proposed_action)
+
+    approval = Approval(
+        proposed_action_id=proposed_action.id,
+        expires_at=now + timedelta(hours=24),
+    )
+    session.add(approval)
+    session.commit()
+    session.refresh(approval)
+
+    return {"ok": True, "approval_id": str(approval.id)}

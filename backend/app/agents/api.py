@@ -160,7 +160,7 @@ def read_agents_stats(
 def read_approvals(
     session: SessionDep,
     _current_user: CurrentUser,
-    status: str | None = "pending",
+    status: str | None = None,
 ) -> Any:
     expire_pending_approvals(session)
     data = list_approvals(session, status)

@@ -50,7 +50,10 @@ class GeminiProvider:
         except httpx.HTTPError:
             return None
         latency_ms = int((time.monotonic() - started_at) * 1000)
-        body = response.json()
+        try:
+            body = response.json()
+        except ValueError:
+            return None
         try:
             text = body["candidates"][0]["content"]["parts"][0]["text"]
             data = response_model.model_validate_json(text)

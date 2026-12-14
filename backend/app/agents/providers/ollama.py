@@ -47,7 +47,10 @@ class OllamaProvider:
         except httpx.HTTPError:
             return None
         latency_ms = int((time.monotonic() - started_at) * 1000)
-        body = response.json()
+        try:
+            body = response.json()
+        except ValueError:
+            return None
         try:
             data = response_model.model_validate_json(body["response"])
         except KeyError, ValidationError:

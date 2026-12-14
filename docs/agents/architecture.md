@@ -131,7 +131,7 @@ The Agents section exposes, per agent and per department:
 | `agent_run_step` | id, run_id, name, status, started_at, finished_at, detail |
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
 | `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at |
-| `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
+| `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision (includes `failed`), executed_at, error |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
 | `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |
 | `eval_case` | id, agent_slug, name, input (JSON), expected (JSON), created_at |

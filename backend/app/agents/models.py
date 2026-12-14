@@ -110,8 +110,12 @@ class ProposedAction(SQLModel, table=True):
     autonomy_level: int
     # informed (0, read-only) | executed (1/2, live) | simulated (1/2,
     # dry-run) | denied (4) | pending_approval/approved/rejected/expired (3)
+    # | failed (1/2, live — the callback raised; see app.agents.core.rules)
     decision: str = Field(max_length=20)
     executed_at: datetime | None = Field(default=None)
+    # Set only when decision == "failed": the callback's own exception
+    # message, same truncation convention as AgentRun.error.
+    error: str | None = Field(default=None, max_length=255)
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
     run: AgentRun | None = Relationship(back_populates="proposed_actions")
@@ -349,6 +353,7 @@ class ProposedActionPublic(SQLModel):
     autonomy_level: int
     decision: str
     executed_at: datetime | None
+    error: str | None
     created_at: datetime
 
 

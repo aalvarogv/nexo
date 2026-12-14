@@ -1242,6 +1242,10 @@ export type ProposedActionPublic = {
      */
     executed_at: string | null;
     /**
+     * Error
+     */
+    error: string | null;
+    /**
      * Created At
      */
     created_at: string;

@@ -52,7 +52,10 @@ def _execute_reenable(
     session: Any, _agent: Agent, _run: AgentRun, proposed_action: ProposedAction
 ) -> None:
     payload = proposed_action.payload or {}
-    target = session.get(Agent, uuid.UUID(payload["agent_id"]))
+    agent_id = payload.get("agent_id")
+    if agent_id is None:
+        raise ValueError("propose_reenable payload is missing 'agent_id'")
+    target = session.get(Agent, uuid.UUID(agent_id))
     if target is None:
         return
     target.status = "idle"

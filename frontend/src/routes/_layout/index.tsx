@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { HabitsToday } from "@/components/Habits/HabitsToday"
+import { CheckinCard } from "@/components/Mourinho/CheckinCard"
 import { TodayTasks } from "@/components/Tasks/TodayTasks"
 import { WeatherCard } from "@/components/Weather/WeatherCard"
 import useAuth from "@/hooks/useAuth"
@@ -39,6 +40,8 @@ function Today() {
         <WeatherCard />
         <TodayTasks />
         <HabitsToday />
+        {/* Superuser-only API: the check-in is the owner's. */}
+        {currentUser?.is_superuser && <CheckinCard />}
       </div>
     </div>
   )

@@ -1,0 +1,227 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { useState } from "react"
+
+import type { MailMessagePublic } from "@/client"
+import { AgentsService } from "@/client"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { formatRelativeTime } from "@/lib/relativeTime"
+import { cn } from "@/lib/utils"
+
+// See docs/design/ui-guidelines.md "Mail list". Category colours reuse the
+// domain tokens of the area each category feeds; the badge always carries
+// the category name as text, never colour alone.
+export const MAIL_CATEGORIES = [
+  "important",
+  "admin",
+  "promotions",
+  "jobs",
+  "scheduling",
+  "travel",
+  "other",
+] as const
+
+type MailCategory = (typeof MAIL_CATEGORIES)[number]
+
+const categoryClasses: Record<MailCategory, string> = {
+  important: "border-domain-mail text-domain-mail",
+  admin: "border-domain-money text-domain-money",
+  promotions: "border-domain-system text-domain-system",
+  jobs: "border-domain-business text-domain-business",
+  scheduling: "border-domain-agenda text-domain-agenda",
+  travel: "border-domain-weather text-domain-weather",
+  other: "border-domain-system text-domain-system",
+}
+
+const CONFIDENCE_THRESHOLD = 0.8
+const PAGE_SIZE = 50
+
+export function categoryClass(category: string): string {
+  return categoryClasses[category as MailCategory] ?? categoryClasses.other
+}
+
+// What the owner needs to know about how a message was classified, or
+// null when the deterministic rules were confident (nothing to flag).
+export function reviewLabel(
+  message: Pick<MailMessagePublic, "llm_status" | "confidence">,
+): string | null {
+  if (message.llm_status === "done") return "Reviewed by local model"
+  if (message.confidence >= CONFIDENCE_THRESHOLD) return null
+  if (message.llm_status === "failed") return "Low confidence · model failed"
+  return "Low confidence · no model review"
+}
+
+// `extracted` is a free-form JSON column: narrow it instead of trusting it,
+// and drop duplicates so values can serve as keys.
+export function asStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((x): x is string => typeof x === "string"))]
+}
+
+// Routing targets are data only for now (docs/agents/pat.md): the badge
+// says who the mail is for, not that it was sent anywhere.
+const AGENT_NAMES: Record<string, string> = {
+  florentino: "Florentino",
+  casio: "Casio",
+}
+
+export function routeLabel(routedTo: string | null | undefined): string | null {
+  if (!routedTo) return null
+  return `For ${AGENT_NAMES[routedTo] ?? routedTo}`
+}
+
+const DRAFT_LABELS: Record<string, string> = {
+  pending: "Draft waiting for approval",
+  approved: "Draft approved · not in Gmail yet",
+  saved: "Draft saved in Gmail",
+  rejected: "Draft rejected",
+  expired: "Draft expired",
+  failed: "Draft not saved",
+}
+
+export function draftLabel(status: string | null | undefined): string | null {
+  if (!status) return null
+  return DRAFT_LABELS[status] ?? `Draft ${status}`
+}
+
+function DraftBadge({ message }: { message: MailMessagePublic }) {
+  const label = draftLabel(message.draft_status)
+  if (!label) return null
+  if (message.draft_status === "pending" && message.draft_approval_id) {
+    return (
+      <Link
+        to="/agents/approvals"
+        search={{ approval: message.draft_approval_id }}
+        aria-label={`${label} — review, mail from ${message.sender}`}
+        className="inline-flex min-h-11 items-center self-start text-xs font-medium underline underline-offset-4"
+      >
+        {label} — review
+      </Link>
+    )
+  }
+  return <Badge variant="secondary">{label}</Badge>
+}
+
+function MailRow({ message }: { message: MailMessagePublic }) {
+  const dates = asStrings(message.extracted.dates)
+  const tasks = asStrings(message.extracted.tasks)
+  const review = reviewLabel(message)
+  const route = routeLabel(message.routed_to)
+  return (
+    <li
+      className="flex flex-col gap-2 rounded-lg border p-3"
+      data-testid="mail-row"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-sm font-medium">
+          {message.sender}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {formatRelativeTime(message.received_at)}
+        </span>
+      </div>
+      <p className="text-sm [overflow-wrap:anywhere]">{message.summary}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge
+          variant="outline"
+          className={cn("capitalize", categoryClass(message.category))}
+        >
+          {message.category}
+        </Badge>
+        {review && <Badge variant="secondary">{review}</Badge>}
+        {route && <Badge variant="outline">{route}</Badge>}
+        {dates.map((date) => (
+          <Badge key={date} variant="outline">
+            {date}
+          </Badge>
+        ))}
+      </div>
+      {tasks.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {tasks.map((task) => (
+            <li key={task}>{task}</li>
+          ))}
+        </ul>
+      )}
+      <DraftBadge message={message} />
+    </li>
+  )
+}
+
+export function PatMailList() {
+  const [category, setCategory] = useState<MailCategory | null>(null)
+  const { data, isError, refetch } = useQuery({
+    queryKey: ["agents", "pat", "mail", category],
+    queryFn: async () =>
+      (
+        await AgentsService.readMail({
+          query: { category: category ?? undefined, limit: PAGE_SIZE },
+        })
+      ).data,
+    // Keep the current list on screen while another category loads.
+    placeholderData: keepPreviousData,
+  })
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="pat-mail-heading">
+      <h2
+        id="pat-mail-heading"
+        className="text-sm font-medium text-muted-foreground"
+      >
+        Classified mail
+      </h2>
+      <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto border-0 p-1">
+        <legend className="sr-only">Filter by category</legend>
+        {[null, ...MAIL_CATEGORIES].map((value) => (
+          <Button
+            key={value ?? "all"}
+            size="sm"
+            variant={category === value ? "default" : "outline"}
+            aria-pressed={category === value}
+            className="min-h-11 shrink-0 capitalize"
+            onClick={() => setCategory(value)}
+          >
+            {value ?? "All"}
+          </Button>
+        ))}
+      </fieldset>
+      {data === undefined && isError ? (
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span>Couldn't load mail.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : data === undefined ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : data.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {category ? `No ${category} mail.` : "No mail stored yet."}
+        </p>
+      ) : (
+        <>
+          <ul className="flex flex-col gap-2">
+            {data.data.map((message) => (
+              <MailRow key={message.id} message={message} />
+            ))}
+          </ul>
+          {data.count > data.data.length && (
+            <p className="text-xs text-muted-foreground">
+              Showing the latest {data.data.length} of {data.count}.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

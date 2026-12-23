@@ -13,6 +13,10 @@ from app.core import security
 from app.core.config import settings
 
 logging.basicConfig(level=logging.INFO)
+# httpx logs every request URL at INFO, and some providers take their key
+# as a query parameter (Adzuna): never let a credential reach the logs.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 

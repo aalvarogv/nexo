@@ -459,6 +459,26 @@ export type AgentsTriggerDueResult = {
 };
 
 /**
+ * ApplicationStatsPublic
+ */
+export type ApplicationStatsPublic = {
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * By Status
+     */
+    by_status: {
+        [key: string]: number;
+    };
+    /**
+     * Response Rate
+     */
+    response_rate: number | null;
+};
+
+/**
  * ApprovalDecision
  */
 export type ApprovalDecision = {
@@ -567,6 +587,24 @@ export type ApprovalsPublic = {
 };
 
 /**
+ * ApprovedDraft
+ */
+export type ApprovedDraft = {
+    /**
+     * Mail Message Id
+     */
+    mail_message_id: string;
+    /**
+     * Provider Message Id
+     */
+    provider_message_id: string;
+    /**
+     * Draft Body
+     */
+    draft_body: string;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -597,6 +635,224 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CandidateDocumentPublic
+ *
+ * Metadata only: the CV text never goes back over the API.
+ */
+export type CandidateDocumentPublic = {
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Uploaded At
+     */
+    uploaded_at: string;
+    /**
+     * Characters
+     */
+    characters: number;
+};
+
+/**
+ * CheckinAnswerCreate
+ */
+export type CheckinAnswerCreate = {
+    /**
+     * Answer
+     */
+    answer: string;
+};
+
+/**
+ * CheckinQuestionPublic
+ */
+export type CheckinQuestionPublic = {
+    /**
+     * Question Key
+     */
+    question_key: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Answer
+     */
+    answer: string | null;
+};
+
+/**
+ * CompanyBriefPublic
+ */
+export type CompanyBriefPublic = {
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Facts
+     */
+    facts: Array<string>;
+    /**
+     * News
+     */
+    news: Array<CompanyNewsItemPublic>;
+    /**
+     * News Note
+     */
+    news_note: string | null;
+};
+
+/**
+ * CompanyNewsItemPublic
+ */
+export type CompanyNewsItemPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Point
+     */
+    point: string;
+    /**
+     * Headline
+     */
+    headline: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Source Domain
+     */
+    source_domain: string;
+    /**
+     * Published At
+     */
+    published_at: string;
+};
+
+/**
+ * ContentPlanPublic
+ */
+export type ContentPlanPublic = {
+    /**
+     * Week Start
+     */
+    week_start: string;
+    /**
+     * Data
+     */
+    data: Array<ContentSlotPublic>;
+};
+
+/**
+ * ContentSlotPublic
+ */
+export type ContentSlotPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Week Start
+     */
+    week_start: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Time
+     */
+    time: string;
+    /**
+     * Theme
+     */
+    theme: string | null;
+    /**
+     * Topic
+     */
+    topic: string;
+    /**
+     * Format
+     */
+    format: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Draft
+     */
+    draft: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Published Url
+     */
+    published_url: string | null;
+    /**
+     * Impressions
+     */
+    impressions: number | null;
+    /**
+     * Reactions
+     */
+    reactions: number | null;
+    /**
+     * Comments
+     */
+    comments: number | null;
+    /**
+     * Issues
+     */
+    issues?: Array<string>;
+};
+
+/**
+ * ContentSlotUpdate
+ */
+export type ContentSlotUpdate = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Status
+     */
+    status?: 'planned' | 'drafted' | 'ready' | 'published' | 'skipped' | null;
+    /**
+     * Published Url
+     */
+    published_url?: string | null;
+    /**
+     * Impressions
+     */
+    impressions?: number | null;
+    /**
+     * Reactions
+     */
+    reactions?: number | null;
+    /**
+     * Comments
+     */
+    comments?: number | null;
+};
+
+/**
  * CurrentConditions
  */
 export type CurrentConditions = {
@@ -612,6 +868,20 @@ export type CurrentConditions = {
      * Weather Code
      */
     weather_code: number;
+};
+
+/**
+ * CvUpload
+ */
+export type CvUpload = {
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Content
+     */
+    content: string;
 };
 
 /**
@@ -698,6 +968,16 @@ export type DepartmentsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * DraftOutcome
+ */
+export type DraftOutcome = {
+    /**
+     * Saved
+     */
+    saved: boolean;
 };
 
 /**
@@ -1022,6 +1302,298 @@ export type HourlyForecast = {
 };
 
 /**
+ * JobApplicationCreate
+ */
+export type JobApplicationCreate = {
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain?: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Link
+     */
+    link?: string | null;
+    /**
+     * Status
+     */
+    status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted';
+    /**
+     * Applied At
+     */
+    applied_at?: string | null;
+    /**
+     * Interview At
+     */
+    interview_at?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Offer Id
+     */
+    offer_id?: string | null;
+};
+
+/**
+ * JobApplicationPublic
+ */
+export type JobApplicationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Offer Id
+     */
+    offer_id: string | null;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Link
+     */
+    link: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Applied At
+     */
+    applied_at: string | null;
+    /**
+     * Last Contact At
+     */
+    last_contact_at: string | null;
+    /**
+     * Interview At
+     */
+    interview_at: string | null;
+    /**
+     * Notes
+     */
+    notes: string | null;
+    /**
+     * Prep Pack
+     */
+    prep_pack: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * JobApplicationUpdate
+ */
+export type JobApplicationUpdate = {
+    /**
+     * Company
+     */
+    company?: string | null;
+    /**
+     * Company Domain
+     */
+    company_domain?: string | null;
+    /**
+     * Role
+     */
+    role?: string | null;
+    /**
+     * Link
+     */
+    link?: string | null;
+    /**
+     * Status
+     */
+    status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted' | null;
+    /**
+     * Applied At
+     */
+    applied_at?: string | null;
+    /**
+     * Last Contact At
+     */
+    last_contact_at?: string | null;
+    /**
+     * Interview At
+     */
+    interview_at?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+};
+
+/**
+ * JobApplicationsPublic
+ */
+export type JobApplicationsPublic = {
+    /**
+     * Data
+     */
+    data: Array<JobApplicationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * JobOfferPublic
+ */
+export type JobOfferPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain: string | null;
+    /**
+     * Location
+     */
+    location: string | null;
+    /**
+     * Remote
+     */
+    remote: boolean;
+    /**
+     * Url
+     */
+    url: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Posted At
+     */
+    posted_at: string | null;
+    /**
+     * Fit Score
+     */
+    fit_score: number;
+    /**
+     * Fit Explanation
+     */
+    fit_explanation: {
+        [key: string]: unknown;
+    };
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * JobOfferUpdate
+ */
+export type JobOfferUpdate = {
+    /**
+     * Status
+     */
+    status: 'new' | 'shortlisted' | 'discarded';
+};
+
+/**
+ * JobOffersPublic
+ */
+export type JobOffersPublic = {
+    /**
+     * Data
+     */
+    data: Array<JobOfferPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * KnowledgeTipPublic
+ */
+export type KnowledgeTipPublic = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tip
+     */
+    tip: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Url
+     */
+    source_url: string;
+};
+
+/**
+ * KnownMailQuery
+ */
+export type KnownMailQuery = {
+    /**
+     * Provider Message Ids
+     */
+    provider_message_ids: Array<string>;
+};
+
+/**
+ * KnownMailResult
+ */
+export type KnownMailResult = {
+    /**
+     * Known Ids
+     */
+    known_ids: Array<string>;
+};
+
+/**
  * LlmJobClaim
  */
 export type LlmJobClaim = {
@@ -1091,6 +1663,86 @@ export type LocationConfig = {
      * Timezone
      */
     timezone: string;
+};
+
+/**
+ * MailIngestBatch
+ */
+export type MailIngestBatch = {
+    /**
+     * Messages
+     */
+    messages: Array<ProcessedMail>;
+};
+
+/**
+ * MailMessagePublic
+ */
+export type MailMessagePublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Extracted
+     */
+    extracted: {
+        [key: string]: unknown;
+    };
+    /**
+     * Llm Status
+     */
+    llm_status: string;
+    /**
+     * Routed To
+     */
+    routed_to: string | null;
+    /**
+     * Draft Status
+     */
+    draft_status: string | null;
+    /**
+     * Draft Approval Id
+     */
+    draft_approval_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * MailMessagesPublic
+ */
+export type MailMessagesPublic = {
+    /**
+     * Data
+     */
+    data: Array<MailMessagePublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1206,6 +1858,16 @@ export type NotificationsPublic = {
 };
 
 /**
+ * PatWorkerConfig
+ */
+export type PatWorkerConfig = {
+    /**
+     * Important Senders
+     */
+    important_senders: Array<string>;
+};
+
+/**
  * PrivateAgentProposedActionCreate
  */
 export type PrivateAgentProposedActionCreate = {
@@ -1318,6 +1980,44 @@ export type PrivateApprovalCreate = {
 };
 
 /**
+ * PrivateMailCreate
+ */
+export type PrivateMailCreate = {
+    /**
+     * Category
+     */
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Confidence
+     */
+    confidence?: number;
+    /**
+     * Llm Status
+     */
+    llm_status?: 'not_needed' | 'done' | 'failed' | 'skipped';
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+    /**
+     * Routed To
+     */
+    routed_to?: string | null;
+    /**
+     * Draft
+     */
+    draft?: string | null;
+};
+
+/**
  * PrivateNotificationCreate
  */
 export type PrivateNotificationCreate = {
@@ -1333,6 +2033,42 @@ export type PrivateNotificationCreate = {
      * Read
      */
     read?: boolean;
+};
+
+/**
+ * PrivateOfferCreate
+ */
+export type PrivateOfferCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Fit Score
+     */
+    fit_score?: number;
+    /**
+     * News
+     */
+    news?: Array<'layoffs' | 'acquisition' | 'funding' | 'contract'>;
+};
+
+/**
+ * PrivateSlotCreate
+ */
+export type PrivateSlotCreate = {
+    /**
+     * Draft
+     */
+    draft: string;
+    /**
+     * Topic
+     */
+    topic?: string;
 };
 
 /**
@@ -1355,6 +2091,52 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ProcessedMail
+ */
+export type ProcessedMail = {
+    /**
+     * Provider Message Id
+     */
+    provider_message_id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+    /**
+     * Llm Status
+     */
+    llm_status: 'not_needed' | 'done' | 'failed' | 'skipped';
+    /**
+     * Draft Reply
+     */
+    draft_reply?: string | null;
 };
 
 /**
@@ -1403,6 +2185,92 @@ export type ProposedActionPublic = {
      * Created At
      */
     created_at: string;
+};
+
+/**
+ * ReferencePostCreate
+ */
+export type ReferencePostCreate = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * ReferencePostPublic
+ */
+export type ReferencePostPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ReferencePostsPublic
+ */
+export type ReferencePostsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ReferencePostPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * RequirementsProfile
+ *
+ * The owner's requirements, stored in Florentino's config.
+ */
+export type RequirementsProfile = {
+    /**
+     * Roles
+     */
+    roles?: Array<string>;
+    /**
+     * Locations
+     */
+    locations?: Array<string>;
+    /**
+     * Remote Ok
+     */
+    remote_ok?: boolean;
+    /**
+     * Keywords
+     */
+    keywords?: Array<string>;
+    /**
+     * Seniority
+     */
+    seniority?: 'intern' | 'junior' | 'mid' | 'senior';
+    /**
+     * Excluded Companies
+     */
+    excluded_companies?: Array<string>;
+    /**
+     * Min Score
+     */
+    min_score?: number;
 };
 
 /**
@@ -2446,6 +3314,825 @@ export type healthReadSamplesResponses = {
 
 export type healthReadSamplesResponse = healthReadSamplesResponses[keyof healthReadSamplesResponses];
 
+export type agentsReadMailData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/pat/mail';
+};
+
+export type agentsReadMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailError = agentsReadMailErrors[keyof agentsReadMailErrors];
+
+export type agentsReadMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagesPublic;
+};
+
+export type agentsReadMailResponse = agentsReadMailResponses[keyof agentsReadMailResponses];
+
+export type agentsReadMailMessageData = {
+    body?: never;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/mail/{mail_id}';
+};
+
+export type agentsReadMailMessageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailMessageError = agentsReadMailMessageErrors[keyof agentsReadMailMessageErrors];
+
+export type agentsReadMailMessageResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagePublic;
+};
+
+export type agentsReadMailMessageResponse = agentsReadMailMessageResponses[keyof agentsReadMailMessageResponses];
+
+export type agentsIngestMailData = {
+    body: MailIngestBatch;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/ingest';
+};
+
+export type agentsIngestMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsIngestMailError = agentsIngestMailErrors[keyof agentsIngestMailErrors];
+
+export type agentsIngestMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunPublic;
+};
+
+export type agentsIngestMailResponse = agentsIngestMailResponses[keyof agentsIngestMailResponses];
+
+export type agentsReadKnownMailData = {
+    body: KnownMailQuery;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/known';
+};
+
+export type agentsReadKnownMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadKnownMailError = agentsReadKnownMailErrors[keyof agentsReadKnownMailErrors];
+
+export type agentsReadKnownMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: KnownMailResult;
+};
+
+export type agentsReadKnownMailResponse = agentsReadKnownMailResponses[keyof agentsReadKnownMailResponses];
+
+export type agentsReadWorkerConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/worker-config';
+};
+
+export type agentsReadWorkerConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatWorkerConfig;
+};
+
+export type agentsReadWorkerConfigResponse = agentsReadWorkerConfigResponses[keyof agentsReadWorkerConfigResponses];
+
+export type agentsReadApprovedDraftsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/drafts/approved';
+};
+
+export type agentsReadApprovedDraftsResponses = {
+    /**
+     * Response Agents-Read Approved Drafts
+     *
+     * Successful Response
+     */
+    200: Array<ApprovedDraft>;
+};
+
+export type agentsReadApprovedDraftsResponse = agentsReadApprovedDraftsResponses[keyof agentsReadApprovedDraftsResponses];
+
+export type agentsReportDraftOutcomeData = {
+    body: DraftOutcome;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/drafts/{mail_id}/outcome';
+};
+
+export type agentsReportDraftOutcomeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReportDraftOutcomeError = agentsReportDraftOutcomeErrors[keyof agentsReportDraftOutcomeErrors];
+
+export type agentsReportDraftOutcomeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsReportDraftOutcomeResponse = agentsReportDraftOutcomeResponses[keyof agentsReportDraftOutcomeResponses];
+
+export type agentsReadOffersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'new' | 'shortlisted' | 'discarded' | 'tracked' | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/florentino/offers';
+};
+
+export type agentsReadOffersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadOffersError = agentsReadOffersErrors[keyof agentsReadOffersErrors];
+
+export type agentsReadOffersResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobOffersPublic;
+};
+
+export type agentsReadOffersResponse = agentsReadOffersResponses[keyof agentsReadOffersResponses];
+
+export type agentsUpdateOfferData = {
+    body: JobOfferUpdate;
+    path: {
+        /**
+         * Offer Id
+         */
+        offer_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/offers/{offer_id}';
+};
+
+export type agentsUpdateOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateOfferError = agentsUpdateOfferErrors[keyof agentsUpdateOfferErrors];
+
+export type agentsUpdateOfferResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobOfferPublic;
+};
+
+export type agentsUpdateOfferResponse = agentsUpdateOfferResponses[keyof agentsUpdateOfferResponses];
+
+export type agentsTrackOfferData = {
+    body?: never;
+    path: {
+        /**
+         * Offer Id
+         */
+        offer_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/offers/{offer_id}/track';
+};
+
+export type agentsTrackOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsTrackOfferError = agentsTrackOfferErrors[keyof agentsTrackOfferErrors];
+
+export type agentsTrackOfferResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsTrackOfferResponse = agentsTrackOfferResponses[keyof agentsTrackOfferResponses];
+
+export type agentsApplicationStatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/stats';
+};
+
+export type agentsApplicationStatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApplicationStatsPublic;
+};
+
+export type agentsApplicationStatsResponse = agentsApplicationStatsResponses[keyof agentsApplicationStatsResponses];
+
+export type agentsReadApplicationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted' | null;
+        /**
+         * Company
+         */
+        company?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/florentino/applications';
+};
+
+export type agentsReadApplicationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadApplicationsError = agentsReadApplicationsErrors[keyof agentsReadApplicationsErrors];
+
+export type agentsReadApplicationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationsPublic;
+};
+
+export type agentsReadApplicationsResponse = agentsReadApplicationsResponses[keyof agentsReadApplicationsResponses];
+
+export type agentsCreateApplicationData = {
+    body: JobApplicationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/applications';
+};
+
+export type agentsCreateApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateApplicationError = agentsCreateApplicationErrors[keyof agentsCreateApplicationErrors];
+
+export type agentsCreateApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsCreateApplicationResponse = agentsCreateApplicationResponses[keyof agentsCreateApplicationResponses];
+
+export type agentsDeleteApplicationData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsDeleteApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteApplicationError = agentsDeleteApplicationErrors[keyof agentsDeleteApplicationErrors];
+
+export type agentsDeleteApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteApplicationResponse = agentsDeleteApplicationResponses[keyof agentsDeleteApplicationResponses];
+
+export type agentsReadApplicationData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsReadApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadApplicationError = agentsReadApplicationErrors[keyof agentsReadApplicationErrors];
+
+export type agentsReadApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsReadApplicationResponse = agentsReadApplicationResponses[keyof agentsReadApplicationResponses];
+
+export type agentsUpdateApplicationData = {
+    body: JobApplicationUpdate;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsUpdateApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateApplicationError = agentsUpdateApplicationErrors[keyof agentsUpdateApplicationErrors];
+
+export type agentsUpdateApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsUpdateApplicationResponse = agentsUpdateApplicationResponses[keyof agentsUpdateApplicationResponses];
+
+export type agentsRefreshPrepPackData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/prep-pack';
+};
+
+export type agentsRefreshPrepPackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRefreshPrepPackError = agentsRefreshPrepPackErrors[keyof agentsRefreshPrepPackErrors];
+
+export type agentsRefreshPrepPackResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsRefreshPrepPackResponse = agentsRefreshPrepPackResponses[keyof agentsRefreshPrepPackResponses];
+
+export type agentsCompanyBriefData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/brief';
+};
+
+export type agentsCompanyBriefErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCompanyBriefError = agentsCompanyBriefErrors[keyof agentsCompanyBriefErrors];
+
+export type agentsCompanyBriefResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyBriefPublic;
+};
+
+export type agentsCompanyBriefResponse = agentsCompanyBriefResponses[keyof agentsCompanyBriefResponses];
+
+export type agentsReadProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/profile';
+};
+
+export type agentsReadProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequirementsProfile;
+};
+
+export type agentsReadProfileResponse = agentsReadProfileResponses[keyof agentsReadProfileResponses];
+
+export type agentsUpdateProfileData = {
+    body: RequirementsProfile;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/profile';
+};
+
+export type agentsUpdateProfileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateProfileError = agentsUpdateProfileErrors[keyof agentsUpdateProfileErrors];
+
+export type agentsUpdateProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequirementsProfile;
+};
+
+export type agentsUpdateProfileResponse = agentsUpdateProfileResponses[keyof agentsUpdateProfileResponses];
+
+export type agentsDeleteCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsDeleteCvResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteCvResponse = agentsDeleteCvResponses[keyof agentsDeleteCvResponses];
+
+export type agentsReadCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsReadCvResponses = {
+    /**
+     * Response Agents-Read Cv
+     *
+     * Successful Response
+     */
+    200: CandidateDocumentPublic | null;
+};
+
+export type agentsReadCvResponse = agentsReadCvResponses[keyof agentsReadCvResponses];
+
+export type agentsUploadCvData = {
+    body: CvUpload;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsUploadCvErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUploadCvError = agentsUploadCvErrors[keyof agentsUploadCvErrors];
+
+export type agentsUploadCvResponses = {
+    /**
+     * Successful Response
+     */
+    200: CandidateDocumentPublic;
+};
+
+export type agentsUploadCvResponse = agentsUploadCvResponses[keyof agentsUploadCvResponses];
+
+export type agentsReadCheckinData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/checkin';
+};
+
+export type agentsReadCheckinResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckinQuestionPublic;
+};
+
+export type agentsReadCheckinResponse = agentsReadCheckinResponses[keyof agentsReadCheckinResponses];
+
+export type agentsAnswerCheckinData = {
+    body: CheckinAnswerCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/checkin';
+};
+
+export type agentsAnswerCheckinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsAnswerCheckinError = agentsAnswerCheckinErrors[keyof agentsAnswerCheckinErrors];
+
+export type agentsAnswerCheckinResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckinQuestionPublic;
+};
+
+export type agentsAnswerCheckinResponse = agentsAnswerCheckinResponses[keyof agentsAnswerCheckinResponses];
+
+export type agentsReadPlanData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Week Start
+         */
+        week_start?: string | null;
+    };
+    url: '/api/v1/agents/mourinho/plan';
+};
+
+export type agentsReadPlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadPlanError = agentsReadPlanErrors[keyof agentsReadPlanErrors];
+
+export type agentsReadPlanResponses = {
+    /**
+     * Response Agents-Read Plan
+     *
+     * Successful Response
+     */
+    200: ContentPlanPublic | null;
+};
+
+export type agentsReadPlanResponse = agentsReadPlanResponses[keyof agentsReadPlanResponses];
+
+export type agentsUpdateSlotData = {
+    body: ContentSlotUpdate;
+    path: {
+        /**
+         * Slot Id
+         */
+        slot_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/mourinho/slots/{slot_id}';
+};
+
+export type agentsUpdateSlotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateSlotError = agentsUpdateSlotErrors[keyof agentsUpdateSlotErrors];
+
+export type agentsUpdateSlotResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContentSlotPublic;
+};
+
+export type agentsUpdateSlotResponse = agentsUpdateSlotResponses[keyof agentsUpdateSlotResponses];
+
+export type agentsReadReferencesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/mourinho/references';
+};
+
+export type agentsReadReferencesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadReferencesError = agentsReadReferencesErrors[keyof agentsReadReferencesErrors];
+
+export type agentsReadReferencesResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReferencePostsPublic;
+};
+
+export type agentsReadReferencesResponse = agentsReadReferencesResponses[keyof agentsReadReferencesResponses];
+
+export type agentsCreateReferenceData = {
+    body: ReferencePostCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/references';
+};
+
+export type agentsCreateReferenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateReferenceError = agentsCreateReferenceErrors[keyof agentsCreateReferenceErrors];
+
+export type agentsCreateReferenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReferencePostPublic;
+};
+
+export type agentsCreateReferenceResponse = agentsCreateReferenceResponses[keyof agentsCreateReferenceResponses];
+
+export type agentsDeleteReferenceData = {
+    body?: never;
+    path: {
+        /**
+         * Post Id
+         */
+        post_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/mourinho/references/{post_id}';
+};
+
+export type agentsDeleteReferenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteReferenceError = agentsDeleteReferenceErrors[keyof agentsDeleteReferenceErrors];
+
+export type agentsDeleteReferenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteReferenceResponse = agentsDeleteReferenceResponses[keyof agentsDeleteReferenceResponses];
+
+export type agentsReadKnowledgeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/knowledge';
+};
+
+export type agentsReadKnowledgeResponses = {
+    /**
+     * Response Agents-Read Knowledge
+     *
+     * Successful Response
+     */
+    200: Array<KnowledgeTipPublic>;
+};
+
+export type agentsReadKnowledgeResponse = agentsReadKnowledgeResponses[keyof agentsReadKnowledgeResponses];
+
 export type agentsReadDepartmentsData = {
     body?: never;
     path?: never;
@@ -3055,3 +4742,90 @@ export type privateSeedApprovalResponses = {
      */
     200: unknown;
 };
+
+export type privateSeedMailData = {
+    body: PrivateMailCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/pat/seed-mail';
+};
+
+export type privateSeedMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedMailError = privateSeedMailErrors[keyof privateSeedMailErrors];
+
+export type privateSeedMailResponses = {
+    /**
+     * Response Private-Seed Mail
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedMailResponse = privateSeedMailResponses[keyof privateSeedMailResponses];
+
+export type privateSeedOfferData = {
+    body: PrivateOfferCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/florentino/seed-offer';
+};
+
+export type privateSeedOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedOfferError = privateSeedOfferErrors[keyof privateSeedOfferErrors];
+
+export type privateSeedOfferResponses = {
+    /**
+     * Response Private-Seed Offer
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];
+
+export type privateSeedSlotData = {
+    body: PrivateSlotCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/mourinho/seed-slot';
+};
+
+export type privateSeedSlotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedSlotError = privateSeedSlotErrors[keyof privateSeedSlotErrors];
+
+export type privateSeedSlotResponses = {
+    /**
+     * Response Private-Seed Slot
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedSlotResponse = privateSeedSlotResponses[keyof privateSeedSlotResponses];

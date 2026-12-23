@@ -1,4 +1,5 @@
-from datetime import timedelta
+import uuid
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -8,13 +9,20 @@ from sqlmodel import select
 from app.agents.core.approvals import create_approval
 from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import get_action_executor, register_action_executor
+from app.agents.florentino.news import company_key
 from app.agents.models import (
     Agent,
     AgentRun,
     AgentRunStep,
+    CompanyNewsItem,
+    ContentSlot,
+    JobOffer,
+    MailMessage,
     Notification,
     ProposedAction,
 )
+from app.agents.pat.agent import propose_draft as propose_pat_draft
+from app.agents.pat.store import Category, LlmStatus
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
 from app.models import (
@@ -256,3 +264,118 @@ def seed_approval(
     )
 
     return {"ok": True, "approval_id": str(approval.id)}
+
+
+class PrivateMailCreate(BaseModel):
+    category: Category
+    summary: str = Field(max_length=280)
+    confidence: float = Field(default=0.9, ge=0, le=1)
+    llm_status: LlmStatus = "not_needed"
+    dates: list[str] = Field(default_factory=list)
+    tasks: list[str] = Field(default_factory=list)
+    routed_to: str | None = None
+    # Opens a real pending draft approval (Pat's own code path).
+    draft: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/agents/pat/seed-mail")
+def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]:
+    """Synthetic mail for e-2-e tests (development only, like the rest of
+    this router). A unique id per call: tests run in parallel."""
+    message = MailMessage(
+        provider_message_id=f"<{uuid.uuid4()}@e2e.nexo>",
+        sender="sender@example.com",
+        received_at=get_datetime_utc(),
+        category=mail_in.category,
+        confidence=mail_in.confidence,
+        summary=mail_in.summary,
+        extracted={"dates": mail_in.dates, "tasks": mail_in.tasks},
+        llm_status=mail_in.llm_status,
+        routed_to=mail_in.routed_to,
+    )
+    session.add(message)
+    session.commit()
+    if mail_in.draft is not None:
+        pat = session.exec(select(Agent).where(Agent.slug == "pat")).one()
+        run = AgentRun(agent_id=pat.id, trigger="manual", status="succeeded")
+        session.add(run)
+        session.commit()
+        propose_pat_draft(session, pat, run, message, mail_in.draft)
+    return {"id": str(message.id)}
+
+
+class PrivateOfferCreate(BaseModel):
+    title: str = Field(max_length=255)
+    company: str = Field(max_length=255)
+    fit_score: int = Field(default=75, ge=0, le=100)
+    # Synthetic news points for the company's brief.
+    news: list[Literal["layoffs", "acquisition", "funding", "contract"]] = Field(
+        default_factory=list, max_length=5
+    )
+
+
+@router.post("/agents/florentino/seed-offer")
+def seed_offer(offer_in: PrivateOfferCreate, session: SessionDep) -> dict[str, str]:
+    """A synthetic offer (and optional news) for e-2-e tests. A unique id
+    per call: tests run in parallel."""
+    key = uuid.uuid4().hex[:12]
+    offer = JobOffer(
+        source_key=f"e2e:{key}",
+        source="mock",
+        title=offer_in.title,
+        company=offer_in.company,
+        company_domain=f"{key}.example",
+        location="Málaga",
+        url=f"https://{key}.example/jobs/1",
+        description="Python and SQL.",
+        fit_score=offer_in.fit_score,
+        fit_explanation={"matched": ["python", "sql"], "missing": [], "reasons": []},
+    )
+    session.add(offer)
+    now = get_datetime_utc()
+    for index, category in enumerate(offer_in.news):
+        session.add(
+            CompanyNewsItem(
+                company_key=company_key(offer_in.company),
+                category=category,
+                point=_E2E_NEWS_POINTS[category],
+                headline=f"{offer_in.company} {category} headline",
+                url=f"https://news.example/{key}/{index}",
+                source_domain="news.example",
+                published_at=now - timedelta(days=index + 1),
+            )
+        )
+    session.commit()
+    return {"id": str(offer.id)}
+
+
+_E2E_NEWS_POINTS = {
+    "layoffs": "Reported job cuts — ask how the team you'd join was affected.",
+    "acquisition": "Involved in an acquisition or merger.",
+    "funding": "Raised new funding — a sign of growth plans you can ask about.",
+    "contract": "Announced a new contract or partnership.",
+}
+
+
+class PrivateSlotCreate(BaseModel):
+    draft: str = Field(max_length=3000)
+    topic: str = Field(default="Seeded topic", max_length=255)
+
+
+@router.post("/agents/mourinho/seed-slot")
+def seed_slot(slot_in: PrivateSlotCreate, session: SessionDep) -> dict[str, str]:
+    """A planned post in a far-future week, so it is the latest plan."""
+    week = date(2099, 1, 5)
+    slot = ContentSlot(
+        week_start=week,
+        day=week + timedelta(days=1),
+        time="08:30",
+        topic=slot_in.topic,
+        format="lesson",
+        source="idea",
+        draft=slot_in.draft,
+        status="drafted",
+    )
+    session.add(slot)
+    session.commit()
+    return {"id": str(slot.id)}

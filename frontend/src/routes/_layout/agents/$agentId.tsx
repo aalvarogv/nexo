@@ -8,7 +8,10 @@ import { Suspense, useState } from "react"
 
 import type { AgentRunWithSteps } from "@/client"
 import { AgentsService } from "@/client"
+import { FlorentinoPanel } from "@/components/Agents/FlorentinoPanel"
+import { PatMailList } from "@/components/Agents/PatMailList"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
+import { MourinhoPanel } from "@/components/Mourinho/MourinhoPanel"
 import { Badge } from "@/components/ui/badge"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -234,6 +237,10 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
       <Suspense fallback={<Skeleton className="h-9 w-64" />}>
         <AgentControls agentId={agentId} />
       </Suspense>
+
+      {agent.slug === "pat" && <PatMailList />}
+      {agent.slug === "florentino" && <FlorentinoPanel />}
+      {agent.slug === "mourinho" && <MourinhoPanel />}
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div className="flex flex-col gap-2">

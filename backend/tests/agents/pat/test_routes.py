@@ -1,0 +1,262 @@
+from collections.abc import Generator
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, delete, select
+
+from app.agents.models import Agent, MailMessage
+from app.core.config import settings
+from app.models import get_datetime_utc
+
+URL = f"{settings.API_V1_STR}/agents/pat/mail"
+
+
+@pytest.fixture
+def mailbox(db: Session) -> Generator[list[MailMessage]]:
+    db.exec(delete(MailMessage))  # type: ignore[call-overload]
+    now = get_datetime_utc()
+    rows = [
+        MailMessage(
+            provider_message_id=f"<{i}@example.com>",
+            sender=f"s{i}@example.com",
+            received_at=now - timedelta(hours=i),
+            category=category,
+            confidence=0.9,
+            summary=f"Summary {i}",
+            llm_status="not_needed",
+        )
+        for i, category in enumerate(["admin", "jobs", "jobs"])
+    ]
+    db.add_all(rows)
+    db.commit()
+    yield rows
+    db.exec(delete(MailMessage))  # type: ignore[call-overload]
+    db.commit()
+
+
+@pytest.fixture
+def pat_live(db: Session) -> Generator[Agent]:
+    agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
+    agent.status, agent.mode = "idle", "live"
+    db.add(agent)
+    db.commit()
+    yield agent
+    agent.status, agent.mode = "idle", "dry_run"
+    db.add(agent)
+    db.commit()
+
+
+def test_mail_list_requires_login(client: TestClient) -> None:
+    assert client.get(URL).status_code == 401
+
+
+@pytest.mark.usefixtures("mailbox")
+def test_lists_mail_newest_first_and_filters_by_category(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    everything = client.get(URL, headers=superuser_token_headers).json()
+    jobs = client.get(
+        URL, headers=superuser_token_headers, params={"category": "jobs"}
+    ).json()
+
+    assert everything["count"] == 3
+    assert [m["summary"] for m in everything["data"]] == [
+        "Summary 0",
+        "Summary 1",
+        "Summary 2",
+    ]
+    assert jobs["count"] == 2
+    assert "provider_message_id" not in everything["data"][0]
+
+
+def test_unknown_category_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        URL, headers=superuser_token_headers, params={"category": "x"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_reads_one_message_or_404(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    mailbox: list[MailMessage],
+) -> None:
+    found = client.get(f"{URL}/{mailbox[0].id}", headers=superuser_token_headers)
+    missing = client.get(
+        f"{URL}/00000000-0000-0000-0000-000000000000", headers=superuser_token_headers
+    )
+
+    assert found.status_code == 200 and found.json()["category"] == "admin"
+    assert missing.status_code == 404
+
+
+def _payload(
+    message_id: str = "<ing@example.com>", **extra: object
+) -> dict[str, object]:
+    message: dict[str, object] = {
+        "provider_message_id": message_id,
+        "sender": "ana@example.org",
+        "received_at": get_datetime_utc().isoformat(),
+        "category": "jobs",
+        "confidence": 0.85,
+        "summary": "Recruiter asks for a call",
+        "dates": ["2027-01-20"],
+        "tasks": [],
+        "llm_status": "done",
+    }
+    message.update(extra)
+    return {"messages": [message]}
+
+
+def test_ingest_without_the_worker_token_is_rejected(client: TestClient) -> None:
+    response = client.post(f"{URL}/ingest", json=_payload())
+
+    assert response.status_code == 403
+
+
+def test_ingest_with_a_user_token_is_still_rejected(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/ingest", json=_payload(), headers=superuser_token_headers
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.usefixtures("pat_live")
+def test_ingest_stores_the_batch_in_a_worker_run(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    db.exec(delete(MailMessage))  # type: ignore[call-overload]
+    db.commit()
+
+    response = client.post(
+        f"{URL}/ingest", json=_payload(), headers={"X-Worker-Token": "the-real-token"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["trigger"] == "worker"
+    assert response.json()["output"]["stored"] == 1
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"category": "urgent"}, {"summary": "x" * 400}, {"body": "full text"}],
+)
+def test_ingest_rejects_off_contract_items(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, extra: dict[str, object]
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/ingest",
+        json=_payload(**extra),
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_ingest_while_paused_answers_423(
+    client: TestClient, db: Session, pat_live: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    pat_live.status = "paused"
+    db.add(pat_live)
+    db.commit()
+
+    response = client.post(
+        f"{URL}/ingest",
+        json=_payload("<p@x>"),
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 423
+
+
+def test_known_mail_returns_only_stored_ids(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, mailbox: list[MailMessage]
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/known",
+        json={"provider_message_ids": [mailbox[0].provider_message_id, "<new@x>"]},
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.json() == {"known_ids": [mailbox[0].provider_message_id]}
+
+
+def test_worker_endpoints_require_the_worker_token(client: TestClient) -> None:
+    base = f"{settings.API_V1_STR}/agents/pat"
+
+    assert (
+        client.post(f"{URL}/known", json={"provider_message_ids": []}).status_code
+        == 403
+    )
+    assert client.get(f"{base}/worker-config").status_code == 403
+
+
+def test_worker_config_returns_the_important_senders(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
+    agent.config = {**agent.config, "important_senders": [" Ana@Example.org "]}
+    db.add(agent)
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/pat/worker-config",
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.json() == {"important_senders": ["ana@example.org"]}
+    agent.config = {**agent.config, "important_senders": []}
+    db.add(agent)
+    db.commit()
+
+
+def test_ingest_past_the_daily_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.agents.pat import routes
+
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    monkeypatch.setattr(routes, "MAX_DAILY_INGEST", 0)
+
+    response = client.post(
+        f"{URL}/ingest",
+        json=_payload("<cap@x>"),
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 429
+
+
+def test_known_mail_rejects_oversized_ids(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/known",
+        json={"provider_message_ids": ["x" * 300]},
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 422

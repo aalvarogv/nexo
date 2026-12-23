@@ -1,0 +1,380 @@
+"""Florentino's endpoints: offers, the applications module, the owner's
+requirements profile and CV, and company briefs. Superuser only: the CV
+and the application pipeline are the owner's private data."""
+
+import uuid
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlmodel import col, func, select
+
+from app.agents.core.messaging import publish_message
+from app.agents.florentino.news import WINDOW_DAYS
+from app.agents.florentino.prep import build_prep_pack
+from app.agents.florentino.sources import web_url
+from app.agents.florentino.store import CV_MAX_CHARS, news_for
+from app.agents.models import (
+    APPLICATION_STATUSES,
+    Agent,
+    ApplicationStatsPublic,
+    CandidateDocument,
+    CandidateDocumentPublic,
+    CompanyBriefPublic,
+    CompanyNewsItemPublic,
+    JobApplication,
+    JobApplicationCreate,
+    JobApplicationPublic,
+    JobApplicationsPublic,
+    JobApplicationUpdate,
+    JobOffer,
+    JobOfferPublic,
+    JobOffersPublic,
+    JobOfferUpdate,
+)
+from app.api.deps import SessionDep, get_current_active_superuser
+from app.models import Message, get_datetime_utc
+
+router = APIRouter(
+    prefix="/agents/florentino",
+    tags=["agents"],
+    dependencies=[Depends(get_current_active_superuser)],
+)
+
+ShortText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
+
+class RequirementsProfile(BaseModel):
+    """The owner's requirements, stored in Florentino's config."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    roles: list[ShortText] = Field(default_factory=list, max_length=20)
+    locations: list[ShortText] = Field(default_factory=list, max_length=20)
+    remote_ok: bool = True
+    keywords: list[ShortText] = Field(default_factory=list, max_length=40)
+    seniority: Literal["intern", "junior", "mid", "senior"] = "junior"
+    excluded_companies: list[ShortText] = Field(default_factory=list, max_length=50)
+    min_score: int = Field(default=50, ge=0, le=100)
+
+
+class CvUpload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    ]
+    content: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=CV_MAX_CHARS),
+    ]
+
+
+def _florentino(session: SessionDep) -> Agent:
+    agent = session.exec(select(Agent).where(Agent.slug == "florentino")).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Florentino is not configured")
+    return agent
+
+
+def _application(session: SessionDep, application_id: uuid.UUID) -> JobApplication:
+    application = session.get(JobApplication, application_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+    return application
+
+
+# --- Offers ---------------------------------------------------------------
+
+
+@router.get("/offers", response_model=JobOffersPublic)
+def read_offers(
+    session: SessionDep,
+    status: Literal["new", "shortlisted", "discarded", "tracked"] | None = None,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> Any:
+    filters = [col(JobOffer.status) == status] if status else []
+    count = session.exec(
+        select(func.count()).select_from(JobOffer).where(*filters)
+    ).one()
+    rows = session.exec(
+        select(JobOffer)
+        .where(*filters)
+        .order_by(col(JobOffer.fit_score).desc(), col(JobOffer.created_at).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    return JobOffersPublic(
+        data=[JobOfferPublic.model_validate(r) for r in rows], count=count
+    )
+
+
+@router.patch("/offers/{offer_id}", response_model=JobOfferPublic)
+def update_offer(session: SessionDep, offer_id: uuid.UUID, body: JobOfferUpdate) -> Any:
+    offer = session.get(JobOffer, offer_id)
+    if offer is None:
+        raise HTTPException(status_code=404, detail="Offer not found")
+    if offer.status == "tracked":
+        raise HTTPException(
+            status_code=409, detail="This offer already has an application"
+        )
+    offer.status = body.status
+    session.add(offer)
+    session.commit()
+    session.refresh(offer)
+    return offer
+
+
+@router.post("/offers/{offer_id}/track", response_model=JobApplicationPublic)
+def track_offer(session: SessionDep, offer_id: uuid.UUID) -> Any:
+    """Creates an application (status "saved") from an offer, with its
+    preparation pack. Nothing is submitted anywhere."""
+    offer = session.get(JobOffer, offer_id)
+    if offer is None:
+        raise HTTPException(status_code=404, detail="Offer not found")
+    if offer.status == "tracked":
+        raise HTTPException(
+            status_code=409, detail="This offer already has an application"
+        )
+    application = JobApplication(
+        offer_id=offer.id,
+        company=offer.company,
+        company_domain=offer.company_domain,
+        role=offer.title,
+        link=web_url(offer.url),
+    )
+    application.prep_pack = _prep_pack(session, application, offer)
+    offer.status = "tracked"
+    session.add(offer)
+    session.add(application)
+    session.commit()
+    session.refresh(application)
+    return application
+
+
+# --- Applications ---------------------------------------------------------
+
+
+def _prep_pack(
+    session: SessionDep, application: JobApplication, offer: JobOffer | None
+) -> dict[str, Any]:
+    explanation = offer.fit_explanation if offer else {}
+    return build_prep_pack(
+        role=application.role,
+        company=application.company,
+        link=application.link,
+        matched=[m for m in explanation.get("matched", []) if isinstance(m, str)],
+        missing=[m for m in explanation.get("missing", []) if isinstance(m, str)],
+        news_points=[n.point for n in news_for(session, application.company)],
+    )
+
+
+@router.get("/applications/stats", response_model=ApplicationStatsPublic)
+def application_stats(session: SessionDep) -> Any:
+    rows = session.exec(
+        select(JobApplication.status, func.count()).group_by(col(JobApplication.status))
+    ).all()
+    by_status = dict.fromkeys(APPLICATION_STATUSES, 0)
+    for status, count in rows:
+        by_status[status] = count
+    sent = sum(n for s, n in by_status.items() if s != "saved")
+    answered = by_status["interview"] + by_status["offer"] + by_status["rejected"]
+    return ApplicationStatsPublic(
+        total=sum(by_status.values()),
+        by_status=by_status,
+        response_rate=round(answered / sent, 3) if sent else None,
+    )
+
+
+@router.get("/applications", response_model=JobApplicationsPublic)
+def read_applications(
+    session: SessionDep,
+    status: Literal["saved", "applied", "interview", "offer", "rejected", "ghosted"]
+    | None = None,
+    company: Annotated[str | None, Query(max_length=100)] = None,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> Any:
+    filters = []
+    if status:
+        filters.append(col(JobApplication.status) == status)
+    if company:
+        filters.append(col(JobApplication.company).icontains(company))
+    count = session.exec(
+        select(func.count()).select_from(JobApplication).where(*filters)
+    ).one()
+    rows = session.exec(
+        select(JobApplication)
+        .where(*filters)
+        .order_by(col(JobApplication.updated_at).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    return JobApplicationsPublic(
+        data=[JobApplicationPublic.model_validate(r) for r in rows], count=count
+    )
+
+
+@router.post("/applications", response_model=JobApplicationPublic)
+def create_application(session: SessionDep, body: JobApplicationCreate) -> Any:
+    offer = None
+    if body.offer_id is not None:
+        offer = session.get(JobOffer, body.offer_id)
+        if offer is None:
+            raise HTTPException(status_code=404, detail="Offer not found")
+    application = JobApplication.model_validate(body)
+    application.prep_pack = _prep_pack(session, application, offer)
+    session.add(application)
+    session.commit()
+    session.refresh(application)
+    return application
+
+
+@router.get("/applications/{application_id}", response_model=JobApplicationPublic)
+def read_application(session: SessionDep, application_id: uuid.UUID) -> Any:
+    return _application(session, application_id)
+
+
+@router.patch("/applications/{application_id}", response_model=JobApplicationPublic)
+def update_application(
+    session: SessionDep, application_id: uuid.UUID, body: JobApplicationUpdate
+) -> Any:
+    application = _application(session, application_id)
+    application.sqlmodel_update(body.model_dump(exclude_unset=True))
+    application.updated_at = get_datetime_utc()
+    session.add(application)
+    session.commit()
+    session.refresh(application)
+    return application
+
+
+@router.delete("/applications/{application_id}", response_model=Message)
+def delete_application(session: SessionDep, application_id: uuid.UUID) -> Any:
+    application = _application(session, application_id)
+    if application.offer_id and (offer := session.get(JobOffer, application.offer_id)):
+        offer.status = "shortlisted"
+        session.add(offer)
+    session.delete(application)
+    session.commit()
+    return Message(message="Application deleted")
+
+
+@router.post(
+    "/applications/{application_id}/prep-pack", response_model=JobApplicationPublic
+)
+def refresh_prep_pack(session: SessionDep, application_id: uuid.UUID) -> Any:
+    application = _application(session, application_id)
+    offer = (
+        session.get(JobOffer, application.offer_id) if application.offer_id else None
+    )
+    application.prep_pack = _prep_pack(session, application, offer)
+    application.updated_at = get_datetime_utc()
+    session.add(application)
+    session.commit()
+    session.refresh(application)
+    return application
+
+
+@router.get("/applications/{application_id}/brief", response_model=CompanyBriefPublic)
+def company_brief(session: SessionDep, application_id: uuid.UUID) -> Any:
+    """Facts from the offer itself plus the news Florentino retrieved.
+    No news is said plainly — never filled in."""
+    application = _application(session, application_id)
+    offer = (
+        session.get(JobOffer, application.offer_id) if application.offer_id else None
+    )
+    facts = [f"Role: {application.role}"]
+    if offer:
+        if offer.location:
+            facts.append(
+                f"Location: {offer.location}"
+                + (" (remote possible)" if offer.remote else "")
+            )
+        if offer.posted_at:
+            facts.append(
+                f"Offer posted {offer.posted_at.date().isoformat()} ({offer.source})"
+            )
+    if application.company_domain:
+        facts.append(f"Website: https://{application.company_domain}")
+    news = news_for(session, application.company)
+    return CompanyBriefPublic(
+        company=application.company,
+        facts=facts,
+        news=[CompanyNewsItemPublic.model_validate(n) for n in news],
+        news_note=None
+        if news
+        else f"No relevant news found in the last {WINDOW_DAYS} days.",
+    )
+
+
+# --- Profile and CV -------------------------------------------------------
+
+
+@router.get("/profile", response_model=RequirementsProfile)
+def read_profile(session: SessionDep) -> Any:
+    raw = _florentino(session).config.get("profile") or {}
+    try:
+        return RequirementsProfile.model_validate(raw)
+    except ValueError:
+        return RequirementsProfile()
+
+
+@router.put("/profile", response_model=RequirementsProfile)
+def update_profile(session: SessionDep, body: RequirementsProfile) -> Any:
+    agent = _florentino(session)
+    agent.config = {**agent.config, "profile": body.model_dump()}
+    session.add(agent)
+    session.commit()
+    # Target roles shape Mourinho's content themes (architecture.md §13).
+    mourinho = session.exec(select(Agent).where(Agent.slug == "mourinho")).first()
+    if mourinho is not None:
+        publish_message(session, agent, mourinho, "target_roles", {"roles": body.roles})
+    return body
+
+
+@router.get("/cv", response_model=CandidateDocumentPublic | None)
+def read_cv(session: SessionDep) -> Any:
+    document = session.exec(
+        select(CandidateDocument).where(CandidateDocument.kind == "cv")
+    ).first()
+    if document is None:
+        return None
+    return CandidateDocumentPublic(
+        filename=document.filename,
+        uploaded_at=document.uploaded_at,
+        characters=len(document.content),
+    )
+
+
+@router.put("/cv", response_model=CandidateDocumentPublic)
+def upload_cv(session: SessionDep, body: CvUpload) -> Any:
+    """Plain text only (paste it, or a .txt/.md file read in the browser).
+    Replaces the previous CV; the text is never returned by the API."""
+    document = session.exec(
+        select(CandidateDocument).where(CandidateDocument.kind == "cv")
+    ).first() or CandidateDocument(kind="cv", filename=body.filename, content="")
+    document.filename = body.filename
+    document.content = body.content
+    document.uploaded_at = get_datetime_utc()
+    session.add(document)
+    session.commit()
+    session.refresh(document)
+    return CandidateDocumentPublic(
+        filename=document.filename,
+        uploaded_at=document.uploaded_at,
+        characters=len(document.content),
+    )
+
+
+@router.delete("/cv", response_model=Message)
+def delete_cv(session: SessionDep) -> Any:
+    document = session.exec(
+        select(CandidateDocument).where(CandidateDocument.kind == "cv")
+    ).first()
+    if document is not None:
+        session.delete(document)
+        session.commit()
+    return Message(message="CV deleted")

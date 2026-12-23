@@ -24,6 +24,8 @@ import { Route as LayoutAgentsIndexRouteImport } from './routes/_layout/agents/i
 import { Route as LayoutAgentsAgentIdRouteImport } from './routes/_layout/agents/$agentId'
 import { Route as LayoutAgentsApprovalsRouteImport } from './routes/_layout/agents/approvals'
 import { Route as LayoutAgentsStatsRouteImport } from './routes/_layout/agents/stats'
+import { Route as LayoutApplicationsIndexRouteImport } from './routes/_layout/applications/index'
+import { Route as LayoutApplicationsApplicationIdRouteImport } from './routes/_layout/applications/$applicationId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -99,6 +101,17 @@ const LayoutAgentsStatsRoute = LayoutAgentsStatsRouteImport.update({
   path: '/agents/stats',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutApplicationsIndexRoute = LayoutApplicationsIndexRouteImport.update({
+  id: '/applications/',
+  path: '/applications/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutApplicationsApplicationIdRoute =
+  LayoutApplicationsApplicationIdRouteImport.update({
+    id: '/applications/$applicationId',
+    path: '/applications/$applicationId',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -114,7 +127,9 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
   '/agents/approvals': typeof LayoutAgentsApprovalsRoute
   '/agents/stats': typeof LayoutAgentsStatsRoute
+  '/applications/$applicationId': typeof LayoutApplicationsApplicationIdRoute
   '/agents/': typeof LayoutAgentsIndexRoute
+  '/applications/': typeof LayoutApplicationsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -130,7 +145,9 @@ export interface FileRoutesByTo {
   '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
   '/agents/approvals': typeof LayoutAgentsApprovalsRoute
   '/agents/stats': typeof LayoutAgentsStatsRoute
+  '/applications/$applicationId': typeof LayoutApplicationsApplicationIdRoute
   '/agents': typeof LayoutAgentsIndexRoute
+  '/applications': typeof LayoutApplicationsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -148,7 +165,9 @@ export interface FileRoutesById {
   '/_layout/agents/$agentId': typeof LayoutAgentsAgentIdRoute
   '/_layout/agents/approvals': typeof LayoutAgentsApprovalsRoute
   '/_layout/agents/stats': typeof LayoutAgentsStatsRoute
+  '/_layout/applications/$applicationId': typeof LayoutApplicationsApplicationIdRoute
   '/_layout/agents/': typeof LayoutAgentsIndexRoute
+  '/_layout/applications/': typeof LayoutApplicationsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -166,7 +185,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId'
     | '/agents/approvals'
     | '/agents/stats'
+    | '/applications/$applicationId'
     | '/agents/'
+    | '/applications/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -182,7 +203,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId'
     | '/agents/approvals'
     | '/agents/stats'
+    | '/applications/$applicationId'
     | '/agents'
+    | '/applications'
   id:
     | '__root__'
     | '/_layout'
@@ -199,7 +222,9 @@ export interface FileRouteTypes {
     | '/_layout/agents/$agentId'
     | '/_layout/agents/approvals'
     | '/_layout/agents/stats'
+    | '/_layout/applications/$applicationId'
     | '/_layout/agents/'
+    | '/_layout/applications/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -317,6 +342,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAgentsStatsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/applications/': {
+      id: '/_layout/applications/'
+      path: '/applications'
+      fullPath: '/applications/'
+      preLoaderRoute: typeof LayoutApplicationsIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/applications/$applicationId': {
+      id: '/_layout/applications/$applicationId'
+      path: '/applications/$applicationId'
+      fullPath: '/applications/$applicationId'
+      preLoaderRoute: typeof LayoutApplicationsApplicationIdRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
@@ -330,7 +369,9 @@ interface LayoutRouteChildren {
   LayoutAgentsAgentIdRoute: typeof LayoutAgentsAgentIdRoute
   LayoutAgentsApprovalsRoute: typeof LayoutAgentsApprovalsRoute
   LayoutAgentsStatsRoute: typeof LayoutAgentsStatsRoute
+  LayoutApplicationsApplicationIdRoute: typeof LayoutApplicationsApplicationIdRoute
   LayoutAgentsIndexRoute: typeof LayoutAgentsIndexRoute
+  LayoutApplicationsIndexRoute: typeof LayoutApplicationsIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -343,7 +384,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAgentsAgentIdRoute: LayoutAgentsAgentIdRoute,
   LayoutAgentsApprovalsRoute: LayoutAgentsApprovalsRoute,
   LayoutAgentsStatsRoute: LayoutAgentsStatsRoute,
+  LayoutApplicationsApplicationIdRoute: LayoutApplicationsApplicationIdRoute,
   LayoutAgentsIndexRoute: LayoutAgentsIndexRoute,
+  LayoutApplicationsIndexRoute: LayoutApplicationsIndexRoute,
 }
 
 const LayoutRouteWithChildren =

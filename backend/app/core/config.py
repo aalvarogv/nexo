@@ -47,6 +47,25 @@ class Settings(BaseSettings):
     # hosted path silently returns no result, same fail-safe as above.
     GEMINI_API_KEY: str | None = None
 
+    # Where Pat's mail comes from (docs/decisions/0015-pat-gmail-imap-local-worker.md).
+    # "mock": a synthetic mailbox read in-process (the default, and the only
+    # option in tests). "worker": real mail arrives only from the owner's
+    # local worker over the ingest endpoint; Pat's scheduled run then only
+    # does maintenance. The Gmail credential is never a backend setting.
+    PAT_MAIL_SOURCE: Literal["mock", "worker"] = "mock"
+
+    # Florentino's sources (docs/decisions/0016-florentino-sources.md). All
+    # off by default: with none set, Florentino reads a synthetic mock.
+    # Comma-separated company slugs of public Greenhouse/Lever job boards.
+    FLORENTINO_GREENHOUSE_BOARDS: str | None = None
+    FLORENTINO_LEVER_COMPANIES: str | None = None
+    # Adzuna's free key; its terms describe the free tier as for evaluation.
+    ADZUNA_APP_ID: str | None = None
+    ADZUNA_APP_KEY: str | None = None
+    FLORENTINO_ADZUNA_WHERE: str | None = None
+    # "mock" or "gdelt" (no key; enable only after reading its terms).
+    FLORENTINO_NEWS_SOURCE: Literal["mock", "gdelt"] = "mock"
+
     # Telegram notification channel (see docs/decisions/0005-telegram-notifications.md).
     # Optional: notifications still work in-app with either unset, they just
     # never get echoed to Telegram. Owner-only, single chat — not a bot

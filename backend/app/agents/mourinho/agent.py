@@ -14,8 +14,10 @@ from app.agents.core.messaging import fetch_unconsumed_messages, mark_consumed
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import propose_action
 from app.agents.core.runner import StepLogger
-from app.agents.models import Agent, AgentRun, CheckinAnswer, ContentSlot
+from app.agents.models import Agent, AgentRun, CheckinAnswer, ContentSlot, PostSource
+from app.agents.mourinho.llm_drafting import request_draft
 from app.agents.mourinho.planning import PlannedPost, next_week_start, plan_week
+from app.agents.mourinho.sources import habit_candidates, task_candidates
 from app.models import get_datetime_utc
 
 READ_INPUTS = "read_inputs"
@@ -29,6 +31,7 @@ ANSWER_WINDOW_DAYS = 14
 def _store(
     session: Session,
     agent: Agent,
+    run: AgentRun,
     week_start: date,
     posts: list[PlannedPost],
     roles: list[str] | None,
@@ -36,6 +39,7 @@ def _store(
     if roles is not None:
         agent.config = {**agent.config, "florentino_roles": roles[:10]}
         session.add(agent)
+    enrich = bool(agent.config.get("llm_drafting_enabled"))
     for post in posts:
         slot = ContentSlot(
             week_start=week_start,
@@ -46,16 +50,35 @@ def _store(
             format=post.format,
             source=post.source,
             source_ref=post.source_ref,
+            source_text=post.source_text,
             draft=post.draft,
             status="drafted",
         )
         session.add(slot)
         session.flush()
-        if post.source_ref is not None:
+        if post.source == "checkin" and post.source_ref is not None:
             answer = session.get(CheckinAnswer, post.source_ref)
             if answer is not None:
                 answer.used_in_slot_id = slot.id
                 session.add(answer)
+        elif post.dedup_key is not None:
+            session.add(
+                PostSource(
+                    source_type=post.source, source_id=post.dedup_key, slot_id=slot.id
+                )
+            )
+        if enrich:
+            request_draft(
+                session,
+                agent,
+                run,
+                slot_id=slot.id,
+                format=post.format,
+                source_text=post.source_text,
+                themes=[post.theme] if post.theme else [],
+            )
+            slot.draft_status = "pending"
+            session.add(slot)
     session.commit()
     return len(posts)
 
@@ -74,7 +97,7 @@ def run_mourinho(
             agent,
             run,
             READ_INPUTS,
-            "Read check-in answers and Florentino's target roles",
+            "Read check-in answers, tasks, habits and Florentino's target roles",
         )
         messages = fetch_unconsumed_messages(session, agent, TARGET_ROLES_EVENT)
         roles: list[str] | None = None
@@ -94,10 +117,16 @@ def run_mourinho(
             )
             .order_by(col(CheckinAnswer.answered_on))
         ).all()
-        step.detail = f"{len(answers)} unused check-in answer(s)" + (
-            f"; target roles from Florentino: {', '.join(roles) or 'none'}"
-            if roles is not None
-            else ""
+        tasks = task_candidates(session, today)
+        habits = habit_candidates(session, today)
+        step.detail = (
+            f"{len(answers)} unused check-in answer(s), {len(tasks)} completed task(s), "
+            f"{len(habits)} habit streak(s)"
+            + (
+                f"; target roles from Florentino: {', '.join(roles) or 'none'}"
+                if roles is not None
+                else ""
+            )
         )
 
     week_start = next_week_start(today)
@@ -114,7 +143,11 @@ def run_mourinho(
             if roles is not None:
                 config["florentino_roles"] = roles
             planned = plan_week(
-                week_start, config, [(a.id, a.question_key, a.answer) for a in answers]
+                week_start,
+                config,
+                [(a.id, a.question_key, a.answer) for a in answers],
+                task_candidates=tasks,
+                habit_candidates=habits,
             )
             gate = propose_action(
                 session,
@@ -124,7 +157,9 @@ def run_mourinho(
                 f"Plan {len(planned)} post(s) for the week of {week_start.isoformat()}",
             )
             stored = (
-                gate.execute(lambda: _store(session, agent, week_start, planned, roles))
+                gate.execute(
+                    lambda: _store(session, agent, run, week_start, planned, roles)
+                )
                 or 0
             )
             step.detail = f"{len(planned)} post(s) planned and drafted" + (

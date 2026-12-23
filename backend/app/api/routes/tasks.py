@@ -5,7 +5,15 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models import Message, Task, TaskCreate, TaskPublic, TasksPublic, TaskUpdate
+from app.models import (
+    Message,
+    Task,
+    TaskCreate,
+    TaskPublic,
+    TasksPublic,
+    TaskUpdate,
+    get_datetime_utc,
+)
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -88,6 +96,13 @@ def update_task(
     if not current_user.is_superuser and (task.owner_id != current_user.id):
         raise HTTPException(status_code=403, detail="Not enough permissions")
     update_dict = task_in.model_dump(exclude_unset=True)
+    if (
+        "is_completed" in update_dict
+        and update_dict["is_completed"] != task.is_completed
+    ):
+        update_dict["completed_at"] = (
+            get_datetime_utc() if update_dict["is_completed"] else None
+        )
     task.sqlmodel_update(update_dict)
     session.add(task)
     session.commit()

@@ -69,6 +69,12 @@ function SlotCard({ slot }: { slot: ContentSlotPublic }) {
           {slot.format}
         </Badge>
         <Badge variant="secondary">{slot.status}</Badge>
+        {slot.draft_status === "pending" && (
+          <Badge variant="outline">Drafting a rewrite…</Badge>
+        )}
+        {slot.draft_status === "enhanced" && (
+          <Badge variant="outline">Rewritten by your local model</Badge>
+        )}
       </div>
       <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
         {slot.topic}

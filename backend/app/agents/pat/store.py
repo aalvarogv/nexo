@@ -38,6 +38,7 @@ class ProcessedMail(BaseModel):
 
     provider_message_id: str = Field(min_length=1, max_length=255)
     sender: str = Field(min_length=1, max_length=255)
+    subject: str = Field(max_length=255)
     received_at: datetime
     category: Category
     confidence: float = Field(ge=0, le=1)
@@ -77,6 +78,11 @@ class ProcessedMail(BaseModel):
         # the backend never trusts what crosses the HTTP boundary.
         return classify.clean_text(summary)
 
+    @field_validator("subject")
+    @classmethod
+    def _clean_subject(cls, subject: str) -> str:
+        return classify.clean_text(subject)
+
 
 class MailIngestBatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -96,6 +102,7 @@ def process_raw_message(
     return ProcessedMail(
         provider_message_id=raw.provider_message_id,
         sender=classify.sender_for_storage(raw.sender),
+        subject=raw.subject[:255],
         received_at=raw.received_at,
         category=cast(Category, analysis.category),
         confidence=analysis.confidence,
@@ -152,6 +159,7 @@ def store_messages(
         row = MailMessage(
             provider_message_id=message.provider_message_id,
             sender=message.sender,
+            subject=message.subject or None,
             received_at=message.received_at,
             category=message.category,
             confidence=message.confidence,

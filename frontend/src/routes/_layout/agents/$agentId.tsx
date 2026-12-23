@@ -238,7 +238,7 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
         <AgentControls agentId={agentId} />
       </Suspense>
 
-      {agent.slug === "pat" && <PatMailList />}
+      {agent.slug === "pat" && <PatMailList agent={agent} />}
       {agent.slug === "florentino" && <FlorentinoPanel />}
       {agent.slug === "mourinho" && <MourinhoPanel />}
 

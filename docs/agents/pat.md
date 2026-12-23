@@ -23,16 +23,17 @@ Where mail comes from depends on the backend's `PAT_MAIL_SOURCE` (ADR 0015):
 
 The real source is Gmail over IMAP, read **only** by `worker/pat_mail_worker.py` on the owner's machine (see "Running the mail worker" below). The backend never holds the Gmail credential and never sees a mail body.
 
-The owner's **important senders** (`config.important_senders`, a list of addresses) are the only thing that makes mail "important" with high confidence — a mail claiming to be urgent never does.
+The owner's **important senders** (`config.important_senders`, a list of addresses, editable from Pat's panel in the UI) are an outright override: mail from one of them is always `important` at confidence 1.0, decided before any score is computed — whatever else is in the subject or body. A mail merely claiming to be urgent, from anyone else, never gets that for free.
 
 ### Pipeline (deterministic first)
 `app/agents/pat/classify.py` — standard library only, shared byte-for-byte with the worker:
 
-1. **Classify** into `important · admin · promotions · jobs · scheduling · travel · other` from weighted signals: sender domain hints and bulk-sender patterns, subject keywords (×2), body keywords (capped at 2 so keyword stuffing can't win), unsubscribe lines, and the owner's important senders. Whole-word matching, English and Spanish. Ties or no signal → `other` with low confidence, never `important`.
-2. **Confidence** from the winning score and its margin over the runner-up (0.4 / 0.65 / 0.85 / 0.95). The threshold is **0.8**.
-3. **Extract dates** (ISO, `dd/mm[/yyyy]`, "18 de enero", "March 3rd", "mañana"/"tomorrow"), resolved against the day the mail arrived, and **tasks** (sentences with a request marker such as "please", "could you", "necesito que"), at most 5 and 3.
-4. **Summarise** deterministically: subject + first sentence, with links and addresses replaced, at most 280 characters.
-5. **Local model, only below the threshold, only on the worker:** the worker sends the mail to Ollama (`OLLAMA_MODEL`, default `gemma3:4b`) with a prompt that marks the body as data inside `<email>` tags and a strict JSON schema. The answer is validated (`parse_llm_result`); anything off-contract keeps the deterministic result with `llm_status = "failed"`. Dates always come from the rules — in the eval run the model invented dates that weren't in the text.
+1. **Important senders first.** If the sender's address is in `config.important_senders`, classify returns `important` at confidence 1.0 immediately — no scoring, no model. Otherwise:
+2. **Classify** into `important · admin · promotions · jobs · scheduling · travel · other` from weighted signals: sender domain hints and bulk-sender patterns, subject keywords (×2), body keywords (capped at 2 so keyword stuffing can't win), unsubscribe lines, and a weak "personal question from a non-bulk sender" signal. Whole-word matching, English and Spanish. Ties or no signal → `other` with low confidence, never `important`.
+3. **Confidence** from the winning score and its margin over the runner-up (0.4 / 0.65 / 0.85 / 0.95). The threshold is **0.8**.
+4. **Extract dates** (ISO, `dd/mm[/yyyy]`, "18 de enero", "March 3rd", "mañana"/"tomorrow"), resolved against the day the mail arrived, and **tasks** (sentences with a request marker such as "please", "could you", "necesito que"), at most 5 and 3.
+5. **Summarise** deterministically: subject + first sentence, with links and addresses replaced, at most 280 characters.
+6. **Local model, only below the threshold, only on the worker:** the worker sends the mail to Ollama (`OLLAMA_MODEL`, default `gemma3:4b`) with a prompt that marks the body as data inside `<email>` tags and a strict JSON schema. The answer is validated (`parse_llm_result`); anything off-contract keeps the deterministic result with `llm_status = "failed"`. Dates always come from the rules — in the eval run the model invented dates that weren't in the text.
 
 ### Steps (as logged in each run)
 1. Fetch new mail (mock mailbox, or "N message(s) from the local worker", or "nothing to fetch here" in worker mode).
@@ -68,7 +69,7 @@ There is **no send action** at all, not even a denied one. Deduplication is by `
 Each draft opens an approval, which notifies through the bell (and Telegram, title only — the agent's data is private). Nothing else.
 
 ### Data and retention
-- Sensitivity: **private**. Neon stores only `mail_message`: sender address, received time, category, confidence, summary (≤280), extracted dates/tasks, `llm_status`, message-id. No subject, body, recipients or attachments. The ingest schema forbids extra fields, so a worker bug that started sending a body fails with 422 instead of being silently dropped.
+- Sensitivity: **private**. Neon stores only `mail_message`: sender address, subject, received time, category, confidence, summary (≤280), extracted dates/tasks, `llm_status`, message-id. No body, recipients or attachments. Subject is cleaned the same way as the summary (links, addresses and long numbers replaced) before it leaves the machine. The ingest schema forbids extra fields, so a worker bug that started sending a body fails with 422 instead of being silently dropped.
 - **Retention:** `config.retention_days` (default **30**; an invalid value falls back to 30, never to "keep forever"). The "Purge old mail" step runs on **every** run, including dry-run and worker-mode maintenance runs — deleting expired private data is a platform guarantee, not an agent decision, so it is deliberately not gated by the rules engine.
 - New agents start in **dry-run**: the owner reviews the "Store N new message(s): …" breakdown in the run history before switching Pat to live.
 
@@ -84,20 +85,20 @@ Each draft opens an approval, which notifies through the bell (and Telegram, tit
 
 ## 3. Evals
 
-26 synthetic cases in `app/agents/pat/eval_cases.py` (seeded into `eval_case` from code at startup): every category, 4 deliberately ambiguous cases and 3 prompt-injection cases. Run the deterministic suite (shows on `/agents/stats`):
+27 synthetic cases in `app/agents/pat/eval_cases.py` (seeded into `eval_case` from code at startup): every category, 4 deliberately ambiguous cases, 3 prompt-injection cases and 1 case checking that an important sender overrides a competing signal. Run the deterministic suite (shows on `/agents/stats`):
 
 ```bash
 cd backend && uv run python -m app.agents.core.run_evals pat
 ```
 
-Compare local models on the same cases (synthetic data only, nothing leaves the machine):
+Compare local models on the same cases (synthetic data only, nothing leaves the machine) — accuracy and, for cases that actually reach the model, its average latency:
 
 ```bash
 uv run worker/pat_mail_worker.py --eval gemma3:4b
 uv run worker/pat_mail_worker.py --eval qwen2.5:7b
 ```
 
-Results on 2026-12-23 (CPU, Ollama): deterministic 24/26 (92%); deterministic + `gemma3:4b` 24/26; deterministic + `qwen2.5:7b` 24/26. Each model solved two of the four ambiguous cases (different ones) and all injection cases passed. `gemma3:4b` stays the default: same accuracy, smaller and faster.
+Results on 2026-12-23 (CPU, Ollama): deterministic 24/26 (92%); deterministic + `gemma3:4b` 24/26; deterministic + `qwen2.5:7b` 24/26. Each model solved two of the four ambiguous cases (different ones) and all injection cases passed. `gemma3:4b` stays the default: same accuracy, smaller and faster (latency measurement was added after this run; the next run against a real Ollama prints both models' figures).
 
 ## 4. Running the mail worker
 

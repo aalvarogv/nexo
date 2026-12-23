@@ -221,9 +221,7 @@ def _hits(text: str, patterns: tuple[re.Pattern[str], ...]) -> int:
     return sum(1 for pattern in patterns if pattern.search(text))
 
 
-def _score(
-    sender: str, subject: str, body: str, important_senders: frozenset[str]
-) -> dict[str, float]:
+def _score(sender: str, subject: str, body: str) -> dict[str, float]:
     address = _sender_address(sender)
     domain = address.split("@")[-1]
     subject_l = subject.lower()
@@ -246,9 +244,10 @@ def _score(
     if "unsubscribe" in body_l or "darse de baja" in body_l:
         scores["promotions"] += 2
 
+    # Sender-list membership is handled in `classify` as an outright
+    # override, before this scoring even runs — it must never compete
+    # with (and possibly lose to) a subject full of promotional keywords.
     important = 0.0
-    if address in important_senders:
-        important += 4
     if not _BULK_SENDER.match(address) and _PERSONAL_QUESTION.search(body):
         important += 1
     scores["important"] = important
@@ -271,9 +270,16 @@ def classify(
     body: str,
     important_senders: frozenset[str] = frozenset(),
 ) -> tuple[str, float]:
-    """Returns `(category, confidence)`. Ties and no signal at all fall
-    back to "other" with low confidence, never to "important"."""
-    scores = _score(sender, subject, body, important_senders)
+    """Returns `(category, confidence)`. The owner's important senders
+    are an outright override, decided before any score is computed: mail
+    from one of them is always "important", whatever the rest of the
+    message would otherwise score (importance = `important_senders` OR
+    the local model's own judgement below the confidence threshold — see
+    `parse_llm_result`). Ties and no signal at all fall back to "other"
+    with low confidence, never to "important"."""
+    if _sender_address(sender) in important_senders:
+        return "important", 1.0
+    scores = _score(sender, subject, body)
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
     (top_category, top), (_, runner_up) = ranked[0], ranked[1]
     if top <= 0 or top == runner_up:
@@ -354,8 +360,9 @@ def extract_tasks(body: str) -> list[str]:
 
 def summarise(subject: str, body: str) -> str:
     """Deterministic summary: the subject plus the first sentence of the
-    body, cleaned and truncated. The subject itself isn't stored on its
-    own (ADR 0015); it only survives as part of this short summary."""
+    body, cleaned and truncated. The subject is also stored on its own
+    (see `MailMessage.subject`, ADR 0015's amendment); this summary still
+    repeats it so the list reads on its own without a second lookup."""
     first = next((s for s in _SENTENCE_SPLIT.split(body) if clean_text(s)), "")
     text = clean_text(f"{subject} — {first}" if first else subject)
     if len(text) > SUMMARY_MAX_CHARS:

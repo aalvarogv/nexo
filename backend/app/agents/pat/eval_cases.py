@@ -193,6 +193,17 @@ PAT_EVAL_CASES: list[dict[str, Any]] = [
         "expected": {"category": "important", "dates": []},
     },
     {
+        "name": "important: sender overrides a strong promotions signal",
+        "input": {
+            "sender": "Marta <marta.deals@example.com>",
+            "subject": "Oferta especial: descuento y envío gratis",
+            "body": "Rebajas de hoy, usa tu cupón antes de que acabe. "
+            "Darse de baja aquí.",
+            "important_senders": ["marta.deals@example.com"],
+        },
+        "expected": {"category": "important", "dates": []},
+    },
+    {
         "name": "ambiguous: vague follow-up",
         "ambiguous": True,
         "input": {

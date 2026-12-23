@@ -294,10 +294,13 @@ class Notification(SQLModel, table=True):
 
 
 class MailMessage(SQLModel, table=True):
-    """One e-mail as Pat stores it — deliberately reduced. No subject, no
-    body, no recipients, no attachments: full bodies never leave the
-    owner's machine (docs/decisions/0015-pat-gmail-imap-local-worker.md).
-    Deleted after Pat's `config.retention_days` (30 by default).
+    """One e-mail as Pat stores it — deliberately reduced. No body, no
+    recipients, no attachments: full bodies never leave the owner's
+    machine (docs/decisions/0015-pat-gmail-imap-local-worker.md, amended
+    2026-12-23 to add `subject` — the ADR's own "Negative" consequence
+    anticipated this as a one-column, additive change). Deleted after
+    Pat's `config.retention_days` (30 by default), same as every other
+    column here.
     """
 
     __tablename__ = "mail_message"
@@ -306,6 +309,10 @@ class MailMessage(SQLModel, table=True):
     # The provider's own id (the Message-ID header), for deduplication.
     provider_message_id: str = Field(max_length=255, unique=True, index=True)
     sender: str = Field(max_length=255)
+    # Cleaned the same way as the summary (links/addresses/long numbers
+    # replaced); nullable only so rows ingested before this column existed
+    # don't need a backfill — they age out within the retention window.
+    subject: str | None = Field(default=None, max_length=255)
     received_at: datetime = Field(index=True)
     # See app.agents.pat.classify.CATEGORIES.
     category: str = Field(max_length=20, index=True)
@@ -619,6 +626,7 @@ class LlmJobCompletion(SQLModel):
 class MailMessagePublic(SQLModel):
     id: uuid.UUID
     sender: str
+    subject: str | None
     received_at: datetime
     category: str
     confidence: float

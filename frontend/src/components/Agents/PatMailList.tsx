@@ -1,14 +1,23 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
-import type { MailMessagePublic } from "@/client"
+import type { AgentPublic, MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
+import { toList } from "@/components/Agents/FlorentinoPanel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import useCustomToast from "@/hooks/useCustomToast"
 import { formatRelativeTime } from "@/lib/relativeTime"
 import { cn } from "@/lib/utils"
+import { handleError } from "@/utils"
 
 // See docs/design/ui-guidelines.md "Mail list". Category colours reuse the
 // domain tokens of the area each category feeds; the badge always carries
@@ -122,7 +131,14 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           {formatRelativeTime(message.received_at)}
         </span>
       </div>
-      <p className="text-sm [overflow-wrap:anywhere]">{message.summary}</p>
+      {message.subject && (
+        <p className="truncate text-sm font-medium [overflow-wrap:anywhere]">
+          {message.subject}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {message.summary}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Badge
           variant="outline"
@@ -150,7 +166,79 @@ function MailRow({ message }: { message: MailMessagePublic }) {
   )
 }
 
-export function PatMailList() {
+// Keyed by the saved value so a background refetch never resets what the
+// owner is typing; saving remounts with the result (same pattern as
+// Florentino's ProfileForm).
+function ImportantSendersForm({ agent }: { agent: AgentPublic }) {
+  const senders = Array.isArray(agent.config.important_senders)
+    ? (agent.config.important_senders as unknown[]).filter(
+        (s): s is string => typeof s === "string",
+      )
+    : []
+  return (
+    <ImportantSendersFields
+      key={senders.join(",")}
+      agent={agent}
+      senders={senders}
+    />
+  )
+}
+
+function ImportantSendersFields({
+  agent,
+  senders,
+}: {
+  agent: AgentPublic
+  senders: string[]
+}) {
+  const queryClient = useQueryClient()
+  const { showSuccessToast, showErrorToast } = useCustomToast()
+  const [value, setValue] = useState(senders.join(", "))
+  const save = useMutation({
+    mutationFn: (important_senders: string[]) =>
+      AgentsService.updateAgent({
+        path: { agent_id: agent.id },
+        body: { config: { ...agent.config, important_senders } },
+      }),
+    onSuccess: () => showSuccessToast("Important senders saved"),
+    onError: handleError.bind(showErrorToast),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["agents", agent.id] }),
+  })
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save.mutate(toList(value))
+      }}
+    >
+      <label htmlFor="pat-important-senders" className="text-sm font-medium">
+        Important senders
+      </label>
+      <p className="text-xs text-muted-foreground">
+        Mail from one of these addresses is always marked "important", whatever
+        else is in it.
+      </p>
+      <Input
+        id="pat-important-senders"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder="e.g. boss@example.com, partner@example.com"
+      />
+      <Button
+        type="submit"
+        className="min-h-11 self-start"
+        disabled={save.isPending}
+      >
+        Save
+      </Button>
+    </form>
+  )
+}
+
+export function PatMailList({ agent }: { agent: AgentPublic }) {
   const [category, setCategory] = useState<MailCategory | null>(null)
   const { data, isError, refetch } = useQuery({
     queryKey: ["agents", "pat", "mail", category],
@@ -165,63 +253,80 @@ export function PatMailList() {
   })
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="pat-mail-heading">
-      <h2
-        id="pat-mail-heading"
-        className="text-sm font-medium text-muted-foreground"
+    <>
+      <section
+        className="flex flex-col gap-3"
+        aria-labelledby="pat-settings-heading"
       >
-        Classified mail
-      </h2>
-      <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto border-0 p-1">
-        <legend className="sr-only">Filter by category</legend>
-        {[null, ...MAIL_CATEGORIES].map((value) => (
-          <Button
-            key={value ?? "all"}
-            size="sm"
-            variant={category === value ? "default" : "outline"}
-            aria-pressed={category === value}
-            className="min-h-11 shrink-0 capitalize"
-            onClick={() => setCategory(value)}
-          >
-            {value ?? "All"}
-          </Button>
-        ))}
-      </fieldset>
-      {data === undefined && isError ? (
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>Couldn't load mail.</span>
-          <Button
-            size="sm"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => refetch()}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : data === undefined ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      ) : data.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {category ? `No ${category} mail.` : "No mail stored yet."}
-        </p>
-      ) : (
-        <>
-          <ul className="flex flex-col gap-2">
-            {data.data.map((message) => (
-              <MailRow key={message.id} message={message} />
-            ))}
-          </ul>
-          {data.count > data.data.length && (
-            <p className="text-xs text-muted-foreground">
-              Showing the latest {data.data.length} of {data.count}.
-            </p>
-          )}
-        </>
-      )}
-    </section>
+        <h2
+          id="pat-settings-heading"
+          className="text-sm font-medium text-muted-foreground"
+        >
+          Settings
+        </h2>
+        <ImportantSendersForm agent={agent} />
+      </section>
+      <section
+        className="flex flex-col gap-3"
+        aria-labelledby="pat-mail-heading"
+      >
+        <h2
+          id="pat-mail-heading"
+          className="text-sm font-medium text-muted-foreground"
+        >
+          Classified mail
+        </h2>
+        <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto border-0 p-1">
+          <legend className="sr-only">Filter by category</legend>
+          {[null, ...MAIL_CATEGORIES].map((value) => (
+            <Button
+              key={value ?? "all"}
+              size="sm"
+              variant={category === value ? "default" : "outline"}
+              aria-pressed={category === value}
+              className="min-h-11 shrink-0 capitalize"
+              onClick={() => setCategory(value)}
+            >
+              {value ?? "All"}
+            </Button>
+          ))}
+        </fieldset>
+        {data === undefined && isError ? (
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span>Couldn't load mail.</span>
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : data === undefined ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : data.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {category ? `No ${category} mail.` : "No mail stored yet."}
+          </p>
+        ) : (
+          <>
+            <ul className="flex flex-col gap-2">
+              {data.data.map((message) => (
+                <MailRow key={message.id} message={message} />
+              ))}
+            </ul>
+            {data.count > data.data.length && (
+              <p className="text-xs text-muted-foreground">
+                Showing the latest {data.data.length} of {data.count}.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </>
   )
 }

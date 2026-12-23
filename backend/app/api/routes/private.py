@@ -268,6 +268,7 @@ def seed_approval(
 
 class PrivateMailCreate(BaseModel):
     category: Category
+    subject: str | None = Field(default=None, max_length=255)
     summary: str = Field(max_length=280)
     confidence: float = Field(default=0.9, ge=0, le=1)
     llm_status: LlmStatus = "not_needed"
@@ -285,6 +286,7 @@ def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]
     message = MailMessage(
         provider_message_id=f"<{uuid.uuid4()}@e2e.nexo>",
         sender="sender@example.com",
+        subject=mail_in.subject,
         received_at=get_datetime_utc(),
         category=mail_in.category,
         confidence=mail_in.confidence,

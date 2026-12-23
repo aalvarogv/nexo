@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import select
 
 from app.agents.core.approvals import create_approval
+from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import get_action_executor, register_action_executor
 from app.agents.models import (
     Agent,
@@ -219,7 +220,7 @@ def seed_approval(
 
         def _seeded_executor(*_args: Any) -> None:
             if approval_in.executor_fails:
-                raise ValueError("seeded executor failure")
+                raise ActionPreconditionError("seeded executor failure")
 
         register_action_executor(
             approval_in.action_type,

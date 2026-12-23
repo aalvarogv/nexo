@@ -1,6 +1,7 @@
 import pytest
 from sqlmodel import Session, select
 
+from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.rules import UnknownAutonomyLevelError, propose_action
 from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
 from tests.utils.agent import create_test_agent
@@ -85,8 +86,23 @@ def test_level_1_live_failure_marks_decision_failed_not_executed(db: Session) ->
         gate.execute(boom)
 
     assert gate.proposed_action.decision == "failed"
-    assert gate.proposed_action.error == "boom"
+    # An unexpected error is stored by type only; the detail is logged.
+    assert gate.proposed_action.error == "RuntimeError — see server logs"
     assert gate.proposed_action.executed_at is None
+
+
+def test_level_1_precondition_failure_keeps_its_own_message(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"write": 1})
+    run = _start_run(db, agent)
+
+    def refuse() -> str:
+        raise ActionPreconditionError("the target was resumed by hand")
+
+    gate = propose_action(db, agent, run, "write", "writing something")
+    with pytest.raises(ActionPreconditionError):
+        gate.execute(refuse)
+
+    assert gate.proposed_action.error == "the target was resumed by hand"
 
 
 def test_level_2_live_failure_does_not_notify(db: Session) -> None:

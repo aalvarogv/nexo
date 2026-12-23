@@ -15,11 +15,16 @@ from sqlmodel import Session, select
 from app.agents.core.approvals import (
     ApprovalExecutionFailedError,
     ApprovalNotPendingError,
+    ExecutorCommitError,
     InvalidEditedPayloadError,
     build_approval_public,
     decide_approval,
 )
-from app.agents.core.executors import register_action_executor
+from app.agents.core.errors import ActionPreconditionError
+from app.agents.core.executors import (
+    InvalidPayloadModelError,
+    register_action_executor,
+)
 from app.agents.core.rules import propose_action
 from app.agents.models import Agent, AgentRun, Approval, ProposedAction
 from app.core.db import engine
@@ -138,9 +143,68 @@ def test_a_failing_executor_rolls_back_its_effect_and_ends_as_failed(
     assert approval.status == "failed"
     assert approval.resolved_at is not None
     assert action.decision == "failed"
-    assert action.error == "downstream service unavailable"
+    assert action.error == "RuntimeError — see server logs"
     assert action.executed_at is None
     assert build_approval_public(db, approval).error == action.error
+
+
+def test_an_executor_that_commits_is_refused_and_its_effect_rolled_back(
+    db: Session,
+) -> None:
+    target = create_test_agent(db)
+    original_name = target.name
+
+    @register_action_executor("test_tx_commits", payload_model=_Marker)
+    def _execute(
+        session: Session, _agent: Agent, _run: AgentRun, action: ProposedAction
+    ) -> None:
+        victim = session.get(Agent, uuid.UUID((action.payload or {})["agent_id"]))
+        assert victim is not None
+        victim.name = "committed too early"
+        session.add(victim)
+        session.commit()
+
+    agent, run, action, approval = _propose(
+        db, "test_tx_commits", {"agent_id": str(target.id)}
+    )
+
+    with pytest.raises(ApprovalExecutionFailedError) as raised:
+        decide_approval(db, approval, action, agent, run, decision="approved")
+
+    assert isinstance(raised.value.__cause__, ExecutorCommitError)
+    db.refresh(target)
+    db.refresh(approval)
+    db.refresh(action)
+    assert target.name == original_name
+    assert approval.status == "failed"
+    assert action.decision == "failed"
+    assert action.error == "ExecutorCommitError — see server logs"
+    # Commits work again once the executor is done.
+    db.commit()
+
+
+def test_a_precondition_failure_keeps_its_message(db: Session) -> None:
+    @register_action_executor("test_tx_precondition")
+    def _execute(*_args: object) -> None:
+        raise ActionPreconditionError("the target was resumed by hand")
+
+    agent, run, action, approval = _propose(db, "test_tx_precondition", {})
+
+    with pytest.raises(ApprovalExecutionFailedError, match="resumed by hand"):
+        decide_approval(db, approval, action, agent, run, decision="approved")
+
+    db.refresh(action)
+    assert action.error == "the target was resumed by hand"
+
+
+def test_a_read_only_field_with_an_alias_is_refused_at_registration() -> None:
+    class Aliased(BaseModel):
+        target: str = Field(alias="targetId", json_schema_extra={"readOnly": True})
+
+    with pytest.raises(InvalidPayloadModelError):
+        register_action_executor("test_tx_aliased", payload_model=Aliased)(
+            lambda *_args: None
+        )
 
 
 class _Targeted(BaseModel):

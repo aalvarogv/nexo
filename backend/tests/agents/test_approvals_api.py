@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import register_action_executor
 from app.agents.core.rules import propose_action
 from app.agents.models import Agent, AgentRun, Approval, ProposedAction
@@ -261,7 +262,7 @@ def test_decide_approval_whose_executor_fails_returns_409_and_lists_as_failed(
 ) -> None:
     @register_action_executor("test_api_executor_fails")
     def _execute(*_args: object) -> None:
-        raise ValueError("target is gone")
+        raise ActionPreconditionError("target is gone")
 
     _agent, proposed_action = _propose_level_3(db, "test_api_executor_fails")
     approval = db.exec(
@@ -288,3 +289,29 @@ def test_decide_approval_whose_executor_fails_returns_409_and_lists_as_failed(
     assert rows[0]["status"] == "failed"
     assert rows[0]["error"] == "target is gone"
     assert rows[0]["seconds_remaining"] is None
+
+
+def test_decide_approval_hides_an_unexpected_executor_error(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    @register_action_executor("test_api_executor_crashes")
+    def _execute(*_args: object) -> None:
+        raise RuntimeError("INSERT INTO mail VALUES ('someone@example.com')")
+
+    _agent, proposed_action = _propose_level_3(db, "test_api_executor_crashes")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail == "approved, but the action failed: RuntimeError — see server logs"
+    assert "example.com" not in detail
+    db.refresh(proposed_action)
+    assert proposed_action.error == "RuntimeError — see server logs"

@@ -25,6 +25,7 @@ if they no longer hold — the approval then ends as "failed".
 """
 
 from collections.abc import Callable
+from functools import cache
 from typing import Any
 
 from pydantic import BaseModel
@@ -57,6 +58,8 @@ def register_action_executor(
     def decorator(fn: ActionExecutor) -> ActionExecutor:
         if action_type in _executors:
             raise DuplicateActionExecutorError(action_type)
+        if payload_model is not None:
+            _check_payload_model(action_type, payload_model)
         _executors[action_type] = fn
         if payload_model is not None:
             _payload_models[action_type] = payload_model
@@ -77,17 +80,46 @@ def get_payload_model(action_type: str) -> type[BaseModel] | None:
 
 def get_payload_schema(action_type: str) -> dict[str, Any] | None:
     model = get_payload_model(action_type)
-    return model.model_json_schema() if model is not None else None
+    return _schema_of(model) if model is not None else None
+
+
+@cache
+def _schema_of(model: type[BaseModel]) -> dict[str, Any]:
+    # Generating a JSON Schema isn't free and every inbox row needs one;
+    # models are immutable once registered, so once per model is enough.
+    return model.model_json_schema()
 
 
 def get_action_sensitivity(action_type: str) -> Sensitivity | None:
     return _sensitivity.get(action_type)
 
 
+class InvalidPayloadModelError(ValueError):
+    pass
+
+
 def read_only_fields(model: type[BaseModel]) -> set[str]:
-    properties = model.model_json_schema().get("properties", {})
+    """Top-level fields marked `json_schema_extra={"readOnly": True}`, by
+    field name (the name `model_dump` uses, which is what edits are
+    compared on). Read-only markers inside nested models aren't
+    supported: payload models are flat by design (the inbox form only
+    renders flat fields).
+    """
     return {
         name
-        for name, prop in properties.items()
-        if isinstance(prop, dict) and prop.get("readOnly") is True
+        for name, field in model.model_fields.items()
+        if isinstance(field.json_schema_extra, dict)
+        and field.json_schema_extra.get("readOnly") is True
     }
+
+
+def _check_payload_model(action_type: str, model: type[BaseModel]) -> None:
+    # An alias would make the schema (what the form edits) and the dump
+    # (what's compared and executed) disagree on a read-only field's key,
+    # silently disabling the check — refused at registration instead.
+    for name in read_only_fields(model):
+        field = model.model_fields[name]
+        if field.alias not in (None, name) or field.validation_alias is not None:
+            raise InvalidPayloadModelError(
+                f"{action_type}: read-only field {name!r} can't have an alias"
+            )

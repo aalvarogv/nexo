@@ -9,12 +9,16 @@ docs/decisions/0008-approvals.md.
 
 import math
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import event
 from sqlmodel import Session, col, select, update
 
+from app.agents.core.errors import log_action_failure, public_error_message
 from app.agents.core.executors import (
     get_action_executor,
     get_payload_model,
@@ -121,24 +125,72 @@ def expire_pending_approvals(session: Session, now: datetime | None = None) -> i
     scheduled job. Returns how many were expired.
     """
     now = now or get_datetime_utc()
-    expired = session.exec(
-        select(Approval).where(Approval.status == "pending", Approval.expires_at <= now)
+    lapsed = session.exec(
+        select(Approval.id).where(
+            Approval.status == "pending", Approval.expires_at <= now
+        )
     ).all()
-    for approval in expired:
-        _mark_expired(session, approval, now)
-    if expired:
-        session.commit()
-    return len(expired)
+    count = sum(_mark_expired(session, approval_id, now) for approval_id in lapsed)
+    session.commit()
+    return count
 
 
-def _mark_expired(session: Session, approval: Approval, now: datetime) -> None:
-    approval.status = "expired"
-    approval.resolved_at = now
-    proposed_action = session.get(ProposedAction, approval.proposed_action_id)
-    if proposed_action is not None:
-        proposed_action.decision = "expired"
-        session.add(proposed_action)
-    session.add(approval)
+def _mark_expired(session: Session, approval_id: uuid.UUID, now: datetime) -> bool:
+    """Conditional, like the decision claim: only a still-pending, lapsed
+    approval is expired, so a decision committed in between is never
+    overwritten. Returns whether it expired it.
+    """
+    expired = session.exec(
+        update(Approval)
+        .where(
+            col(Approval.id) == approval_id,
+            col(Approval.status) == "pending",
+            col(Approval.expires_at) <= now,
+        )
+        .values(status="expired", resolved_at=now)
+        .returning(col(Approval.proposed_action_id))
+    ).first()
+    if expired is None:
+        return False
+    session.exec(
+        update(ProposedAction)
+        .where(col(ProposedAction.id) == expired[0])
+        .values(decision="expired")
+    )
+    return True
+
+
+class ExecutorCommitError(RuntimeError):
+    """An action executor tried to commit. Executors run inside the
+    decision's transaction; a commit there would make their effect (and
+    the claim) durable before the decision is final.
+    """
+
+
+@contextmanager
+def _executor_transaction(session: Session) -> Iterator[None]:
+    """Runs an executor in a SAVEPOINT, with commits refused while it runs.
+
+    The savepoint lets a failed executor's effect be undone on its own,
+    without releasing the claim's row lock, so the failure is recorded in
+    the same transaction and no other decision can slip in between. The
+    `before_commit` listener turns the "executors must not commit" rule
+    from a convention into an error.
+    """
+
+    def refuse_commit(_session: Session) -> None:
+        raise ExecutorCommitError("an action executor must not commit")
+
+    nested = session.begin_nested()
+    event.listen(session, "before_commit", refuse_commit)
+    try:
+        yield
+    except BaseException:
+        event.remove(session, "before_commit", refuse_commit)
+        nested.rollback()
+        raise
+    event.remove(session, "before_commit", refuse_commit)
+    nested.commit()
 
 
 def _normalised(
@@ -203,21 +255,20 @@ def _record_failure(
     edited_payload: dict[str, Any] | None,
     now: datetime,
 ) -> None:
-    """Runs after the failed attempt was rolled back (effect and claim
-    alike): records the approval as failed in a transaction of its own.
-    Conditional on still being pending, so it never overwrites a decision
-    another request made in the meantime.
+    """Runs after the executor's savepoint was rolled back, still inside
+    the transaction that claimed the approval (its row lock held), so no
+    other decision can land between the failure and its record. Only a
+    sanitised message is stored; the full error goes to the server logs.
     """
-    failed = session.exec(
+    session.exec(
         update(Approval)
-        .where(col(Approval.id) == approval_id, col(Approval.status) == "pending")
+        .where(col(Approval.id) == approval_id)
         .values(status="failed", resolved_at=now, edited_payload=edited_payload)
-        .returning(col(Approval.id))
-    ).first()
-    if failed is None:
-        session.rollback()
-        return
-    values: dict[str, Any] = {"decision": "failed", "error": str(error)[:255]}
+    )
+    values: dict[str, Any] = {
+        "decision": "failed",
+        "error": public_error_message(error),
+    }
     if edited_payload is not None:
         values["payload"] = edited_payload
     session.exec(
@@ -247,12 +298,14 @@ def decide_approval(
        an executor never runs twice. A lapsed `expires_at` fails the claim
        too, so expiry is enforced at execution time, not just by the
        lazy sweep.
-    2. On approval, run the executor (which must not commit).
+    2. On approval, run the executor in a savepoint, with commits refused.
     3. Commit the effect and the final status together.
 
-    If the executor raises, everything is rolled back and the approval is
-    recorded as "failed" with the reason, then `ApprovalExecutionFailedError`
-    propagates — it never ends as "approved".
+    If the executor raises, its savepoint is rolled back and the approval
+    is recorded as "failed" in the same transaction, then
+    `ApprovalExecutionFailedError` propagates with a sanitised message —
+    it never ends as "approved". If even recording the failure fails,
+    everything is rolled back and the approval stays pending.
     """
     if decision not in ("approved", "rejected"):
         raise ValueError(f"unknown decision: {decision!r}")
@@ -288,10 +341,10 @@ def decide_approval(
     if claimed is None:
         session.rollback()
         session.refresh(approval)
-        if approval.status == "pending":  # still pending: it can only have lapsed
-            _mark_expired(session, approval, now)
+        if approval.status == "pending" and _mark_expired(session, approval.id, now):
             session.commit()
             raise ApprovalExpiredError("expired")
+        session.refresh(approval)
         raise ApprovalNotPendingError(approval.status)
 
     if executor is not None:
@@ -299,13 +352,18 @@ def decide_approval(
             approval.edited_payload = normalised
             proposed_action.payload = normalised
         try:
-            executor(session, agent, run, proposed_action)
+            with _executor_transaction(session):
+                executor(session, agent, run, proposed_action)
         except Exception as error:
-            session.rollback()
-            _record_failure(
-                session, approval_id, proposed_action_id, error, normalised, now
-            )
-            raise ApprovalExecutionFailedError(str(error)) from error
+            log_action_failure(proposed_action.action_type, error)
+            try:
+                _record_failure(
+                    session, approval_id, proposed_action_id, error, normalised, now
+                )
+            except Exception:
+                session.rollback()
+                raise
+            raise ApprovalExecutionFailedError(public_error_message(error)) from error
         proposed_action.executed_at = now
 
     proposed_action.decision = decision
@@ -326,6 +384,12 @@ def build_approval_public(session: Session, approval: Approval) -> ApprovalPubli
     assert run is not None
     agent = session.get(Agent, run.agent_id)
     assert agent is not None
+    return _approval_public(approval, proposed_action, agent)
+
+
+def _approval_public(
+    approval: Approval, proposed_action: ProposedAction, agent: Agent
+) -> ApprovalPublic:
     return ApprovalPublic(
         id=approval.id,
         proposed_action_id=approval.proposed_action_id,
@@ -358,14 +422,21 @@ def _seconds_remaining(approval: Approval) -> int | None:
 def list_approvals(
     session: Session, status: str | None, agent_id: uuid.UUID | None = None
 ) -> list[ApprovalPublic]:
-    statement = select(Approval).order_by(col(Approval.requested_at).desc())
+    # One joined query, not three lookups per row: the inbox polls this.
+    statement = (
+        select(Approval, ProposedAction, Agent)
+        .join(
+            ProposedAction, col(ProposedAction.id) == col(Approval.proposed_action_id)
+        )
+        .join(AgentRun, col(AgentRun.id) == col(ProposedAction.run_id))
+        .join(Agent, col(Agent.id) == col(AgentRun.agent_id))
+        .order_by(col(Approval.requested_at).desc())
+    )
     if status is not None:
         statement = statement.where(Approval.status == status)
     if agent_id is not None:
-        statement = (
-            statement.join(ProposedAction)
-            .join(AgentRun, col(AgentRun.id) == col(ProposedAction.run_id))
-            .where(AgentRun.agent_id == agent_id)
-        )
-    approvals = session.exec(statement).all()
-    return [build_approval_public(session, approval) for approval in approvals]
+        statement = statement.where(AgentRun.agent_id == agent_id)
+    return [
+        _approval_public(approval, proposed_action, agent)
+        for approval, proposed_action, agent in session.exec(statement).all()
+    ]

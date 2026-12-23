@@ -12,6 +12,7 @@ from app.agents.centinela.playbooks import (
     decide_playbook_action,
     retrigger_proposed_today,
 )
+from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import register_action_executor
 from app.agents.core.health import AgentHealth, check_agent_health
 from app.agents.core.llm import request_completion
@@ -58,7 +59,7 @@ class ReenablePayload(BaseModel):
     )
 
 
-class ReenablePreconditionError(ValueError):
+class ReenablePreconditionError(ActionPreconditionError):
     pass
 
 
@@ -79,7 +80,7 @@ def _execute_reenable(
     payload = proposed_action.payload or {}
     agent_id = payload.get("agent_id")
     if agent_id is None:
-        raise ValueError("propose_reenable payload is missing 'agent_id'")
+        raise ReenablePreconditionError("the re-enable payload has no agent_id")
     target = session.get(Agent, uuid.UUID(agent_id))
     if target is None:
         raise ReenablePreconditionError(f"agent {agent_id} no longer exists")

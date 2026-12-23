@@ -16,6 +16,7 @@ from typing import Any, TypeVar
 from sqlmodel import Session
 
 from app.agents.core.approvals import create_approval
+from app.agents.core.errors import log_action_failure, public_error_message
 from app.agents.core.notifications import (
     deliver,
     notification_sensitivity,
@@ -75,7 +76,8 @@ class ProposedActionGate:
             # caller's call (see e.g. Centinela's deliberate catch around
             # a retrigger that targets an unregistered agent).
             self.proposed_action.decision = "failed"
-            self.proposed_action.error = str(exc)[:255]
+            self.proposed_action.error = public_error_message(exc)
+            log_action_failure(self.proposed_action.action_type, exc)
             self._session.add(self.proposed_action)
             self._session.commit()
             raise

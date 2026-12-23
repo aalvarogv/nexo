@@ -1,4 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["tests/**/*.ts"]
+  // The production build type-checks app code only: no tests, and no Bun
+  // globals (the app runs in the browser, not under Bun).
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "exclude": ["tests/**/*.ts", "src/**/*.test.ts"]
 }

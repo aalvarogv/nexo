@@ -99,6 +99,7 @@ The script refuses to run unless the database name (`E2E_DATABASE_NAME`, default
 
 ```bash
 bash scripts/e2e.sh tests/approvals.spec.ts --repeat-each=2
+bash scripts/e2e.sh --ui   # UI mode, served at http://localhost:9323
 ```
 
 Running `bunx playwright test` directly aborts in its global setup, on purpose: without the script it would hit whatever backend is running, usually the development one. Set `SKIP_BUILD=1` to reuse already-built images (the Playwright image bakes in the specs, so rebuild after editing them).

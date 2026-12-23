@@ -7,7 +7,7 @@ import {
   payloadFromValues,
   samePayload,
   valuesFromPayload,
-} from "../src/lib/payloadSchema"
+} from "./payloadSchema"
 
 // Shaped like what Pydantic's model_json_schema() emits for a flat model.
 const SCHEMA = {

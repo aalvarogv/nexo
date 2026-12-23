@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the Playwright e2e suite against its own backend (`backend-test`)
 # and a database recreated from scratch on every run — never the
-# development database. Extra arguments go to `playwright test`, e.g.
+# development database. Every extra argument goes to `playwright test`:
 #   bash scripts/e2e.sh tests/approvals.spec.ts --repeat-each=2
+#   bash scripts/e2e.sh --ui          # UI mode at http://localhost:9323
 #
 # Env: E2E_DATABASE_NAME (default app_e2e_test; must end in "_test"),
 #      SKIP_BUILD=1 to reuse already-built images (CI builds them first).
@@ -46,4 +47,17 @@ compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 \
 compose run --rm --no-deps backend-test bash scripts/prestart.sh
 compose up -d --wait --force-recreate backend-test
 
-compose run --rm playwright bunx playwright test "$@"
+# UI mode runs inside the container too (same backend, same guard), so
+# it's served over HTTP on the port the service already publishes.
+run_flags=(--rm)
+playwright_args=("$@")
+for arg in "$@"; do
+  if [[ "$arg" == "--ui" ]]; then
+    run_flags+=(--service-ports)
+    playwright_args+=(--ui-host=0.0.0.0 --ui-port=9323)
+    echo "Playwright UI mode: open http://localhost:9323"
+    break
+  fi
+done
+
+compose run "${run_flags[@]}" playwright bunx playwright test "${playwright_args[@]}"

@@ -130,7 +130,7 @@ The Agents section exposes, per agent and per department:
 | `agent_run` | id, agent_id, trigger (schedule / event / manual), status, started_at, finished_at, error, summary, output (JSON) |
 | `agent_run_step` | id, run_id, name, status, started_at, finished_at, detail |
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
-| `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at |
+| `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at, attempts (expired leases — a claim older than the lease returns to pending, failing on the third; ADR 0011) |
 | `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision (includes `failed`), executed_at, error |
 | `approval` | id, proposed_action_id, status (pending / approved / rejected / expired / failed), requested_at, resolved_at, expires_at, original_payload (JSON), edited_payload (JSON, null if untouched) |
 | `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |

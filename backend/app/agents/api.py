@@ -15,7 +15,11 @@ from app.agents.core.approvals import (
     expire_pending_approvals,
     list_approvals,
 )
-from app.agents.core.llm import claim_next_llm_job, complete_llm_job
+from app.agents.core.llm import (
+    LLM_JOB_LEASE_MINUTES,
+    claim_next_llm_job,
+    complete_llm_job,
+)
 from app.agents.core.overview import build_overview
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
@@ -53,6 +57,7 @@ from app.agents.models import (
     LlmJob,
     LlmJobClaim,
     LlmJobCompletion,
+    LlmJobSettings,
     Notification,
     NotificationPublic,
     NotificationsPublic,
@@ -230,6 +235,16 @@ def decide_approval_now(
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     return build_approval_public(session, approval)
+
+
+@router.get("/llm-jobs/settings", response_model=LlmJobSettings)
+def read_llm_job_settings(_worker_token: WorkerTokenDep) -> Any:
+    """What the worker must fit within, read once at its startup: the
+    lease is defined here, the model timeout on the worker's machine, so
+    the backend is the source of truth and the worker checks itself
+    against it (fails fast rather than having every slow job reclaimed).
+    """
+    return LlmJobSettings(lease_seconds=LLM_JOB_LEASE_MINUTES * 60)
 
 
 @router.post("/llm-jobs/claim", response_model=LlmJobClaim | None)

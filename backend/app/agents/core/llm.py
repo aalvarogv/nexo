@@ -9,7 +9,7 @@ within the same run, so there's nothing to block on. See
 docs/decisions/0010-llm-provider-strategy.md.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -23,6 +23,16 @@ from app.models import get_datetime_utc
 Sensitivity = Literal["public", "private"]
 
 _hosted_provider: LLMProvider = GeminiProvider()
+
+# A claimed job whose worker hasn't completed it within the lease is
+# assumed abandoned (the worker died, lost the network, was restarted)
+# and goes back to the queue. Generous next to a local model's latency
+# for one structured call; short enough that a stuck job is noticed the
+# same day.
+LLM_JOB_LEASE_MINUTES = 10
+# Lease expiries before giving up: a job that keeps killing its worker
+# (say, a prompt that crashes the model) must not loop forever.
+LLM_JOB_MAX_ATTEMPTS = 3
 
 
 def request_completion(
@@ -62,7 +72,8 @@ def enqueue_llm_job(
 
 
 def claim_next_llm_job(session: Session, now: datetime | None = None) -> LlmJob | None:
-    """Claims the oldest pending job for the local worker.
+    """Claims the oldest pending job for the local worker, after first
+    reclaiming claims whose lease has run out (`reclaim_stale_llm_jobs`).
 
     Same conditional-`UPDATE` pattern as
     `app.agents.core.runner._claim_agent`: whichever caller's `UPDATE`
@@ -71,12 +82,14 @@ def claim_next_llm_job(session: Session, now: datetime | None = None) -> LlmJob 
     of relying on that staying true.
     """
     now = now or get_datetime_utc()
+    reclaim_stale_llm_jobs(session, now)
     pending = session.exec(
         select(LlmJob)
         .where(col(LlmJob.status) == "pending")
         .order_by(col(LlmJob.created_at))
     ).first()
     if pending is None:
+        session.commit()  # keep what the reclaim did
         return None
     result = session.exec(
         update(LlmJob)
@@ -85,10 +98,41 @@ def claim_next_llm_job(session: Session, now: datetime | None = None) -> LlmJob 
         .values(status="claimed", claimed_at=now)
     )
     if result.rowcount != 1:
+        session.commit()
         return None
     session.commit()
     session.refresh(pending)
     return pending
+
+
+def reclaim_stale_llm_jobs(session: Session, now: datetime) -> None:
+    """Puts claims older than the lease back in the queue, or fails them
+    once they have expired `LLM_JOB_MAX_ATTEMPTS` times. `attempts` counts
+    expired leases, not claims. Both are conditional `UPDATE`s on
+    `status='claimed'` and the stale `claimed_at`, so a completion that
+    lands at the same moment wins or loses cleanly — never both. Doesn't
+    commit: `claim_next_llm_job` commits it with the claim.
+    """
+    cutoff = now - timedelta(minutes=LLM_JOB_LEASE_MINUTES)
+    stale = (
+        col(LlmJob.status) == "claimed",
+        col(LlmJob.claimed_at) < cutoff,
+    )
+    session.exec(
+        update(LlmJob)
+        .where(*stale, col(LlmJob.attempts) >= LLM_JOB_MAX_ATTEMPTS - 1)
+        .values(
+            status="failed",
+            attempts=col(LlmJob.attempts) + 1,
+            error=f"lease expired after {LLM_JOB_MAX_ATTEMPTS} attempts",
+            completed_at=now,
+        )
+    )
+    session.exec(
+        update(LlmJob)
+        .where(*stale, col(LlmJob.attempts) < LLM_JOB_MAX_ATTEMPTS - 1)
+        .values(status="pending", claimed_at=None, attempts=col(LlmJob.attempts) + 1)
+    )
 
 
 def complete_llm_job(

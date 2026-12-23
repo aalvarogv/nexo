@@ -5,7 +5,15 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
 
-from app.agents.core.notifications import deliver, is_quiet_hour, should_deliver_now
+from app.agents.core.executors import register_action_executor
+from app.agents.core.notifications import (
+    PRIVATE_EXTERNAL_BODY,
+    deliver,
+    is_quiet_hour,
+    notification_sensitivity,
+    should_deliver_now,
+)
+from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.models import Notification
 from tests.utils.agent import create_test_agent
 
@@ -85,6 +93,7 @@ def test_deliver_echoes_to_telegram_when_sent_now() -> None:
         run_id=uuid.uuid4(),
         title="Centinela: notify_stalled_agents",
         body="Meteo has gone quiet.",
+        sensitivity="public",
         sent_at=datetime(2026, 12, 9, 9, 30, tzinfo=MADRID),
     )
 
@@ -109,3 +118,52 @@ def test_deliver_is_a_no_op_for_a_queued_digest_notification() -> None:
         deliver(notification)
 
     mock_send.assert_not_called()
+
+
+def test_deliver_sends_only_the_title_of_a_private_notification() -> None:
+    notification = Notification(
+        agent_id=uuid.uuid4(),
+        run_id=uuid.uuid4(),
+        title="Pat needs your approval",
+        body="Reply to Ana about Thursday's dentist appointment",
+        sensitivity="private",
+        sent_at=datetime(2026, 12, 9, 9, 30, tzinfo=MADRID),
+    )
+
+    with patch("app.agents.core.notifications.send_telegram_message") as mock_send:
+        deliver(notification)
+
+    mock_send.assert_called_once_with(
+        f"Pat needs your approval\n\n{PRIVATE_EXTERNAL_BODY}"
+    )
+
+
+def test_a_notification_is_private_unless_declared_otherwise() -> None:
+    assert (
+        Notification(
+            agent_id=uuid.uuid4(), run_id=uuid.uuid4(), title="t", body="b"
+        ).sensitivity
+        == "private"
+    )
+
+
+def test_notification_sensitivity_falls_back_from_action_to_agent_to_private(
+    db: Session,
+) -> None:
+    public_agent = create_test_agent(db)
+    register_agent(public_agent.slug, data_sensitivity="public")(
+        lambda *_args: AgentRunResult()
+    )
+
+    @register_action_executor("test_sensitivity_private_action", sensitivity="private")
+    def _execute(*_args: object) -> None:
+        pass
+
+    unregistered_agent = create_test_agent(db)
+
+    assert notification_sensitivity(public_agent, "test_unknown_action") == "public"
+    assert (
+        notification_sensitivity(public_agent, "test_sensitivity_private_action")
+        == "private"
+    )
+    assert notification_sensitivity(unregistered_agent, None) == "private"

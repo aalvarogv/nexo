@@ -59,7 +59,7 @@ def _fill_linked_habits(
     return filled
 
 
-@register_agent("baymax")
+@register_agent("baymax", data_sensitivity="private")
 def run_baymax(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunResult:
     session = step_logger.session
     today = get_datetime_utc().date()

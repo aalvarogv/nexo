@@ -77,12 +77,20 @@ function AgentsOverview() {
             Your personal agents, grouped by department
           </p>
         </div>
-        <Link
-          to="/agents/stats"
-          className="text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          View stats
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            to="/agents/approvals"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            View approvals
+          </Link>
+          <Link
+            to="/agents/stats"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            View stats
+          </Link>
+        </div>
       </div>
       <QueryErrorCard>
         <Suspense fallback={<AgentsOverviewFallback />}>

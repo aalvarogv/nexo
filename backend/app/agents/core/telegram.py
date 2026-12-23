@@ -36,7 +36,18 @@ def send_telegram_message(text: str) -> bool:
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
-    except httpx.HTTPError:
-        logger.warning("Failed to deliver a Telegram notification", exc_info=True)
+    except httpx.HTTPError as error:
+        # No exc_info: httpx errors embed the request URL, which carries the
+        # bot token — a traceback here would write the secret to the logs.
+        status = (
+            error.response.status_code
+            if isinstance(error, httpx.HTTPStatusError)
+            else None
+        )
+        logger.warning(
+            "Failed to deliver a Telegram notification (%s, status=%s)",
+            type(error).__name__,
+            status,
+        )
         return False
     return True

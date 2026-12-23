@@ -3,7 +3,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Suspense, useState } from "react"
 
 import type { AgentRunWithSteps } from "@/client"
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
+import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 import { formatRelativeTime } from "@/lib/relativeTime"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
@@ -190,6 +191,19 @@ function AgentControls({ agentId }: { agentId: string }) {
   )
 }
 
+function AgentApprovalsLink({ agentId }: { agentId: string }) {
+  const { count } = usePendingApprovals(agentId)
+  return (
+    <Link
+      to="/agents/approvals"
+      search={{ agent: agentId }}
+      className="text-sm font-medium text-muted-foreground hover:text-foreground"
+    >
+      {count > 0 ? `Approvals (${count} pending)` : "Approvals"}
+    </Link>
+  )
+}
+
 function AgentDetailContent({ agentId }: { agentId: string }) {
   const { data: agent } = useSuspenseQuery(agentQueryOptions(agentId))
   const { data: runs } = useSuspenseQuery(agentRunsQueryOptions(agentId))
@@ -205,6 +219,7 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <AgentApprovalsLink agentId={agentId} />
           <Badge
             variant={agent.status === "error" ? "destructive" : "secondary"}
           >

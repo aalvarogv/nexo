@@ -5,8 +5,11 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlmodel import Session, col, func, select
 
 from app.agents.core.approvals import (
+    ApprovalExecutionFailedError,
     ApprovalNotPendingError,
+    InvalidEditedPayloadError,
     NoActionExecutorError,
+    PayloadNotEditableError,
     build_approval_public,
     decide_approval,
     expire_pending_approvals,
@@ -60,7 +63,7 @@ from app.core.db import engine
 from app.models import get_datetime_utc
 
 VALID_STATS_PERIOD_DAYS = (7, 30)
-VALID_APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired")
+VALID_APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired", "failed")
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -161,7 +164,8 @@ def read_agents_stats(
 def read_approvals(
     session: SessionDep,
     _current_user: CurrentUser,
-    status: str | None = "pending",
+    status: str | None = None,
+    agent_id: uuid.UUID | None = None,
 ) -> Any:
     if status is not None and status not in VALID_APPROVAL_STATUSES:
         raise HTTPException(
@@ -170,7 +174,7 @@ def read_approvals(
         )
 
     expire_pending_approvals(session)
-    data = list_approvals(session, status)
+    data = list_approvals(session, status, agent_id)
     return ApprovalsPublic(data=data, count=len(data))
 
 
@@ -206,6 +210,20 @@ def decide_approval_now(
         )
     except ApprovalNotPendingError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    except ApprovalExecutionFailedError as error:
+        # Already recorded as "failed"; the action's current state
+        # conflicted with what it needed (e.g. the target was resumed by
+        # hand), so it's a conflict, not a server error.
+        raise HTTPException(
+            status_code=409, detail=f"approved, but the action failed: {error}"
+        ) from error
+    except InvalidEditedPayloadError as error:
+        raise HTTPException(status_code=422, detail=error.errors) from error
+    except PayloadNotEditableError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{error} has no payload schema, so its payload can't be edited",
+        ) from error
     except NoActionExecutorError as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
     except ValueError as error:

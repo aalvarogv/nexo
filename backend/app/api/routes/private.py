@@ -1,9 +1,13 @@
-from typing import Any
+from datetime import timedelta
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import select
 
+from app.agents.core.approvals import create_approval
+from app.agents.core.errors import ActionPreconditionError
+from app.agents.core.executors import get_action_executor, register_action_executor
 from app.agents.models import (
     Agent,
     AgentRun,
@@ -166,3 +170,89 @@ def seed_notification(
     session.commit()
 
     return {"ok": True}
+
+
+class PrivateApprovalCreate(BaseModel):
+    # Only throwaway action types: the executor registry is process-global,
+    # so a seed must never be able to claim a real action type's name.
+    action_type: str = Field(pattern=r"^test_[a-z0-9_-]+$", max_length=100)
+    payload_summary: str | None = None
+    payload: dict[str, Any] | None = None
+    # Negative seeds an already-expired approval (for the e2e expiry test).
+    expires_in_hours: float = 24
+    # Registers `SeedEditablePayload` as the action type's payload model,
+    # so the e2e "edit before approving" path has a schema to edit against.
+    editable: bool = False
+    # Registers an executor that always raises (for the e2e "failed" path).
+    executor_fails: bool = False
+
+
+class SeedEditablePayload(BaseModel):
+    """A stand-in payload contract covering each field kind the inbox's
+    schema-driven form renders (text, bounded integer, enum, boolean) plus
+    a read-only target, like a real action's target identifier.
+    """
+
+    reference: str = Field(title="Reference", json_schema_extra={"readOnly": True})
+    message: str = Field(min_length=1, max_length=200, title="Message")
+    priority: int = Field(ge=1, le=5, title="Priority")
+    channel: Literal["in_app", "telegram"] = Field(title="Channel")
+    notify: bool = Field(default=False, title="Notify")
+
+
+@router.post("/agents/{slug}/seed-approval")
+def seed_approval(
+    slug: str, approval_in: PrivateApprovalCreate, session: SessionDep
+) -> Any:
+    """Seeds a pending level-3 approval for e2e tests of the approvals
+    inbox, bypassing a real agent run (same bypass as `seed_agent_run`
+    above). No real agent proposes a level-3 action yet (that starts with
+    Pat, Block 7b), so approving one here would otherwise 500 for lack of
+    a registered executor — this registers a no-op executor for the
+    caller's `action_type` the first time it's seen, purely so the e2e
+    "approve" path has something to run.
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == slug)).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if get_action_executor(approval_in.action_type) is None:
+
+        def _seeded_executor(*_args: Any) -> None:
+            if approval_in.executor_fails:
+                raise ActionPreconditionError("seeded executor failure")
+
+        register_action_executor(
+            approval_in.action_type,
+            payload_model=SeedEditablePayload if approval_in.editable else None,
+        )(_seeded_executor)
+
+    now = get_datetime_utc()
+    run = AgentRun(
+        agent_id=agent.id, trigger="manual", status="succeeded", finished_at=now
+    )
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+
+    proposed_action = ProposedAction(
+        run_id=run.id,
+        action_type=approval_in.action_type,
+        payload_summary=approval_in.payload_summary,
+        payload=approval_in.payload,
+        autonomy_level=3,
+        decision="pending_approval",
+    )
+    session.add(proposed_action)
+    session.commit()
+    session.refresh(proposed_action)
+
+    approval = create_approval(
+        session,
+        agent,
+        run,
+        proposed_action,
+        expires_at=now + timedelta(hours=approval_in.expires_in_hours),
+    )
+
+    return {"ok": True, "approval_id": str(approval.id)}

@@ -164,11 +164,18 @@ class Approval(SQLModel, table=True):
         ondelete="CASCADE",
         unique=True,
     )
-    # pending | approved | rejected | expired
+    # pending | approved | rejected | expired | failed (approved, but the
+    # executor raised — the reason is in proposed_action.error)
     status: str = Field(default="pending", max_length=20)
     requested_at: datetime = Field(default_factory=get_datetime_utc)
     resolved_at: datetime | None = Field(default=None)
     expires_at: datetime
+    # Audit trail for "edit before approving": the payload exactly as the
+    # agent proposed it, and the owner's edited version (None if approved
+    # or rejected untouched). `ProposedAction.payload` holds whatever was
+    # actually executed, so original vs. executed is always recoverable.
+    original_payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    edited_payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
 
     proposed_action: ProposedAction | None = Relationship(back_populates="approval")
 
@@ -261,6 +268,15 @@ class Notification(SQLModel, table=True):
     run_id: uuid.UUID = Field(
         foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
     )
+    # Set when the notification announces a new level-3 approval, so the
+    # bell can link straight to it in the inbox. Cascade: a notification
+    # about an approval that no longer exists has nothing to point at.
+    approval_id: uuid.UUID | None = Field(
+        default=None, foreign_key="approval.id", nullable=True, ondelete="CASCADE"
+    )
+    # "public" | "private": whether `body` may leave Nexo (e.g. Telegram).
+    # Private by default — see app.agents.core.notifications.external_text.
+    sensitivity: str = Field(default="private", max_length=10)
     # in_app only for now; Telegram is a later roadmap step (architecture.md §11).
     channel: str = Field(default="in_app", max_length=20)
     title: str = Field(max_length=255)
@@ -371,6 +387,17 @@ class ApprovalPublic(SQLModel):
     action_type: str
     payload_summary: str | None
     payload: dict[str, Any] | None
+    original_payload: dict[str, Any] | None
+    edited_payload: dict[str, Any] | None
+    # JSON Schema of the action type's payload model; None means the
+    # payload can't be edited (no contract to validate an edit against).
+    payload_schema: dict[str, Any] | None
+    # Server-computed, at response time, for pending approvals only (None
+    # otherwise): the UI counts down from this rather than from its own
+    # clock, so a skewed device clock can't misreport expiry.
+    seconds_remaining: int | None
+    # Why the action failed, when status is "failed".
+    error: str | None
 
 
 class ApprovalsPublic(SQLModel):
@@ -441,6 +468,7 @@ class NotificationPublic(SQLModel):
     id: uuid.UUID
     agent_id: uuid.UUID
     run_id: uuid.UUID
+    approval_id: uuid.UUID | None
     channel: str
     title: str
     body: str

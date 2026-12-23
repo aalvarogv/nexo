@@ -36,3 +36,19 @@ export const getGreeting = (date: Date): string => {
   if (hour < 22) return "Good evening"
   return "Good night"
 }
+
+/** Status and `detail` of a failed API call, without trusting its shape. */
+export function getApiError(err: unknown): {
+  status: number | undefined
+  detail: unknown
+} {
+  if (err instanceof AxiosError) {
+    const data: unknown = err.response?.data
+    const detail =
+      typeof data === "object" && data !== null && "detail" in data
+        ? data.detail
+        : undefined
+    return { status: err.response?.status, detail }
+  }
+  return { status: undefined, detail: undefined }
+}

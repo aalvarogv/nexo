@@ -13,7 +13,7 @@ FETCH_FORECAST = "fetch_forecast"
 STORE_FORECAST_SNAPSHOT = "store_forecast_snapshot"
 
 
-@register_agent("meteo")
+@register_agent("meteo", data_sensitivity="public")
 def run_meteo(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunResult:
     with step_logger.step("Load configuration") as step:
         location = load_location(agent)

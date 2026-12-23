@@ -70,3 +70,24 @@ roadmap step.
 - **Deferred:** approvals (level 3) and bot commands both need inbound
   handling and are explicitly out of scope here — the roadmap
   already tracks them as a later, separate step.
+
+## Update — 2026-12-23: sensitivity-aware external delivery
+
+The echo used to send every notification's title and body to Telegram. That
+is fine for Meteo or Centinela, but not for agents that handle personal data
+(Baymax's health data now, Pat's mail next): an approval's summary would
+carry it to a third party, against the project's sensitivity rule
+(`docs/agents/architecture.md` §5).
+
+Every `Notification` now records a `sensitivity` (`public` / `private`,
+default `private`). Producers take it from the action type's own declaration
+(`register_action_executor(..., sensitivity=...)`) or, failing that, the
+agent's (`register_agent(slug, data_sensitivity=...)`), defaulting to
+private. The rule lives in one place, `notifications.external_text`: the
+in-app bell always shows the full body; an external channel gets the full
+body only for a public notification, otherwise just the title (kept generic
+by producers, e.g. "Pat needs your approval") and "Open Nexo to see the
+details." Meteo and Centinela are public; Baymax is private.
+
+A failed send is now logged without a traceback: httpx errors embed the
+request URL, which contains the bot token.

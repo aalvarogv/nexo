@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import col, select
 
 from app.agents.centinela.playbooks import (
@@ -12,6 +12,7 @@ from app.agents.centinela.playbooks import (
     decide_playbook_action,
     retrigger_proposed_today,
 )
+from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import register_action_executor
 from app.agents.core.health import AgentHealth, check_agent_health
 from app.agents.core.llm import request_completion
@@ -47,24 +48,52 @@ class Diagnosis(BaseModel):
     reasoning: str
 
 
-@register_action_executor(PROPOSE_REENABLE)
+class ReenablePayload(BaseModel):
+    """What `propose_reenable` carries — also the contract an owner's edit
+    is validated against in the approvals inbox. `agent_id` is read-only:
+    approving may not redirect the action to a different agent.
+    """
+
+    agent_id: uuid.UUID = Field(
+        title="Agent to re-enable", json_schema_extra={"readOnly": True}
+    )
+
+
+class ReenablePreconditionError(ActionPreconditionError):
+    pass
+
+
+# Operational data about Nexo itself, never personal — same as the
+# agent's own data sensitivity, declared here so it holds even if that
+# default ever changes.
+@register_action_executor(
+    PROPOSE_REENABLE, payload_model=ReenablePayload, sensitivity="public"
+)
 def _execute_reenable(
     session: Any, _agent: Agent, _run: AgentRun, proposed_action: ProposedAction
 ) -> None:
+    """Re-checks, at execution time, that the target still exists and is
+    still paused by Centinela — the owner may approve hours later, after
+    pausing or resuming it by hand. Doesn't commit: `decide_approval`
+    commits the effect together with the approval's final status.
+    """
     payload = proposed_action.payload or {}
     agent_id = payload.get("agent_id")
     if agent_id is None:
-        raise ValueError("propose_reenable payload is missing 'agent_id'")
+        raise ReenablePreconditionError("the re-enable payload has no agent_id")
     target = session.get(Agent, uuid.UUID(agent_id))
     if target is None:
-        return
+        raise ReenablePreconditionError(f"agent {agent_id} no longer exists")
+    if not target.config.get(PAUSED_BY_CENTINELA_KEY):
+        raise ReenablePreconditionError(
+            f"{target.name} is no longer paused by Centinela"
+        )
     target.status = "idle"
     config = dict(target.config)
     config.pop(PAUSED_BY_CENTINELA_KEY, None)
     config.pop(PAUSED_BY_CENTINELA_AT_KEY, None)
     target.config = config
     session.add(target)
-    session.commit()
 
 
 def _build_scenario(
@@ -130,7 +159,7 @@ def _diagnose(
     )
 
 
-@register_agent("centinela")
+@register_agent("centinela", data_sensitivity="public")
 def run_centinela(
     step_logger: StepLogger, agent: Agent, run: AgentRun
 ) -> AgentRunResult:

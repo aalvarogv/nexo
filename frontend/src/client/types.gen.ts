@@ -524,6 +524,32 @@ export type ApprovalPublic = {
     payload: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Original Payload
+     */
+    original_payload: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Edited Payload
+     */
+    edited_payload: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Payload Schema
+     */
+    payload_schema: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Seconds Remaining
+     */
+    seconds_remaining: number | null;
+    /**
+     * Error
+     */
+    error: string | null;
 };
 
 /**
@@ -1040,6 +1066,10 @@ export type NotificationPublic = {
      */
     run_id: string;
     /**
+     * Approval Id
+     */
+    approval_id: string | null;
+    /**
      * Channel
      */
     channel: string;
@@ -1161,6 +1191,38 @@ export type PrivateAgentRunStepCreate = {
      * Detail
      */
     detail?: string | null;
+};
+
+/**
+ * PrivateApprovalCreate
+ */
+export type PrivateApprovalCreate = {
+    /**
+     * Action Type
+     */
+    action_type: string;
+    /**
+     * Payload Summary
+     */
+    payload_summary?: string | null;
+    /**
+     * Payload
+     */
+    payload?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Expires In Hours
+     */
+    expires_in_hours?: number;
+    /**
+     * Editable
+     */
+    editable?: boolean;
+    /**
+     * Executor Fails
+     */
+    executor_fails?: boolean;
 };
 
 /**
@@ -2391,6 +2453,10 @@ export type agentsReadApprovalsData = {
          * Status
          */
         status?: string | null;
+        /**
+         * Agent Id
+         */
+        agent_id?: string | null;
     };
     url: '/api/v1/agents/approvals';
 };
@@ -2791,6 +2857,36 @@ export type privateSeedNotificationError = privateSeedNotificationErrors[keyof p
 export type privateSeedNotificationResponses = {
     /**
      * Response Private-Seed Notification
+     *
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type privateSeedApprovalData = {
+    body: PrivateApprovalCreate;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/private/agents/{slug}/seed-approval';
+};
+
+export type privateSeedApprovalErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedApprovalError = privateSeedApprovalErrors[keyof privateSeedApprovalErrors];
+
+export type privateSeedApprovalResponses = {
+    /**
+     * Response Private-Seed Approval
      *
      * Successful Response
      */

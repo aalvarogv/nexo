@@ -9,6 +9,9 @@ executes, whether to mark a `Notification` delivered right away.
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
+from app.agents.core.executors import get_action_sensitivity
+from app.agents.core.llm import Sensitivity
+from app.agents.core.registry import get_agent_data_sensitivity
 from app.agents.core.telegram import send_telegram_message
 from app.agents.models import Agent, Notification
 
@@ -44,6 +47,35 @@ def should_deliver_now(agent: Agent, now: datetime) -> bool:
     return not is_quiet_hour(agent, now)
 
 
+PRIVATE_EXTERNAL_BODY = "Open Nexo to see the details."
+
+
+def notification_sensitivity(agent: Agent, action_type: str | None) -> Sensitivity:
+    """Whether a notification's body may leave Nexo: the action type's own
+    declaration if it has one, otherwise the agent's data sensitivity —
+    private unless the agent says otherwise.
+    """
+    if action_type is not None:
+        declared = get_action_sensitivity(action_type)
+        if declared is not None:
+            return declared
+    return get_agent_data_sensitivity(agent.slug)
+
+
+def external_text(notification: Notification) -> str:
+    """What an external channel (Telegram) may show. The in-app bell always
+    shows the full body; outside Nexo a private notification only carries
+    its title — which producers keep generic ("Pat needs your approval"),
+    never built from the data itself.
+    """
+    body = (
+        notification.body
+        if notification.sensitivity == "public"
+        else PRIVATE_EXTERNAL_BODY
+    )
+    return f"{notification.title}\n\n{body}"
+
+
 def deliver(notification: Notification) -> None:
     """Echoes an immediately-delivered notification to Telegram, if
     configured (docs/decisions/0005-telegram-notifications.md). A no-op for
@@ -52,4 +84,4 @@ def deliver(notification: Notification) -> None:
     """
     if notification.sent_at is None:
         return
-    send_telegram_message(f"{notification.title}\n\n{notification.body}")
+    send_telegram_message(external_text(notification))

@@ -5,6 +5,7 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
@@ -14,6 +15,9 @@ export type Item = {
   icon: LucideIcon
   title: string
   path: string
+  // e.g. pending approvals on "Agents"; hidden when 0/undefined.
+  badge?: number
+  badgeLabel?: string
 }
 
 interface MainProps {
@@ -48,8 +52,22 @@ export function Main({ items }: MainProps) {
                   <RouterLink to={item.path} onClick={handleMenuClick}>
                     <item.icon />
                     <span>{item.title}</span>
+                    {/* Read as part of the link ("Agents, 3 pending
+                        approvals"); the visual badge below is hidden from
+                        assistive tech. */}
+                    {item.badge && item.badgeLabel ? (
+                      <span className="sr-only">, {item.badgeLabel}</span>
+                    ) : null}
                   </RouterLink>
                 </SidebarMenuButton>
+                {item.badge ? (
+                  <SidebarMenuBadge
+                    data-testid={`nav-badge-${item.title}`}
+                    aria-hidden="true"
+                  >
+                    {item.badge > 9 ? "9+" : item.badge}
+                  </SidebarMenuBadge>
+                ) : null}
               </SidebarMenuItem>
             )
           })}

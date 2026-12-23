@@ -435,3 +435,48 @@ test("an approval that expires while open is moved by the server's answer", asyn
     row(page, approval_id).getByText("expired", { exact: true }),
   ).toBeVisible()
 })
+
+test("after a server rejection, typing in another field keeps focus", async ({
+  page,
+}) => {
+  const { approval_id } = await seedApproval(page, {
+    editable: true,
+    payload: EDITABLE_PAYLOAD,
+  })
+  // A field-level 422 the client-side checks can't produce on their own.
+  await page.route(`**/agents/approvals/${approval_id}/decision`, (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({
+        detail: [
+          {
+            loc: ["body", "edited_payload", "message"],
+            msg: "Rejected by the server",
+            type: "value_error",
+          },
+        ],
+      }),
+    }),
+  )
+
+  await page.goto("/agents/approvals")
+  const target = row(page, approval_id)
+  await target.getByRole("button", { name: "Edit" }).click()
+  await target.getByLabel("Message").fill("Water the plants today")
+  await target.getByRole("button", { name: "Approve with changes" }).click()
+
+  await expect(target.getByText("Rejected by the server")).toBeVisible()
+  await expect(target.getByLabel("Message")).toBeFocused()
+
+  const priority = target.getByLabel("Priority")
+  await priority.click()
+  await priority.press("Backspace")
+  await priority.pressSequentially("34")
+  await expect(priority).toBeFocused()
+  await expect(priority).toHaveValue("34")
+  // Editing Message clears its server error without moving focus.
+  await target.getByLabel("Message").pressSequentially("!")
+  await expect(target.getByText("Rejected by the server")).toHaveCount(0)
+  await expect(target.getByLabel("Message")).toBeFocused()
+})

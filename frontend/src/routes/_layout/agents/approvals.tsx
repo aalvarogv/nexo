@@ -124,6 +124,10 @@ function ApprovalRow({
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const [editing, setEditing] = useState(false)
   const [serverErrors, setServerErrors] = useState<ServerErrors | null>(null)
+  // Bumped once per server rejection: the editor moves focus on a new
+  // rejection, not whenever the errors object changes (it shrinks as the
+  // owner edits fields).
+  const [rejection, setRejection] = useState(0)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
 
@@ -159,6 +163,7 @@ function ApprovalRow({
         const mapped = errorsFromServer(detail, schemaFieldNames)
         if (mapped) {
           setServerErrors(mapped)
+          setRejection((n) => n + 1)
           return
         }
       }
@@ -259,10 +264,11 @@ function ApprovalRow({
           schema={approval.payload_schema}
           payload={approval.payload ?? null}
           serverErrors={serverErrors}
+          serverRejection={rejection}
           onEdited={(fieldName) =>
             setServerErrors((current) => {
-              if (current === null) return null
-              if (fieldName === null) return null
+              if (current === null || fieldName === null) return null
+              if (!(fieldName in current.fields)) return current
               const { [fieldName]: _cleared, ...fields } = current.fields
               return { ...current, fields }
             })

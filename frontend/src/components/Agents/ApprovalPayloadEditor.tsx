@@ -31,6 +31,8 @@ type ApprovalPayloadEditorProps = {
   payload: Record<string, unknown> | null
   // Errors the server returned (422) for the last submission.
   serverErrors: ServerErrors | null
+  // Increments on each new server rejection (422).
+  serverRejection: number
   // Called when the owner changes something, so the parent can drop
   // server errors that no longer apply: a field name, or null for "all".
   onEdited: (fieldName: string | null) => void
@@ -167,6 +169,7 @@ export function ApprovalPayloadEditor({
   schema,
   payload,
   serverErrors,
+  serverRejection,
   onEdited,
   submitting,
   onApprove,
@@ -198,15 +201,17 @@ export function ApprovalPayloadEditor({
   }, [mode])
 
   // A server-side rejection (422) moves focus like a client-side one does.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when new server errors arrive
+  // Keyed on the rejection count, not the errors object, which changes on
+  // every edit as errors clear — keying on it would yank focus mid-typing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on a new rejection
   useEffect(() => {
-    if (!serverErrors) return
+    if (serverRejection === 0 || !serverErrors) return
     const first =
       mode === "form"
         ? fields?.find((field) => field.name in serverErrors.fields)
         : undefined
     document.getElementById(first ? fieldId(first.name) : jsonId)?.focus()
-  }, [serverErrors])
+  }, [serverRejection])
 
   const fieldErrors: PayloadErrors = {
     ...(serverErrors?.fields ?? {}),

@@ -1,9 +1,11 @@
 from collections.abc import Generator
+from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.agents.core.llm import claim_next_llm_job
 from app.agents.core.runner import run_agent
 from app.agents.models import Agent, CandidateDocument, JobOffer
 from app.core.config import settings
@@ -11,6 +13,41 @@ from app.core.config import settings
 from .conftest import live
 
 URL = f"{settings.API_V1_STR}/agents/florentino"
+
+
+def _minimal_pdf(text: str) -> bytes:
+    """Builds the smallest PDF `pypdf` can extract `text` back out of —
+    no PDF-writing library in this project to generate one with."""
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]"
+        b"/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>",
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    stream = f"BT /F1 24 Tf 10 100 Td ({text}) Tj ET".encode()
+    objects.append(
+        b"<</Length "
+        + str(len(stream)).encode()
+        + b">>\nstream\n"
+        + stream
+        + b"\nendstream"
+    )
+    out = BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(f"{i} 0 obj".encode() + b"\n" + obj + b"\nendobj\n")
+    xref_offset = out.tell()
+    n = len(objects) + 1
+    out.write(f"xref\n0 {n}\n".encode())
+    out.write(b"0000000000 65535 f \n")
+    for off in offsets:
+        out.write(f"{off:010d} 00000 n \n".encode())
+    out.write(f"trailer<</Size {n}/Root 1 0 R>>\n".encode())
+    out.write(f"startxref\n{xref_offset}\n%%EOF".encode())
+    return out.getvalue()
 
 
 @pytest.fixture
@@ -76,6 +113,35 @@ def test_tracking_an_offer_creates_an_application_with_a_prep_pack(
     ).json()
     assert brief["company"] == offer.company
     assert brief["news"] or brief["news_note"].startswith("No relevant news")
+    assert brief["news_source"] == "mock"
+
+
+def test_tracking_an_offer_with_cached_cv_facts_queues_a_cover_letter(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    offers: list[JobOffer],
+    db: Session,
+) -> None:
+    db.add(
+        CandidateDocument(
+            kind="cv",
+            filename="cv.txt",
+            content="...",
+            facts={"facts": [{"id": "F1", "fact": "5 years of Python"}]},
+        )
+    )
+    db.commit()
+    offer = next(o for o in offers if o.status == "new")
+
+    response = client.post(
+        f"{URL}/offers/{offer.id}/track", headers=superuser_token_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["prep_pack"]["cover_letter_status"] == "pending"
+    job = claim_next_llm_job(db)
+    assert job is not None
+    assert job.purpose == "florentino_cover_letter"
 
 
 @pytest.mark.usefixtures("florentino")
@@ -144,6 +210,67 @@ def test_the_cv_is_stored_but_its_text_never_comes_back(
     assert db.exec(select(CandidateDocument)).one().content == text
     client.delete(f"{URL}/cv", headers=superuser_token_headers)
     assert client.get(f"{URL}/cv", headers=superuser_token_headers).json() is None
+
+
+@pytest.mark.usefixtures("florentino")
+def test_uploading_the_cv_queues_a_local_cv_facts_job(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    client.put(
+        f"{URL}/cv",
+        headers=superuser_token_headers,
+        json={"filename": "cv.txt", "content": "Python, SQL."},
+    )
+
+    job = claim_next_llm_job(db)
+    assert job is not None
+    assert job.purpose == "florentino_cv_facts"
+
+
+@pytest.mark.usefixtures("florentino")
+def test_a_pdf_cv_is_parsed_locally_with_pypdf(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    pdf = _minimal_pdf("Python SQL pandas")
+
+    response = client.put(
+        f"{URL}/cv/pdf",
+        headers=superuser_token_headers,
+        files={"file": ("cv.pdf", pdf, "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["filename"] == "cv.pdf"
+    assert db.exec(select(CandidateDocument)).one().content == "Python SQL pandas"
+
+
+@pytest.mark.usefixtures("florentino")
+def test_a_non_pdf_upload_to_the_pdf_endpoint_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.put(
+        f"{URL}/cv/pdf",
+        headers=superuser_token_headers,
+        files={"file": ("cv.txt", b"not a pdf", "text/plain")},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.usefixtures("florentino")
+def test_a_pdf_with_no_extractable_text_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    blank = _minimal_pdf("")
+
+    response = client.put(
+        f"{URL}/cv/pdf",
+        headers=superuser_token_headers,
+        files={"file": ("cv.pdf", blank, "application/pdf")},
+    )
+
+    assert response.status_code == 422
+    assert "scanned image" in response.json()["detail"]
 
 
 @pytest.mark.usefixtures("florentino")

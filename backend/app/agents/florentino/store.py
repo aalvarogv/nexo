@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from sqlmodel import Session, col, delete, select
 
+from app.agents.florentino.extraction import OfferRequirements
 from app.agents.florentino.matching import Match, Profile, match_offer
 from app.agents.florentino.news import NewsPoint, company_key
 from app.agents.florentino.sources import RawOffer, web_url
@@ -16,6 +17,7 @@ from app.agents.models import (
 )
 
 CV_MAX_CHARS = 20_000
+CV_PDF_MAX_BYTES = 5 * 1024 * 1024
 
 
 def new_offers(session: Session, offers: Iterable[RawOffer]) -> list[RawOffer]:
@@ -41,7 +43,12 @@ def cv_text(session: Session) -> str:
     return document.content if document else ""
 
 
-def score_offer(offer: RawOffer, profile: Profile, cv: str) -> Match:
+def score_offer(
+    offer: RawOffer,
+    profile: Profile,
+    cv: str,
+    extracted: OfferRequirements | None = None,
+) -> Match:
     return match_offer(
         title=offer.title,
         company=offer.company,
@@ -50,6 +57,7 @@ def score_offer(offer: RawOffer, profile: Profile, cv: str) -> Match:
         description=offer.description,
         profile=profile,
         cv_text=cv,
+        extracted=extracted,
     )
 
 

@@ -18,6 +18,7 @@ from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import propose_action
 from app.agents.core.runner import StepLogger
 from app.agents.florentino import status as status_rules
+from app.agents.florentino.extraction import extract_requirements
 from app.agents.florentino.matching import Profile
 from app.agents.florentino.news import (
     NewsSourceError,
@@ -54,6 +55,9 @@ JOB_MAIL_EVENT = "job_mail"
 MAX_STATUS_PROPOSALS_PER_RUN = 20
 # Each company is one request to the news source; a run never does more.
 MAX_NEWS_COMPANIES_PER_RUN = 5
+# Each one is a call to the hosted provider (ADR 0010's free tier); a run
+# never does more. Offers past this cap still get scored, just without it.
+MAX_EXTRACTIONS_PER_RUN = 20
 
 
 def offer_sources(profile: Profile) -> list[OfferSource]:
@@ -223,10 +227,29 @@ def run_florentino(
     with step_logger.step("Filter and score") as step:
         fresh = new_offers(session, offers)
         cv = cv_text(session)
-        scored = [(offer, score_offer(offer, profile, cv)) for offer in fresh]
+        # Like Centinela's own LLM step: off until the owner opts in
+        # (config["llm_requirements_enabled"]), so a fresh or dry-run
+        # Florentino never calls the hosted provider on its own.
+        enrich = bool(agent.config.get("llm_requirements_enabled"))
+        enriched = 0
+        scored = []
+        for index, offer in enumerate(fresh):
+            extracted = None
+            if enrich and index < MAX_EXTRACTIONS_PER_RUN:
+                extracted = extract_requirements(
+                    session,
+                    agent,
+                    run,
+                    title=offer.title,
+                    description=offer.description,
+                )
+                enriched += extracted is not None
+            scored.append((offer, score_offer(offer, profile, cv, extracted)))
         passing = [(o, m) for o, m in scored if m.passes]
-        step.detail = f"{len(fresh)} new, {len(passing)} pass your filters" + (
-            "" if cv else " (no CV uploaded: scored on your profile only)"
+        step.detail = (
+            f"{len(fresh)} new, {len(passing)} pass your filters"
+            + (f", {enriched} enriched with extracted requirements" if enrich else "")
+            + ("" if cv else " (no CV uploaded: scored on your profile only)")
         )
 
     stored = 0

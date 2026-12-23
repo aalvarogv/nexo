@@ -229,6 +229,14 @@ class LlmJob(SQLModel, table=True):
     status: str = Field(default="pending", max_length=20)
     result: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     error: str | None = Field(default=None, max_length=255)
+    # What to do with `result` once it's done, and anything that needs —
+    # e.g. which application a cover letter belongs to. `None` for a job
+    # nothing acts on beyond logging it (app.agents.core.llm's handler
+    # registry; `purpose` with no registered handler is a no-op, not an
+    # error, so an old job from before a handler existed still completes
+    # cleanly).
+    purpose: str | None = Field(default=None, max_length=60)
+    context: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     created_at: datetime = Field(default_factory=get_datetime_utc)
     claimed_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
@@ -424,6 +432,12 @@ class CandidateDocument(SQLModel, table=True):
     filename: str = Field(max_length=255)
     content: str = Field(sa_type=Text)
     uploaded_at: datetime = Field(default_factory=get_datetime_utc)
+    # A `florentino.facts.CvFacts` dump, cached so a cover letter doesn't
+    # re-extract it every time: numbered facts the local model is allowed
+    # to cite by id when drafting one. `None` until the local worker
+    # completes that job, or if its answer didn't validate — a cover
+    # letter falls back to the plain template either way.
+    facts: dict[str, Any] | None = Field(default=None, sa_type=JSON)
 
 
 class CheckinAnswer(SQLModel, table=True):
@@ -873,6 +887,9 @@ class CompanyBriefPublic(SQLModel):
     news: list[CompanyNewsItemPublic]
     # Shown when `news` is empty: never an invented point.
     news_note: str | None
+    # "gdelt" | "mock" — lets the UI attribute news to the GDELT Project
+    # (ADR 0016) only when it actually came from there.
+    news_source: str
 
 
 class CandidateDocumentPublic(SQLModel):

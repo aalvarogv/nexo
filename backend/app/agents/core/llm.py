@@ -9,6 +9,7 @@ within the same run, so there's nothing to block on. See
 docs/decisions/0010-llm-provider-strategy.md.
 """
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -21,6 +22,28 @@ from app.agents.providers.hosted import GeminiProvider
 from app.models import get_datetime_utc
 
 Sensitivity = Literal["public", "private"]
+
+# What to do once a private job the local worker completed has a result,
+# keyed by the `purpose` it was enqueued with. Mirrors
+# app.agents.core.registry's agent registry: the handler lives with the
+# feature that needs it (e.g. app.agents.florentino.facts), not here.
+LlmJobHandler = Callable[[Session, LlmJob], None]
+_llm_job_handlers: dict[str, LlmJobHandler] = {}
+
+
+def register_llm_job_handler(purpose: str) -> Callable[[LlmJobHandler], LlmJobHandler]:
+    def decorator(handler: LlmJobHandler) -> LlmJobHandler:
+        if purpose in _llm_job_handlers:
+            raise ValueError(f"LLM job purpose '{purpose}' is already registered")
+        _llm_job_handlers[purpose] = handler
+        return handler
+
+    return decorator
+
+
+def get_llm_job_handler(purpose: str | None) -> LlmJobHandler | None:
+    return _llm_job_handlers.get(purpose) if purpose else None
+
 
 _hosted_provider: LLMProvider = GeminiProvider()
 
@@ -58,12 +81,17 @@ def enqueue_llm_job(
     run: AgentRun,
     prompt: str,
     response_model: type[BaseModel],
+    *,
+    purpose: str | None = None,
+    context: dict[str, Any] | None = None,
 ) -> LlmJob:
     job = LlmJob(
         agent_id=agent.id,
         run_id=run.id,
         prompt=prompt,
         response_schema=response_model.model_json_schema(),
+        purpose=purpose,
+        context=context,
     )
     session.add(job)
     session.commit()
@@ -149,6 +177,8 @@ def complete_llm_job(
     session.add(job)
     session.commit()
     session.refresh(job)
+    if handler := get_llm_job_handler(job.purpose):
+        handler(session, job)
     return job
 
 

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlmodel import Session, select
@@ -6,6 +7,7 @@ from sqlmodel import Session, select
 from app.agents.core.approvals import ApprovalExecutionFailedError, decide_approval
 from app.agents.core.messaging import publish_message
 from app.agents.core.runner import run_agent
+from app.agents.florentino.extraction import OfferRequirements
 from app.agents.models import (
     Agent,
     AgentRun,
@@ -15,6 +17,7 @@ from app.agents.models import (
     JobOffer,
     ProposedAction,
 )
+from app.agents.providers.base import StructuredResult
 from app.models import get_datetime_utc
 
 from .conftest import live
@@ -44,6 +47,38 @@ def test_dry_run_scores_offers_but_stores_nothing(
     assert run.output is not None and run.output["offers_new"] == 6
     assert _decisions(db, run.id)["store_offers"] == "simulated"
     assert db.exec(select(JobOffer)).all() == []
+
+
+def test_requirements_extraction_is_off_until_the_owner_opts_in(
+    db: Session, florentino: Agent
+) -> None:
+    with patch("app.agents.core.llm._hosted_provider.complete") as complete:
+        run = run_agent(db, florentino, trigger="manual")
+
+    complete.assert_not_called()
+    assert run.status == "succeeded", run.error
+
+
+def test_requirements_extraction_enriches_scoring_once_opted_in(
+    db: Session, florentino: Agent
+) -> None:
+    florentino.config = {**florentino.config, "llm_requirements_enabled": True}
+    db.add(florentino)
+    db.commit()
+    fake = StructuredResult(
+        data=OfferRequirements(required_skills=["python"]),
+        model="gemini-2.5-flash",
+        input_tokens=1,
+        output_tokens=1,
+        latency_ms=1,
+    )
+    with patch(
+        "app.agents.core.llm._hosted_provider.complete", return_value=fake
+    ) as complete:
+        run = run_agent(db, florentino, trigger="manual")
+
+    assert run.status == "succeeded", run.error
+    assert complete.call_count == 6  # one per fresh mock offer
 
 
 def test_a_live_run_stores_scored_offers_once(db: Session, florentino: Agent) -> None:

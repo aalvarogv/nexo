@@ -27,6 +27,28 @@ Habits, a job-application tracker, university mail, GitHub activity, a Vinted sa
 
 Nexo is growing a small agents platform: single-purpose workers, grouped by department and governed by explicit rules, each with its own run history (see [`docs/agents/architecture.md`](./docs/agents/architecture.md)). The first agent, **Meteo**, fetches and persists the forecast that feeds the "Today" screen. Render's free tier has no in-process scheduler, so a daily GitHub Actions workflow triggers it in production — see [ADR 0003](./docs/decisions/0003-meteo-scheduling.md).
 
+## Roadmap
+
+Built in small, stacked blocks, each its own branch and pull request.
+
+**Done:** project setup and free-tier deployment (installable PWA); the "Today" screen, Tasks and Weather; the agents platform — core, rules engine with dry-run, Agents UI, stats, staleness detection, Telegram notifications; Habits with **Baymax**; agent platform v2 — level-3 approvals inbox, agent messaging, a provider-agnostic LLM layer with sensitivity routing (private data stays on a local model), a local worker, an evals framework, and **Centinela** v2.
+
+**Next:**
+
+| Block | Scope |
+|---|---|
+| — | Platform hardening: LLM job leases, an isolated test database |
+| 7 | **Pat** (Communication): reads mail over IMAP, classifies, summarises and extracts dates/tasks, drafts replies for approval — never sends |
+| 8 | **Showcase**: a public, read-only demo instance with synthetic data only; screenshots, an architecture diagram and the "automation vs. agent" criteria here; a public page per agent (what it perceives, decides and may do, and its eval accuracy) |
+| 9 | **Florentino** (Organisation): job-application tracker — offer intake, CV matching, company briefs, preparation packs |
+| 10 | **Mourinho** (Business): LinkedIn content planning, drafts only |
+| 11 | **Casio** (Agenda): iCloud Calendar read, meeting extraction, conflicts and free slots; **Meteo** v2: actionable daily brief, trip detection |
+| 12 | **Baymax** v2 (Health): real Apple Health data, baselines, a readiness signal |
+| 13 | **Rocky** (Health): a weekly training plan from readiness and the forecast |
+| 14 | **Lisa** (Organisation): a weekly review narrative |
+
+Every agent starts in dry-run, ships with a synthetic eval set, and proposes actions that the rules engine — not the model — decides on.
+
 ## Technology Stack
 
 - ⚡ [**FastAPI**](https://fastapi.tiangolo.com) for the backend API.

@@ -84,6 +84,8 @@ Agents never call a model provider directly. They call `app.agents.core.llm.requ
 
 Every call that does run inline (the public path) records input tokens, output tokens, latency and provider on an `llm_call` row, read from the provider's own response metadata — never estimated. A result that fails to validate against the caller's expected Pydantic model is treated as no result, the same as a provider outage, never retried blindly into whatever text came back.
 
+**Mail is the exception to the queue (Block 7, ADR 0015).** An `llm_job` prompt is stored in Neon and travels through Render, so a mail body must never become one. Pat's private model step runs inside the local mail worker (`worker/pat_mail_worker.py`), which reads Gmail, analyses each message on the owner's machine (deterministic rules first, Ollama only below the confidence threshold) and posts only the reduced result to `POST /agents/pat/mail/ingest`. The same rule applies to any future agent whose raw input is private text too sensitive to store even transiently.
+
 ## 6. Scheduling and execution
 
 - **Local development:** the backend runs an in-process scheduler (APScheduler, exact version pinned in `backend/pyproject.toml`) when `ENABLE_AGENT_SCHEDULER=true`. It reads every agent's `schedule.daily_at`/`schedule.timezone`/`schedule.day_of_week` from the database **once, at startup**, and registers one timezone-aware cron job per agent — changing a schedule needs a restart to take effect. Tests force this flag off regardless of the local `.env`, so the real scheduler never starts during the test suite.
@@ -174,12 +176,12 @@ Follows `docs/design/ui-guidelines.md`.
 | **Meteo** | Environment | Forecast sync; v2 adds an actionable daily brief and trip detection | fetch = 0, store = 1 | `docs/agents/meteo.md` |
 | **Centinela** | System | Detects scheduled agents gone quiet; v2 adds a playbook-driven response | report = 0, notify = 2, re-enable a paused agent = 3 | `docs/agents/centinela.md` |
 | **Baymax** | Health | Syncs Garmin data (mocked) and fills linked habits; v2 ingests real Apple Health data and computes a readiness signal | fetch = 0, fill habit entries = 1 | `docs/agents/baymax.md` |
-| **Pat** | Communication | Reads Gmail (IMAP), classifies/summarises, drafts replies, routes other agents' inputs | read = 0, store = 1, draft reply = 3 | `docs/agents/pat.md` (Block 7) |
-| **Casio** | Agenda | Reads iCloud Calendar, extracts meetings, finds conflicts/free slots | read = 0, store = 1, create event = 3 | `docs/agents/casio.md` (Block 8) |
+| **Pat** | Communication | Reads Gmail (IMAP, on the local worker only — ADR 0015), classifies/summarises, extracts dates/tasks; 7b adds draft replies and routing targets | fetch = 0, store = 1, draft reply = 3 (7b) | `docs/agents/pat.md` |
+| **Casio** | Agenda | Reads iCloud Calendar, extracts meetings, finds conflicts/free slots | read = 0, store = 1, create event = 3 | `docs/agents/casio.md` (Block 11) |
 | **Florentino** | Organisation | Job-application tracking, matching, company research, prep packs | read = 0, store = 1, notify = 2, status change = 3 | `docs/agents/florentino.md` (Block 9) |
 | **Mourinho** | Business | Drafts LinkedIn content from the owner's activity and check-ins; never posts | read = 0, store draft = 1, notify = 2 (no posting action exists) | `docs/agents/mourinho.md` (Block 10) |
-| **Rocky** | Health | Weekly training plan from Baymax's readiness and Meteo's forecast | read = 0, log session = 1, plan / plan change = 3 | `docs/agents/rocky.md` (Block 12) |
-| **Lisa** | Organisation | Weekly review narrative from cross-module stats | read = 0, store review = 1, notify = 2 | `docs/agents/lisa.md` (Block 13) |
+| **Rocky** | Health | Weekly training plan from Baymax's readiness and Meteo's forecast | read = 0, log session = 1, plan / plan change = 3 | `docs/agents/rocky.md` (Block 13) |
+| **Lisa** | Organisation | Weekly review narrative from cross-module stats | read = 0, store review = 1, notify = 2 | `docs/agents/lisa.md` (Block 14) |
 
 A spec listed as "(Block N)" doesn't exist yet — the row is a placeholder in the catalogue until that block ships its own `docs/agents/<agent>.md`.
 
@@ -190,11 +192,11 @@ Agents don't call each other directly — they publish events and other agents s
 | Sender | Event | Receiver(s) | Built in |
 |---|---|---|---|
 | Pat | job email / job alert detected | Florentino | Block 7 (sender), Block 9 (receiver) |
-| Pat | meeting request detected | Casio | Block 7 (sender), Block 8 (receiver) |
-| Pat | booking / trip detected | Casio, Meteo | Block 7 (sender), Block 8 (receivers) |
+| Pat | meeting request detected | Casio | Block 7 (sender), Block 11 (receiver) |
+| Pat | booking / trip detected | Casio, Meteo | Block 7 (sender), Block 11 (receivers) |
 | Pat | company email about an application | Florentino (status update proposal) | Block 7 (sender), Block 9 (receiver) |
-| Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 8 (sender), Block 12 (receiver) |
-| Baymax | daily readiness signal (green / amber / red) | Rocky | Block 11 (sender), Block 12 (receiver) |
+| Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 11 (sender), Block 13 (receiver) |
+| Baymax | daily readiness signal (green / amber / red) | Rocky | Block 12 (sender), Block 13 (receiver) |
 | Florentino | target roles / content themes | Mourinho | Block 9 (sender), Block 10 (receiver) |
 | Centinela | playbook action taken on another agent | the affected agent (via its own run, not a message) | Block 6 |
 

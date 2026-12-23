@@ -68,6 +68,21 @@ def test_complete_returns_none_when_the_response_does_not_match_the_schema() -> 
 
 
 @pytest.mark.usefixtures("configured_gemini")
+def test_complete_returns_none_on_non_json_response_body() -> None:
+    """A 200 with a body that isn't JSON at all (truncated response, an
+    HTML error page from a proxy in front of Gemini...) must degrade to
+    "no result" like any other malformed response, not raise."""
+    non_json_response = httpx.Response(
+        200,
+        content=b"<html>not json</html>",
+        request=httpx.Request("POST", "https://example.com"),
+    )
+    with patch("httpx.post", return_value=non_json_response):
+        result = GeminiProvider().complete("diagnose this", response_model=_Diagnosis)
+    assert result is None
+
+
+@pytest.mark.usefixtures("configured_gemini")
 def test_complete_returns_none_on_malformed_response_body() -> None:
     bad_response = httpx.Response(
         200,

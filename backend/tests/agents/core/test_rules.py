@@ -69,6 +69,44 @@ def test_level_1_live_executes(db: Session) -> None:
     assert gate.proposed_action.executed_at is not None
 
 
+def test_level_1_live_failure_marks_decision_failed_not_executed(db: Session) -> None:
+    """A callback that raises must leave an honest audit trail: `decision`
+    should read "failed" with the error, never "executed" for a side
+    effect that never actually happened (e.g. Centinela's retrigger
+    hitting `AgentNotRegisteredError` before `run_agent` does anything)."""
+    agent = create_test_agent(db, mode="live", autonomy={"write": 1})
+    run = _start_run(db, agent)
+
+    def boom() -> str:
+        raise RuntimeError("boom")
+
+    gate = propose_action(db, agent, run, "write", "writing something")
+    with pytest.raises(RuntimeError, match="boom"):
+        gate.execute(boom)
+
+    assert gate.proposed_action.decision == "failed"
+    assert gate.proposed_action.error == "boom"
+    assert gate.proposed_action.executed_at is None
+
+
+def test_level_2_live_failure_does_not_notify(db: Session) -> None:
+    agent = create_test_agent(db, mode="live", autonomy={"notify_action": 2})
+    run = _start_run(db, agent)
+
+    def boom() -> str:
+        raise RuntimeError("boom")
+
+    gate = propose_action(db, agent, run, "notify_action", "would notify")
+    with pytest.raises(RuntimeError):
+        gate.execute(boom)
+
+    assert gate.proposed_action.decision == "failed"
+    assert (
+        db.exec(select(Notification).where(Notification.run_id == run.id)).first()
+        is None
+    )
+
+
 def test_level_2_live_executes_and_notifies(db: Session) -> None:
     agent = create_test_agent(db, mode="live", autonomy={"notify_action": 2})
     run = _start_run(db, agent)

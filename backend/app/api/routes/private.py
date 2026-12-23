@@ -172,7 +172,9 @@ def seed_notification(
 
 
 class PrivateApprovalCreate(BaseModel):
-    action_type: str
+    # Only throwaway action types: the executor registry is process-global,
+    # so a seed must never be able to claim a real action type's name.
+    action_type: str = Field(pattern=r"^test_[a-z0-9_-]+$", max_length=100)
     payload_summary: str | None = None
     payload: dict[str, Any] | None = None
     # Negative seeds an already-expired approval (for the e2e expiry test).
@@ -180,13 +182,17 @@ class PrivateApprovalCreate(BaseModel):
     # Registers `SeedEditablePayload` as the action type's payload model,
     # so the e2e "edit before approving" path has a schema to edit against.
     editable: bool = False
+    # Registers an executor that always raises (for the e2e "failed" path).
+    executor_fails: bool = False
 
 
 class SeedEditablePayload(BaseModel):
     """A stand-in payload contract covering each field kind the inbox's
-    schema-driven form renders (text, bounded integer, enum, boolean).
+    schema-driven form renders (text, bounded integer, enum, boolean) plus
+    a read-only target, like a real action's target identifier.
     """
 
+    reference: str = Field(title="Reference", json_schema_extra={"readOnly": True})
     message: str = Field(min_length=1, max_length=200, title="Message")
     priority: int = Field(ge=1, le=5, title="Priority")
     channel: Literal["in_app", "telegram"] = Field(title="Channel")
@@ -210,10 +216,15 @@ def seed_approval(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     if get_action_executor(approval_in.action_type) is None:
+
+        def _seeded_executor(*_args: Any) -> None:
+            if approval_in.executor_fails:
+                raise ValueError("seeded executor failure")
+
         register_action_executor(
             approval_in.action_type,
             payload_model=SeedEditablePayload if approval_in.editable else None,
-        )(lambda *_args: None)
+        )(_seeded_executor)
 
     now = get_datetime_utc()
     run = AgentRun(

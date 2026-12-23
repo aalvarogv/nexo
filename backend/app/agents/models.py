@@ -164,7 +164,8 @@ class Approval(SQLModel, table=True):
         ondelete="CASCADE",
         unique=True,
     )
-    # pending | approved | rejected | expired
+    # pending | approved | rejected | expired | failed (approved, but the
+    # executor raised — the reason is in proposed_action.error)
     status: str = Field(default="pending", max_length=20)
     requested_at: datetime = Field(default_factory=get_datetime_utc)
     resolved_at: datetime | None = Field(default=None)
@@ -273,6 +274,9 @@ class Notification(SQLModel, table=True):
     approval_id: uuid.UUID | None = Field(
         default=None, foreign_key="approval.id", nullable=True, ondelete="CASCADE"
     )
+    # "public" | "private": whether `body` may leave Nexo (e.g. Telegram).
+    # Private by default — see app.agents.core.notifications.external_text.
+    sensitivity: str = Field(default="private", max_length=10)
     # in_app only for now; Telegram is a later roadmap step (architecture.md §11).
     channel: str = Field(default="in_app", max_length=20)
     title: str = Field(max_length=255)
@@ -388,6 +392,12 @@ class ApprovalPublic(SQLModel):
     # JSON Schema of the action type's payload model; None means the
     # payload can't be edited (no contract to validate an edit against).
     payload_schema: dict[str, Any] | None
+    # Server-computed, at response time, for pending approvals only (None
+    # otherwise): the UI counts down from this rather than from its own
+    # clock, so a skewed device clock can't misreport expiry.
+    seconds_remaining: int | None
+    # Why the action failed, when status is "failed".
+    error: str | None
 
 
 class ApprovalsPublic(SQLModel):

@@ -254,3 +254,37 @@ def test_decide_approval_past_its_expiry_returns_409(
 
     assert response.status_code == 409
     assert response.json()["detail"] == "expired"
+
+
+def test_decide_approval_whose_executor_fails_returns_409_and_lists_as_failed(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    @register_action_executor("test_api_executor_fails")
+    def _execute(*_args: object) -> None:
+        raise ValueError("target is gone")
+
+    _agent, proposed_action = _propose_level_3(db, "test_api_executor_fails")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 409
+    assert (
+        response.json()["detail"] == "approved, but the action failed: target is gone"
+    )
+
+    listed = client.get(
+        f"{settings.API_V1_STR}/agents/approvals",
+        headers=superuser_token_headers,
+        params={"status": "failed"},
+    )
+    assert listed.status_code == 200
+    rows = [r for r in listed.json()["data"] if r["id"] == str(approval.id)]
+    assert rows[0]["status"] == "failed"
+    assert rows[0]["error"] == "target is gone"
+    assert rows[0]["seconds_remaining"] is None

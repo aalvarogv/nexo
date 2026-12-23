@@ -16,7 +16,11 @@ from typing import Any, TypeVar
 from sqlmodel import Session
 
 from app.agents.core.approvals import create_approval
-from app.agents.core.notifications import deliver, should_deliver_now
+from app.agents.core.notifications import (
+    deliver,
+    notification_sensitivity,
+    should_deliver_now,
+)
 from app.agents.models import Agent, AgentRun, Notification, ProposedAction
 from app.models import get_datetime_utc
 
@@ -96,6 +100,9 @@ class ProposedActionGate:
             run_id=self._run.id,
             title=title,
             body=body,
+            sensitivity=notification_sensitivity(
+                self._agent, self.proposed_action.action_type
+            ),
             sent_at=now if should_deliver_now(self._agent, now) else None,
         )
 

@@ -542,6 +542,14 @@ export type ApprovalPublic = {
     payload_schema: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Seconds Remaining
+     */
+    seconds_remaining: number | null;
+    /**
+     * Error
+     */
+    error: string | null;
 };
 
 /**
@@ -1211,6 +1219,10 @@ export type PrivateApprovalCreate = {
      * Editable
      */
     editable?: boolean;
+    /**
+     * Executor Fails
+     */
+    executor_fails?: boolean;
 };
 
 /**

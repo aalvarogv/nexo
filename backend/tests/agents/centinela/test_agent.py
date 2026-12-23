@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -5,10 +6,14 @@ import httpx
 import pytest
 from sqlmodel import Session, col, delete, select
 
-from app.agents.centinela.agent import PROPOSE_REENABLE, _execute_reenable
+from app.agents.centinela.agent import (
+    PAUSED_BY_CENTINELA_KEY,
+    PROPOSE_REENABLE,
+    _execute_reenable,
+)
 from app.agents.core.runner import run_agent
 from app.agents.meteo import client as meteo_client
-from app.agents.models import Agent, AgentRun, Notification, ProposedAction
+from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
 from tests.utils.open_meteo import RAW_FORECAST
@@ -269,3 +274,90 @@ def test_propose_reenable_declares_a_payload_schema_for_editing() -> None:
     assert schema is not None
     assert schema["required"] == ["agent_id"]
     assert schema["properties"]["agent_id"]["format"] == "uuid"
+
+
+def _propose_reenable_for(
+    db: Session, target_id: uuid.UUID
+) -> tuple[Agent, AgentRun, ProposedAction, Approval]:
+    from app.agents.core.rules import propose_action
+
+    centinela = create_test_agent(db, mode="live", autonomy={PROPOSE_REENABLE: 3})
+    run = AgentRun(agent_id=centinela.id, trigger="manual")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    gate = propose_action(
+        db,
+        centinela,
+        run,
+        PROPOSE_REENABLE,
+        "re-enable",
+        payload={"agent_id": str(target_id)},
+    )
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == gate.proposed_action.id)
+    ).one()
+    return centinela, run, gate.proposed_action, approval
+
+
+def test_approving_a_reenable_whose_target_was_deleted_ends_as_failed(
+    db: Session,
+) -> None:
+    from app.agents.core.approvals import (
+        ApprovalExecutionFailedError,
+        decide_approval,
+    )
+
+    centinela, run, action, approval = _propose_reenable_for(db, uuid.uuid4())
+
+    with pytest.raises(ApprovalExecutionFailedError):
+        decide_approval(db, approval, action, centinela, run, decision="approved")
+
+    db.refresh(approval)
+    db.refresh(action)
+    assert approval.status == "failed"
+    assert action.error is not None and "no longer exists" in action.error
+
+
+def test_approving_a_reenable_for_an_agent_resumed_by_hand_ends_as_failed(
+    db: Session,
+) -> None:
+    from app.agents.core.approvals import (
+        ApprovalExecutionFailedError,
+        decide_approval,
+    )
+
+    target = create_test_agent(db)  # not paused by Centinela
+    centinela, run, action, approval = _propose_reenable_for(db, target.id)
+
+    with pytest.raises(ApprovalExecutionFailedError):
+        decide_approval(db, approval, action, centinela, run, decision="approved")
+
+    db.refresh(approval)
+    assert approval.status == "failed"
+
+
+def test_approving_a_reenable_resumes_an_agent_paused_by_centinela(
+    db: Session,
+) -> None:
+    from app.agents.core.approvals import decide_approval
+
+    target = create_test_agent(db)
+    target.status = "paused"
+    target.config = {PAUSED_BY_CENTINELA_KEY: True}
+    db.add(target)
+    db.commit()
+    centinela, run, action, approval = _propose_reenable_for(db, target.id)
+
+    decide_approval(db, approval, action, centinela, run, decision="approved")
+
+    db.refresh(target)
+    assert approval.status == "approved"
+    assert target.status == "idle"
+    assert PAUSED_BY_CENTINELA_KEY not in target.config
+
+
+def test_a_reenable_approval_notification_is_public() -> None:
+    from app.agents.core.executors import get_action_sensitivity
+
+    assert get_action_sensitivity(PROPOSE_REENABLE) == "public"

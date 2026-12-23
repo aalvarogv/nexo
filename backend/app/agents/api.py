@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlmodel import Session, col, func, select
 
 from app.agents.core.approvals import (
+    ApprovalExecutionFailedError,
     ApprovalNotPendingError,
     InvalidEditedPayloadError,
     NoActionExecutorError,
@@ -62,7 +63,7 @@ from app.core.db import engine
 from app.models import get_datetime_utc
 
 VALID_STATS_PERIOD_DAYS = (7, 30)
-VALID_APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired")
+VALID_APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired", "failed")
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -209,6 +210,13 @@ def decide_approval_now(
         )
     except ApprovalNotPendingError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    except ApprovalExecutionFailedError as error:
+        # Already recorded as "failed"; the action's current state
+        # conflicted with what it needed (e.g. the target was resumed by
+        # hand), so it's a conflict, not a server error.
+        raise HTTPException(
+            status_code=409, detail=f"approved, but the action failed: {error}"
+        ) from error
     except InvalidEditedPayloadError as error:
         raise HTTPException(status_code=422, detail=error.errors) from error
     except PayloadNotEditableError as error:

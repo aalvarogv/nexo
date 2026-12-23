@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from app.agents.core.llm import Sensitivity
 from app.agents.models import Agent, AgentRun
 
 if TYPE_CHECKING:
@@ -21,15 +22,24 @@ class AgentRunResult:
 AgentHandler = Callable[["StepLogger", Agent, AgentRun], AgentRunResult]
 
 _registry: dict[str, AgentHandler] = {}
+_data_sensitivity: dict[str, Sensitivity] = {}
 
 
-def register_agent(slug: str) -> Callable[[AgentHandler], AgentHandler]:
-    """Decorator that registers an agent implementation under `agent.slug`."""
+def register_agent(
+    slug: str, *, data_sensitivity: Sensitivity = "private"
+) -> Callable[[AgentHandler], AgentHandler]:
+    """Decorator that registers an agent implementation under `agent.slug`.
+
+    `data_sensitivity` says whether what the agent works with may leave
+    Nexo (e.g. in a Telegram notification). It defaults to private, so an
+    agent that doesn't say is treated as handling personal data.
+    """
 
     def decorator(handler: AgentHandler) -> AgentHandler:
         if slug in _registry:
             raise ValueError(f"agent '{slug}' is already registered")
         _registry[slug] = handler
+        _data_sensitivity[slug] = data_sensitivity
         return handler
 
     return decorator
@@ -37,3 +47,7 @@ def register_agent(slug: str) -> Callable[[AgentHandler], AgentHandler]:
 
 def get_agent_handler(slug: str) -> AgentHandler | None:
     return _registry.get(slug)
+
+
+def get_agent_data_sensitivity(slug: str) -> Sensitivity:
+    return _data_sensitivity.get(slug, "private")

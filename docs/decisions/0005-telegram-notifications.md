@@ -6,9 +6,9 @@
 ## Context
 
 Notifications currently only exist in-app: a `Notification` row the header
-bell reads (`docs/agents/architecture.md` §9). The roadmap (CLAUDE.md §5
-"Later", §6 Phase 8) names Telegram as "the conversational channel for
-notifications, approvals and commands to the agents" — a bot the owner
+bell reads (`docs/agents/architecture.md` §9). The roadmap ("Later" in
+`README.md`) names a Telegram bot as the conversational entry point for
+notifications, approvals and commands to the agents — a bot the owner
 talks to. That full scope needs an `Approval` table (level 3, not built —
 every level-3 action is still denied, see `app/agents/core/rules.py`) and
 an inbound webhook or polling loop to receive commands. None of that
@@ -25,8 +25,8 @@ carry is worth having now, independent of the conversational features.
 Scope this block to **outbound delivery only**: Telegram echoes a
 notification that already exists, it never originates one. No inbound
 handling (no webhook, no polling, no bot commands) — that's deferred to
-whichever later block actually needs approvals or commands, per CLAUDE.md
-§6 Phase 8.
+whichever later block actually needs approvals or commands, as a later
+roadmap step.
 
 - **Bot, not a webhook or a polling loop.** A single Telegram bot
   (created once by the owner via @BotFather, outside the repo — see
@@ -68,5 +68,5 @@ whichever later block actually needs approvals or commands, per CLAUDE.md
   fails — acceptable for a personal "nice to have" push, not for anything
   safety-critical; the in-app bell remains authoritative.
 - **Deferred:** approvals (level 3) and bot commands both need inbound
-  handling and are explicitly out of scope here — CLAUDE.md §6 Phase 8
+  handling and are explicitly out of scope here — the roadmap
   already tracks them as a later, separate step.

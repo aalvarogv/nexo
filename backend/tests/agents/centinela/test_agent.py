@@ -5,6 +5,7 @@ import httpx
 import pytest
 from sqlmodel import Session, col, delete, select
 
+from app.agents.centinela.agent import PROPOSE_REENABLE, _execute_reenable
 from app.agents.core.runner import run_agent
 from app.agents.meteo import client as meteo_client
 from app.agents.models import Agent, AgentRun, Notification, ProposedAction
@@ -50,7 +51,7 @@ def meteo_agent(db: Session) -> Agent:
     agent.created_at = LONG_AGO
     db.add(agent)
     # `db` is session-scoped (shared, unrolled-back, across this whole
-    # test file — see CLAUDE.md's "Deferred: e2e test isolation"): an
+    # test file — test database isolation is still deferred): an
     # earlier test's real Meteo run would otherwise leak in and decide
     # whether it still reads as stalled here.
     db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))
@@ -231,6 +232,32 @@ def test_run_centinela_does_not_retrigger_the_same_agent_twice_in_one_day(
     for run in (first_run, second_run):
         stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
         assert "meteo" in stalled_slugs
+
+
+def test_execute_reenable_raises_a_clear_error_when_payload_lacks_agent_id(
+    db: Session,
+) -> None:
+    """A corrupted or manually `edited_payload` approval missing
+    `agent_id` must raise a `ValueError` (which the approvals route maps
+    to a 422), not a bare `KeyError` that surfaces as an unhandled 500."""
+    centinela = create_test_agent(db, autonomy={PROPOSE_REENABLE: 3})
+    run = AgentRun(agent_id=centinela.id, trigger="manual")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    proposed_action = ProposedAction(
+        run_id=run.id,
+        action_type=PROPOSE_REENABLE,
+        autonomy_level=3,
+        decision="pending_approval",
+        payload={},
+    )
+    db.add(proposed_action)
+    db.commit()
+    db.refresh(proposed_action)
+
+    with pytest.raises(ValueError, match="agent_id"):
+        _execute_reenable(db, centinela, run, proposed_action)
 
 
 def test_propose_reenable_declares_a_payload_schema_for_editing() -> None:

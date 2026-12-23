@@ -5,7 +5,7 @@
 
 ## Context
 
-Centinela (`docs/agents/centinela.md`) watches every other *agent* — but it runs inside the backend. If the backend process itself is down (a bad deploy, Render's free tier failing to wake, a crash), Centinela can't run either, and nothing inside Nexo is in a position to notice, let alone report it. `.claude/progress.md`'s Block 6 scope names this gap directly: an hourly check that lives outside the backend and notifies independently of it.
+Centinela (`docs/agents/centinela.md`) watches every other *agent* — but it runs inside the backend. If the backend process itself is down (a bad deploy, Render's free tier failing to wake, a crash), Centinela can't run either, and nothing inside Nexo is in a position to notice, let alone report it. Block 6's scope names this gap directly: an hourly check that lives outside the backend and notifies independently of it.
 
 ## Decision
 

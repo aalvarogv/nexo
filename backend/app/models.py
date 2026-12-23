@@ -249,7 +249,8 @@ class HabitDayPublic(SQLModel):
 # A habit plus everything the UI needs to render it without a second
 # request: today's entry, a short recent history, and current/best streaks.
 # Streaks are computed on the fly from check-in history every time — never
-# persisted (see .claude/progress.md Block 5 decisions).
+# persisted (a Block 5 design decision: no denormalised streak columns to
+# keep in sync).
 class HabitWithProgressPublic(HabitPublic):
     today: HabitDayPublic | None
     recent_days: list[HabitDayPublic]

@@ -1,7 +1,7 @@
 """add notification.approval_id
 
 Revision ID: 070dc90d045b
-Revises: d1948e1fa12e
+Revises: 1599d4cd5dc5
 Create Date: 2026-12-23 02:27:48.012378
 
 """
@@ -12,7 +12,7 @@ import sqlmodel.sql.sqltypes
 
 # revision identifiers, used by Alembic.
 revision = '070dc90d045b'
-down_revision = 'd1948e1fa12e'
+down_revision = '1599d4cd5dc5'
 branch_labels = None
 depends_on = None
 

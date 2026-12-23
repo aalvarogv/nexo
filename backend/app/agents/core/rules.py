@@ -59,7 +59,22 @@ class ProposedActionGate:
         if not self._should_execute:
             return None
 
-        result = fn()
+        try:
+            result = fn()
+        except Exception as exc:
+            # `propose_action` already committed an optimistic "executed",
+            # since deciding to run and actually succeeding are the same
+            # instant for almost every caller. When they are not, the
+            # audit trail must say so — "executed" must never outlive a
+            # callback that actually raised. The exception still
+            # propagates: whether that fails the enclosing run step is the
+            # caller's call (see e.g. Centinela's deliberate catch around
+            # a retrigger that targets an unregistered agent).
+            self.proposed_action.decision = "failed"
+            self.proposed_action.error = str(exc)[:255]
+            self._session.add(self.proposed_action)
+            self._session.commit()
+            raise
 
         now = get_datetime_utc()
         self.proposed_action.executed_at = now

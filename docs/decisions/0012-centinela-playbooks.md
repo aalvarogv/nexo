@@ -5,7 +5,7 @@
 
 ## Context
 
-Centinela (Block 5) only reported: it flagged an agent as stalled and sent one notification, never touching anything. Block 6 asked for it to act a little — retry a failed run, release a stuck run, circuit-break an agent failing repeatedly, re-trigger the scheduler, and later offer to re-enable a pause it caused itself (`.claude/progress.md`'s Block 6 scope) — while staying inside the same rules-engine/autonomy-level machinery every other agent uses (architecture.md §4).
+Centinela (Block 5) only reported: it flagged an agent as stalled and sent one notification, never touching anything. Block 6 asked for it to act a little — retry a failed run, release a stuck run, circuit-break an agent failing repeatedly, re-trigger the scheduler, and later offer to re-enable a pause it caused itself (Block 6's scope) — while staying inside the same rules-engine/autonomy-level machinery every other agent uses (architecture.md §4).
 
 Doing that exposed a problem in v1's own definition of "stalled": `last_success_at is None → stalled = True`, unconditionally. That's fine for a report nobody acts on, but once an action is wired to it, it means:
 

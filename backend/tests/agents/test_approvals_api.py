@@ -93,6 +93,19 @@ def test_read_approvals_expires_overdue_ones_as_a_side_effect(
     assert str(approval.id) in ids
 
 
+def test_read_approvals_rejects_an_unrecognised_status(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    """A typo'd status (e.g. "approve" for "approved") must be a 422, not
+    a silent empty list that looks like "no approvals"."""
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/approvals",
+        headers=superuser_token_headers,
+        params={"status": "approve"},
+    )
+    assert response.status_code == 422
+
+
 def test_decide_approval_approves_and_runs_the_executor(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

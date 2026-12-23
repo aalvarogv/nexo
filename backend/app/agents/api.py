@@ -62,6 +62,7 @@ from app.core.db import engine
 from app.models import get_datetime_utc
 
 VALID_STATS_PERIOD_DAYS = (7, 30)
+VALID_APPROVAL_STATUSES = ("pending", "approved", "rejected", "expired")
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -165,6 +166,12 @@ def read_approvals(
     status: str | None = None,
     agent_id: uuid.UUID | None = None,
 ) -> Any:
+    if status is not None and status not in VALID_APPROVAL_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"status must be one of {VALID_APPROVAL_STATUSES}",
+        )
+
     expire_pending_approvals(session)
     data = list_approvals(session, status, agent_id)
     return ApprovalsPublic(data=data, count=len(data))

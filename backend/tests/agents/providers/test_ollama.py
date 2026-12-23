@@ -40,3 +40,16 @@ def test_complete_returns_none_when_the_response_does_not_match_the_schema() -> 
     with patch("httpx.post", return_value=_ollama_response("not json at all")):
         result = OllamaProvider().complete("diagnose this", response_model=_Diagnosis)
     assert result is None
+
+
+def test_complete_returns_none_on_non_json_response_body() -> None:
+    """A 200 whose body isn't JSON at all must degrade to "no result",
+    not raise an uncaught JSONDecodeError."""
+    non_json_response = httpx.Response(
+        200,
+        content=b"not json",
+        request=httpx.Request("POST", "http://localhost:11434/api/generate"),
+    )
+    with patch("httpx.post", return_value=non_json_response):
+        result = OllamaProvider().complete("diagnose this", response_model=_Diagnosis)
+    assert result is None

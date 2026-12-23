@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # rows (docs/decisions/0011-local-llm-worker.md). Same "unset means
     # unusable" rule as AGENT_SCHEDULER_TOKEN above.
     AGENT_WORKER_TOKEN: str | None = None
+    # Static token the owner's iOS Shortcut sends to POST /health/ingest
+    # (docs/decisions/0017-apple-health-ingestion.md). Unset means the
+    # endpoint refuses everything: ingestion is off by default.
+    HEALTH_INGEST_TOKEN: str | None = None
     # Free-tier hosted provider for public-sensitivity LLM calls only
     # (docs/decisions/0010-llm-provider-strategy.md). Unset means the
     # hosted path silently returns no result, same fail-safe as above.
@@ -134,6 +138,18 @@ class Settings(BaseSettings):
             "FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD
         )
 
+        return self
+
+    @model_validator(mode="after")
+    def _health_token_is_strong(self) -> Self:
+        # The Shortcut's token guards an internet-facing write endpoint with
+        # no lockout: a short or placeholder value would be guessable.
+        token = self.HEALTH_INGEST_TOKEN
+        if token is not None and (len(token) < 32 or token == "changethis"):
+            raise ValueError(
+                "HEALTH_INGEST_TOKEN must be at least 32 random characters "
+                "(or unset to disable Apple Health ingestion)"
+            )
         return self
 
 

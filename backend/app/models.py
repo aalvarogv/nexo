@@ -1,7 +1,9 @@
 import uuid
 from datetime import UTC, date, datetime
+from typing import Literal
 
-from pydantic import EmailStr, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, model_validator
+from pydantic import Field as PydanticField
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -282,3 +284,82 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Apple Health ingestion (docs/decisions/0017-apple-health-ingestion.md).
+# Daily totals the owner's iOS Shortcut posts; no agent reads them yet.
+HealthMetric = Literal[
+    "steps",
+    "active_energy_kcal",
+    "exercise_minutes",
+    "sleep_minutes",
+    "resting_heart_rate",
+    "hrv_ms",
+]
+
+# Plausible daily ranges: anything outside is a Shortcut mistake (wrong unit,
+# a sum over weeks), rejected rather than stored.
+HEALTH_METRIC_RANGES: dict[str, tuple[float, float]] = {
+    "steps": (0, 150_000),
+    "active_energy_kcal": (0, 10_000),
+    "exercise_minutes": (0, 1_440),
+    "sleep_minutes": (0, 1_440),
+    "resting_heart_rate": (20, 250),
+    "hrv_ms": (1, 500),
+}
+
+
+class HealthSample(SQLModel, table=True):
+    """One metric's daily value from Apple Health. Private health data:
+    never in logs, notifications or hosted models (architecture.md §5)."""
+
+    __tablename__ = "health_sample"
+    __table_args__ = (UniqueConstraint("metric", "day", "source"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    metric: str = Field(max_length=30, index=True)
+    day: date = Field(index=True)
+    value: float
+    source: str = Field(default="apple_health", max_length=30)
+    received_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+# Plain pydantic models (not SQLModel): request bodies that must reject
+# unknown fields, which SQLModel's own config type doesn't allow here.
+class HealthSampleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metric: HealthMetric
+    day: date
+    value: float
+
+    @model_validator(mode="after")
+    def _in_range(self) -> HealthSampleIn:
+        low, high = HEALTH_METRIC_RANGES[self.metric]
+        if not low <= self.value <= high:
+            raise ValueError(f"{self.metric} must be between {low:g} and {high:g}")
+        return self
+
+
+class HealthIngestBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    samples: list[HealthSampleIn] = PydanticField(min_length=1, max_length=500)
+
+
+class HealthIngestResult(SQLModel):
+    received: int
+    stored: int
+    updated: int
+
+
+class HealthSamplePublic(SQLModel):
+    metric: str
+    day: date
+    value: float
+    received_at: datetime
+
+
+class HealthSamplesPublic(SQLModel):
+    data: list[HealthSamplePublic]
+    count: int

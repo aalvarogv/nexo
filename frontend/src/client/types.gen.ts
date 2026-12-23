@@ -1040,6 +1040,10 @@ export type NotificationPublic = {
      */
     run_id: string;
     /**
+     * Approval Id
+     */
+    approval_id: string | null;
+    /**
      * Channel
      */
     channel: string;
@@ -1181,6 +1185,10 @@ export type PrivateApprovalCreate = {
     payload?: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Expires In Hours
+     */
+    expires_in_hours?: number;
 };
 
 /**
@@ -2407,6 +2415,10 @@ export type agentsReadApprovalsData = {
          * Status
          */
         status?: string | null;
+        /**
+         * Agent Id
+         */
+        agent_id?: string | null;
     };
     url: '/api/v1/agents/approvals';
 };

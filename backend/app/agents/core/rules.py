@@ -10,22 +10,18 @@ same gate stands between that decision and any real effect.
 """
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, TypeVar
 
 from sqlmodel import Session
 
+from app.agents.core.approvals import create_approval
 from app.agents.core.notifications import deliver, should_deliver_now
-from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
+from app.agents.models import Agent, AgentRun, Notification, ProposedAction
 from app.models import get_datetime_utc
 
 FORBIDDEN_LEVEL = 4
 APPROVAL_LEVEL = 3
-# How long an owner has to decide before a pending approval auto-denies
-# (architecture.md §4: "default: deny on expiry"). Not yet per-agent
-# configurable — nothing has needed a different window so far.
-DEFAULT_APPROVAL_EXPIRY_HOURS = 24
-
 T = TypeVar("T")
 
 
@@ -143,13 +139,7 @@ def propose_action(
     session.refresh(proposed_action)
 
     if decision == "pending_approval":
-        now = get_datetime_utc()
-        approval = Approval(
-            proposed_action_id=proposed_action.id,
-            expires_at=now + timedelta(hours=DEFAULT_APPROVAL_EXPIRY_HOURS),
-        )
-        session.add(approval)
-        session.commit()
+        create_approval(session, agent, run, proposed_action)
 
     return ProposedActionGate(
         session,

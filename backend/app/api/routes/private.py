@@ -5,12 +5,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
+from app.agents.core.approvals import create_approval
 from app.agents.core.executors import get_action_executor, register_action_executor
 from app.agents.models import (
     Agent,
     AgentRun,
     AgentRunStep,
-    Approval,
     Notification,
     ProposedAction,
 )
@@ -175,6 +175,8 @@ class PrivateApprovalCreate(BaseModel):
     action_type: str
     payload_summary: str | None = None
     payload: dict[str, Any] | None = None
+    # Negative seeds an already-expired approval (for the e2e expiry test).
+    expires_in_hours: float = 24
 
 
 @router.post("/agents/{slug}/seed-approval")
@@ -216,12 +218,12 @@ def seed_approval(
     session.commit()
     session.refresh(proposed_action)
 
-    approval = Approval(
-        proposed_action_id=proposed_action.id,
-        expires_at=now + timedelta(hours=24),
+    approval = create_approval(
+        session,
+        agent,
+        run,
+        proposed_action,
+        expires_at=now + timedelta(hours=approval_in.expires_in_hours),
     )
-    session.add(approval)
-    session.commit()
-    session.refresh(approval)
 
     return {"ok": True, "approval_id": str(approval.id)}

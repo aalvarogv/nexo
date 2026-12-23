@@ -161,9 +161,10 @@ def read_approvals(
     session: SessionDep,
     _current_user: CurrentUser,
     status: str | None = None,
+    agent_id: uuid.UUID | None = None,
 ) -> Any:
     expire_pending_approvals(session)
-    data = list_approvals(session, status)
+    data = list_approvals(session, status, agent_id)
     return ApprovalsPublic(data=data, count=len(data))
 
 

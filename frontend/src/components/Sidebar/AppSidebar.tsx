@@ -9,6 +9,7 @@ import {
   SidebarHeader,
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
+import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 import { type Item, Main } from "./Main"
 import { User } from "./User"
 
@@ -20,10 +21,20 @@ const baseItems: Item[] = [
 
 export function AppSidebar() {
   const { user: currentUser } = useAuth()
+  const { count: pendingApprovals } = usePendingApprovals()
 
+  const navItems = baseItems.map((item) =>
+    item.path === "/agents"
+      ? {
+          ...item,
+          badge: pendingApprovals,
+          badgeLabel: `${pendingApprovals} pending approvals`,
+        }
+      : item,
+  )
   const items = currentUser?.is_superuser
-    ? [...baseItems, { icon: Users, title: "Admin", path: "/admin" }]
-    : baseItems
+    ? [...navItems, { icon: Users, title: "Admin", path: "/admin" }]
+    : navItems
 
   return (
     <Sidebar collapsible="icon">

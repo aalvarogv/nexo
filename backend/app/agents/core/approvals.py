@@ -7,14 +7,28 @@ run or the rules engine decides on its own. See
 docs/decisions/0008-approvals.md.
 """
 
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlmodel import Session, col, select
 
 from app.agents.core.executors import get_action_executor
-from app.agents.models import Agent, AgentRun, Approval, ApprovalPublic, ProposedAction
+from app.agents.core.notifications import deliver, should_deliver_now
+from app.agents.models import (
+    Agent,
+    AgentRun,
+    Approval,
+    ApprovalPublic,
+    Notification,
+    ProposedAction,
+)
 from app.models import get_datetime_utc
+
+# How long an owner has to decide before a pending approval auto-denies
+# (architecture.md §4: "default: deny on expiry"). Not yet per-agent
+# configurable — nothing has needed a different window so far.
+DEFAULT_APPROVAL_EXPIRY_HOURS = 24
 
 
 class ApprovalNotPendingError(ValueError):
@@ -23,6 +37,45 @@ class ApprovalNotPendingError(ValueError):
 
 class NoActionExecutorError(ValueError):
     pass
+
+
+def create_approval(
+    session: Session,
+    agent: Agent,
+    run: AgentRun,
+    proposed_action: ProposedAction,
+    *,
+    expires_at: datetime | None = None,
+) -> Approval:
+    """Opens a pending approval for a level-3 proposed action and announces
+    it with an in-app notification that links to it.
+
+    The single place an `Approval` is created, so "every approval is
+    announced" holds by construction rather than by each caller remembering
+    to notify. The notification follows the agent's notification policy
+    (quiet hours / digest) like any other, and is echoed to Telegram when
+    delivered immediately.
+    """
+    now = get_datetime_utc()
+    approval = Approval(
+        proposed_action_id=proposed_action.id,
+        expires_at=expires_at or now + timedelta(hours=DEFAULT_APPROVAL_EXPIRY_HOURS),
+    )
+    session.add(approval)
+
+    notification = Notification(
+        agent_id=agent.id,
+        run_id=run.id,
+        approval_id=approval.id,
+        title=f"{agent.name} needs your approval",
+        body=proposed_action.payload_summary or proposed_action.action_type,
+        sent_at=now if should_deliver_now(agent, now) else None,
+    )
+    session.add(notification)
+    session.commit()
+    session.refresh(approval)
+    deliver(notification)
+    return approval
 
 
 def expire_pending_approvals(session: Session, now: datetime | None = None) -> int:
@@ -117,9 +170,17 @@ def build_approval_public(session: Session, approval: Approval) -> ApprovalPubli
     )
 
 
-def list_approvals(session: Session, status: str | None) -> list[ApprovalPublic]:
+def list_approvals(
+    session: Session, status: str | None, agent_id: uuid.UUID | None = None
+) -> list[ApprovalPublic]:
     statement = select(Approval).order_by(col(Approval.requested_at).desc())
     if status is not None:
         statement = statement.where(Approval.status == status)
+    if agent_id is not None:
+        statement = (
+            statement.join(ProposedAction)
+            .join(AgentRun, col(AgentRun.id) == col(ProposedAction.run_id))
+            .where(AgentRun.agent_id == agent_id)
+        )
     approvals = session.exec(statement).all()
     return [build_approval_public(session, approval) for approval in approvals]

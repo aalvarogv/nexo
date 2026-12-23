@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import { Bell } from "lucide-react"
 
 import { AgentsService } from "@/client"
@@ -28,6 +29,7 @@ function notificationsQueryOptions() {
 
 export function NotificationBell({ className }: { className?: string }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { data } = useQuery(notificationsQueryOptions())
 
   const markRead = useMutation({
@@ -75,10 +77,18 @@ export function NotificationBell({ className }: { className?: string }) {
           <DropdownMenuItem
             key={notification.id}
             onSelect={(event) => {
-              event.preventDefault()
               if (!notification.read_at) {
                 markRead.mutate(notification.id)
               }
+              if (notification.approval_id) {
+                // Let the menu close and jump to the approval it announces.
+                navigate({
+                  to: "/agents/approvals",
+                  search: { approval: notification.approval_id },
+                })
+                return
+              }
+              event.preventDefault()
             }}
             className="flex flex-col items-start gap-0.5 whitespace-normal"
           >

@@ -257,6 +257,12 @@ class Notification(SQLModel, table=True):
     run_id: uuid.UUID = Field(
         foreign_key="agent_run.id", nullable=False, ondelete="CASCADE"
     )
+    # Set when the notification announces a new level-3 approval, so the
+    # bell can link straight to it in the inbox. Cascade: a notification
+    # about an approval that no longer exists has nothing to point at.
+    approval_id: uuid.UUID | None = Field(
+        default=None, foreign_key="approval.id", nullable=True, ondelete="CASCADE"
+    )
     # in_app only for now; Telegram is a later roadmap step (architecture.md §11).
     channel: str = Field(default="in_app", max_length=20)
     title: str = Field(max_length=255)
@@ -436,6 +442,7 @@ class NotificationPublic(SQLModel):
     id: uuid.UUID
     agent_id: uuid.UUID
     run_id: uuid.UUID
+    approval_id: uuid.UUID | None
     channel: str
     title: str
     body: str

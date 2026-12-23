@@ -192,3 +192,31 @@ def test_list_approvals_filters_by_status_and_build_approval_public_joins_the_ag
     assert public.payload == {"k": "v"}
 
     assert approval.id not in [a.id for a in list_approvals(db, "approved")]
+
+
+def test_proposing_a_level_3_action_creates_a_notification_linking_to_it(
+    db: Session,
+) -> None:
+    from sqlmodel import select
+
+    from app.agents.models import Notification
+
+    agent, _run, _proposed_action, approval = _propose_level_3(db)
+
+    notification = db.exec(
+        select(Notification).where(Notification.approval_id == approval.id)
+    ).one()
+    assert notification.agent_id == agent.id
+    assert notification.title == f"{agent.name} needs your approval"
+    assert notification.body == "needs approval"
+    assert notification.read_at is None
+
+
+def test_list_approvals_filters_by_agent(db: Session) -> None:
+    agent_a, _run_a, _pa_a, approval_a = _propose_level_3(db)
+    _agent_b, _run_b, _pa_b, approval_b = _propose_level_3(db)
+
+    ids = {row.id for row in list_approvals(db, None, agent_a.id)}
+
+    assert approval_a.id in ids
+    assert approval_b.id not in ids

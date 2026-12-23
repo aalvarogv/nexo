@@ -2,6 +2,7 @@ import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import { Bot, Home, ListChecks, MoreHorizontal } from "lucide-react"
 
 import { useSidebar } from "@/components/ui/sidebar"
+import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 import { cn } from "@/lib/utils"
 
 const tabs = [
@@ -17,6 +18,7 @@ export function MobileTabBar() {
   const { setOpenMobile } = useSidebar()
   const router = useRouterState()
   const currentPath = router.location.pathname
+  const { count: pendingApprovals } = usePendingApprovals()
 
   return (
     <nav
@@ -25,6 +27,7 @@ export function MobileTabBar() {
     >
       {tabs.map((tab) => {
         const isActive = currentPath === tab.path
+        const badge = tab.path === "/agents" ? pendingApprovals : 0
         return (
           <RouterLink
             key={tab.path}
@@ -34,7 +37,18 @@ export function MobileTabBar() {
               isActive ? "text-primary" : "text-muted-foreground",
             )}
           >
-            <tab.icon className="size-5" />
+            <span className="relative">
+              <tab.icon className="size-5" />
+              {badge > 0 && (
+                <span
+                  data-testid="tab-badge-Agents"
+                  className="absolute -right-2.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground"
+                >
+                  <span aria-hidden="true">{badge > 9 ? "9+" : badge}</span>
+                  <span className="sr-only">{badge} pending approvals</span>
+                </span>
+              )}
+            </span>
             {tab.title}
           </RouterLink>
         )

@@ -4,7 +4,9 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { Suspense } from "react"
+import { X } from "lucide-react"
+import { Suspense, useEffect, useRef } from "react"
+import { z } from "zod"
 
 import type { ApprovalPublic } from "@/client"
 import { AgentsService } from "@/client"
@@ -14,15 +16,27 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useCustomToast from "@/hooks/useCustomToast"
+import { APPROVALS_QUERY_KEY } from "@/hooks/usePendingApprovals"
 import { formatRelativeTime } from "@/lib/relativeTime"
+import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
-const APPROVALS_QUERY_KEY = ["agents", "approvals"]
+// `agent` filters the inbox to one agent (linked from its detail page);
+// `approval` highlights one row (linked from its notification).
+const searchSchema = z.object({
+  agent: z.string().uuid().optional().catch(undefined),
+  approval: z.string().uuid().optional().catch(undefined),
+})
 
-function approvalsQueryOptions() {
+function approvalsQueryOptions(agentId: string | undefined) {
   return {
-    queryKey: APPROVALS_QUERY_KEY,
-    queryFn: async () => (await AgentsService.readApprovals()).data,
+    queryKey: [...APPROVALS_QUERY_KEY, "inbox", { agentId }],
+    queryFn: async () =>
+      (
+        await AgentsService.readApprovals({
+          query: agentId ? { agent_id: agentId } : undefined,
+        })
+      ).data,
   }
 }
 
@@ -34,7 +48,13 @@ function statusBadgeVariant(
   return "outline"
 }
 
-function ApprovalRow({ approval }: { approval: ApprovalPublic }) {
+function ApprovalRow({
+  approval,
+  highlighted,
+}: {
+  approval: ApprovalPublic
+  highlighted: boolean
+}) {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
 
@@ -52,9 +72,24 @@ function ApprovalRow({ approval }: { approval: ApprovalPublic }) {
   })
 
   const isPending = approval.status === "pending"
+  const rowRef = useRef<HTMLLIElement>(null)
+
+  useEffect(() => {
+    if (highlighted) {
+      rowRef.current?.scrollIntoView({ block: "center" })
+    }
+  }, [highlighted])
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border p-3">
+    <li
+      ref={rowRef}
+      data-testid={`approval-${approval.id}`}
+      aria-current={highlighted ? "true" : undefined}
+      className={cn(
+        "flex flex-col gap-2 rounded-lg border p-3",
+        highlighted && "ring-2 ring-primary",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col">
           <span className="text-sm font-medium">{approval.agent_name}</span>
@@ -103,36 +138,88 @@ function ApprovalRow({ approval }: { approval: ApprovalPublic }) {
   )
 }
 
-function ApprovalsList({ approvals }: { approvals: ApprovalPublic[] }) {
+function ApprovalsList({
+  approvals,
+  highlightedId,
+}: {
+  approvals: ApprovalPublic[]
+  highlightedId: string | undefined
+}) {
   if (approvals.length === 0) {
     return <p className="text-sm text-muted-foreground">Nothing here.</p>
   }
   return (
     <ul className="flex flex-col gap-2">
       {approvals.map((approval) => (
-        <ApprovalRow key={approval.id} approval={approval} />
+        <ApprovalRow
+          key={approval.id}
+          approval={approval}
+          highlighted={approval.id === highlightedId}
+        />
       ))}
     </ul>
   )
 }
 
 function ApprovalsInboxContent() {
-  const { data } = useSuspenseQuery(approvalsQueryOptions())
+  const { agent: agentId, approval: highlightedId } = Route.useSearch()
+  const { data } = useSuspenseQuery(approvalsQueryOptions(agentId))
 
   const pending = data.data.filter((a) => a.status === "pending")
   const history = data.data.filter((a) => a.status !== "pending")
+  // A notification may point at an approval already resolved since — open
+  // the tab it actually lives in.
+  const highlightedInHistory = history.some((a) => a.id === highlightedId)
+  const agentName = data.data[0]?.agent_name ?? "this agent"
 
   return (
-    <Tabs defaultValue="pending">
+    <div className="flex flex-col gap-3">
+      {agentId && (
+        <div className="flex items-center gap-2 text-sm">
+          <Badge variant="secondary" className="gap-1">
+            Agent: {agentName}
+            <Link
+              to="/agents/approvals"
+              aria-label="Clear agent filter"
+              className="rounded-sm hover:text-foreground"
+            >
+              <X className="size-3" />
+            </Link>
+          </Badge>
+        </div>
+      )}
+      <ApprovalsTabs
+        pending={pending}
+        history={history}
+        highlightedId={highlightedId}
+        defaultTab={highlightedInHistory ? "history" : "pending"}
+      />
+    </div>
+  )
+}
+
+function ApprovalsTabs({
+  pending,
+  history,
+  highlightedId,
+  defaultTab,
+}: {
+  pending: ApprovalPublic[]
+  history: ApprovalPublic[]
+  highlightedId: string | undefined
+  defaultTab: "pending" | "history"
+}) {
+  return (
+    <Tabs defaultValue={defaultTab}>
       <TabsList>
         <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
         <TabsTrigger value="history">History ({history.length})</TabsTrigger>
       </TabsList>
       <TabsContent value="pending">
-        <ApprovalsList approvals={pending} />
+        <ApprovalsList approvals={pending} highlightedId={highlightedId} />
       </TabsContent>
       <TabsContent value="history">
-        <ApprovalsList approvals={history} />
+        <ApprovalsList approvals={history} highlightedId={highlightedId} />
       </TabsContent>
     </Tabs>
   )
@@ -176,6 +263,7 @@ function ApprovalsInbox() {
 
 export const Route = createFileRoute("/_layout/agents/approvals")({
   component: ApprovalsInbox,
+  validateSearch: searchSchema,
   head: () => ({
     meta: [
       {

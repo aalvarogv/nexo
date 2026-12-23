@@ -27,6 +27,28 @@ Hábitos, seguimiento de búsqueda de empleo, correo universitario, actividad de
 
 Nexo está empezando a construir una pequeña plataforma de agentes: workers de propósito único, agrupados por departamento y gobernados por reglas explícitas, cada uno con su propio historial de ejecuciones (ver [`docs/agents/architecture.md`](./docs/agents/architecture.md)). El primer agente, **Meteo**, obtiene y persiste la previsión que alimenta la pantalla "Hoy". El plan gratuito de Render no tiene scheduler en proceso, así que en producción lo dispara un workflow diario de GitHub Actions — ver [ADR 0003](./docs/decisions/0003-meteo-scheduling.md).
 
+## Hoja de ruta
+
+Se construye en bloques pequeños y encadenados, cada uno con su propia rama y pull request.
+
+**Hecho:** configuración del proyecto y despliegue en planes gratuitos (PWA instalable); la pantalla "Hoy", Tareas y Tiempo; la plataforma de agentes — núcleo, motor de reglas con modo dry-run, interfaz de agentes, estadísticas, detección de agentes inactivos, notificaciones por Telegram; Hábitos con **Baymax**; plataforma de agentes v2 — bandeja de aprobaciones de nivel 3, mensajería entre agentes, una capa de LLM independiente del proveedor con enrutado por sensibilidad (los datos privados se quedan en un modelo local), un worker local, un framework de evals y **Centinela** v2.
+
+**Siguiente:**
+
+| Bloque | Alcance |
+|---|---|
+| — | Endurecimiento de la plataforma: leases para trabajos de LLM, una base de datos de tests aislada |
+| 7 | **Pat** (Comunicación): lee el correo por IMAP, clasifica, resume y extrae fechas/tareas, redacta respuestas para aprobar — nunca envía |
+| 8 | **Showcase**: una instancia demo pública y de solo lectura, solo con datos sintéticos; capturas, un diagrama de arquitectura y los criterios "automatización vs. agente" aquí; una página pública por agente (qué percibe, qué decide, qué puede hacer y su precisión en evals) |
+| 9 | **Florentino** (Organización): seguimiento de candidaturas — entrada de ofertas, encaje con el CV, resúmenes de empresas, packs de preparación |
+| 10 | **Mourinho** (Negocio): planificación de contenido para LinkedIn, solo borradores |
+| 11 | **Casio** (Agenda): lectura de iCloud Calendar, extracción de reuniones, conflictos y huecos libres; **Meteo** v2: resumen diario accionable, detección de viajes |
+| 12 | **Baymax** v2 (Salud): datos reales de Apple Health, líneas base, una señal de disponibilidad |
+| 13 | **Rocky** (Salud): plan de entrenamiento semanal a partir de la disponibilidad y la previsión |
+| 14 | **Lisa** (Organización): una revisión semanal narrada |
+
+Cada agente empieza en dry-run, incluye un conjunto de evals sintético y propone acciones que decide el motor de reglas, no el modelo.
+
 ## Stack tecnológico
 
 - ⚡ [**FastAPI**](https://fastapi.tiangolo.com) para la API del backend.

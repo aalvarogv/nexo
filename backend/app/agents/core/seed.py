@@ -3,6 +3,7 @@ from sqlmodel import Session, select
 from app.agents.core.evals import seed_eval_cases
 from app.agents.florentino.eval_cases import FLORENTINO_EVAL_CASES
 from app.agents.models import Agent, Department
+from app.agents.mourinho.eval_cases import MOURINHO_EVAL_CASES
 from app.agents.pat.eval_cases import PAT_EVAL_CASES
 
 # Built-in agents are code, not owner data: this seeds the department and
@@ -230,3 +231,40 @@ def seed_builtin_agents(session: Session) -> None:
         session.commit()
 
     seed_eval_cases(session, "florentino", FLORENTINO_EVAL_CASES)
+
+    business_department = session.exec(
+        select(Department).where(Department.name == "Business")
+    ).first()
+    if not business_department:
+        business_department = Department(name="Business", colour="orange")
+        session.add(business_department)
+        session.commit()
+        session.refresh(business_department)
+
+    if not session.exec(select(Agent).where(Agent.slug == "mourinho")).first():
+        session.add(
+            Agent(
+                department_id=business_department.id,
+                slug="mourinho",
+                name="Mourinho",
+                description=(
+                    "Plans next week's LinkedIn posts from your check-ins and target "
+                    "roles, and drafts them for you to edit. Never posts."
+                ),
+                # Sunday evening: next week's plan is ready before Monday.
+                schedule={
+                    "daily_at": "19:00",
+                    "day_of_week": "sun",
+                    "timezone": "Europe/Madrid",
+                    "cooldown_minutes": 60,
+                },
+                config={"posts_per_week": 3, "post_time": "08:30", "themes": []},
+                mode="dry_run",
+                # No posting action exists at all, not even a denied one.
+                autonomy={"read_inputs": 0, "store_plan": 1, "notify_plan": 2},
+                limits={"running_timeout_minutes": 5},
+            )
+        )
+        session.commit()
+
+    seed_eval_cases(session, "mourinho", MOURINHO_EVAL_CASES)

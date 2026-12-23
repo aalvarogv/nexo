@@ -1,7 +1,9 @@
+import re
 import uuid
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional, get_args
 
+from pydantic import field_validator
 from sqlalchemy import JSON, Text
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -331,6 +333,92 @@ class MailMessage(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
 
+class JobOffer(SQLModel, table=True):
+    """A public job offer Florentino collected (docs/agents/florentino.md).
+    Public data: the offer itself, plus Florentino's fit score against the
+    owner's profile and CV (the explanation lists keywords only)."""
+
+    __tablename__ = "job_offer"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # "<source>:<source's own id>", for deduplication.
+    source_key: str = Field(max_length=255, unique=True, index=True)
+    source: str = Field(max_length=30)
+    title: str = Field(max_length=255)
+    company: str = Field(max_length=255)
+    company_domain: str | None = Field(default=None, max_length=255)
+    location: str | None = Field(default=None, max_length=255)
+    remote: bool = False
+    url: str | None = Field(default=None, max_length=1000)
+    description: str = Field(default="", sa_type=Text)
+    posted_at: datetime | None = Field(default=None)
+    fit_score: int = 0
+    # {"matched": [...], "missing": [...], "reasons": [...]}
+    fit_explanation: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    # new | shortlisted | discarded | tracked (an application exists)
+    status: str = Field(default="new", max_length=20, index=True)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class JobApplication(SQLModel, table=True):
+    """One application the owner is tracking. Owner data: Florentino only
+    ever proposes status changes (level 3), it never edits one itself."""
+
+    __tablename__ = "job_application"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    offer_id: uuid.UUID | None = Field(
+        default=None, foreign_key="job_offer.id", nullable=True, ondelete="SET NULL"
+    )
+    company: str = Field(max_length=255)
+    company_domain: str | None = Field(default=None, max_length=255, index=True)
+    role: str = Field(max_length=255)
+    link: str | None = Field(default=None, max_length=1000)
+    # saved | applied | interview | offer | rejected | ghosted
+    status: str = Field(default="saved", max_length=20, index=True)
+    applied_at: datetime | None = Field(default=None)
+    last_contact_at: datetime | None = Field(default=None)
+    interview_at: datetime | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=2000)
+    # Deterministic preparation pack (cover letter, answers, apply link),
+    # built once and refreshed on demand. Never submitted anywhere.
+    prep_pack: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    updated_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class CompanyNewsItem(SQLModel, table=True):
+    """One interview-relevant point about a company, built by code from a
+    single retrieved article — never written without one (ADR 0016)."""
+
+    __tablename__ = "company_news_item"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # Normalised company name (see app.agents.florentino.news.company_key).
+    company_key: str = Field(max_length=255, index=True)
+    category: str = Field(max_length=30)
+    # Florentino's own words, from the category and date — not the article.
+    point: str = Field(max_length=300)
+    headline: str = Field(max_length=300)
+    url: str = Field(max_length=1000)
+    source_domain: str = Field(max_length=255)
+    published_at: datetime
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class CandidateDocument(SQLModel, table=True):
+    """The owner's CV, uploaded as text. Private: stored only here, never in
+    the repo, tests or fixtures; matched deterministically in-process."""
+
+    __tablename__ = "candidate_document"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    kind: str = Field(default="cv", max_length=20, unique=True)
+    filename: str = Field(max_length=255)
+    content: str = Field(sa_type=Text)
+    uploaded_at: datetime = Field(default_factory=get_datetime_utc)
+
+
 # Properties to return via the API
 
 
@@ -581,3 +669,151 @@ class AgentStatsPublic(SQLModel):
 class AgentsStatsPublic(SQLModel):
     period_days: int
     data: list[AgentStatsPublic]
+
+
+# Florentino (Block 9). See docs/agents/florentino.md.
+
+ApplicationStatus = Literal[
+    "saved", "applied", "interview", "offer", "rejected", "ghosted"
+]
+APPLICATION_STATUSES: tuple[str, ...] = get_args(ApplicationStatus)
+OFFER_STATUSES = ("new", "shortlisted", "discarded", "tracked")
+
+
+class JobOfferPublic(SQLModel):
+    id: uuid.UUID
+    source: str
+    title: str
+    company: str
+    company_domain: str | None
+    location: str | None
+    remote: bool
+    url: str | None
+    description: str
+    posted_at: datetime | None
+    fit_score: int
+    fit_explanation: dict[str, Any]
+    status: str
+    created_at: datetime
+
+
+class JobOffersPublic(SQLModel):
+    data: list[JobOfferPublic]
+    count: int
+
+
+class JobOfferUpdate(SQLModel):
+    # "tracked" is only reached by creating an application from the offer.
+    status: Literal["new", "shortlisted", "discarded"]
+
+
+_DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
+
+
+def _check_link(link: str | None) -> str | None:
+    # Rendered as an <a href>: only web links, never javascript: or data:.
+    if link is not None and not link.lower().startswith(("https://", "http://")):
+        raise ValueError("link must start with http:// or https://")
+    return link
+
+
+def _check_domain(domain: str | None) -> str | None:
+    if domain is None:
+        return None
+    domain = domain.strip().lower().removeprefix("www.")
+    if not _DOMAIN.match(domain):
+        raise ValueError("company_domain must be a bare domain, e.g. example.com")
+    return domain
+
+
+class _ApplicationFields(SQLModel):
+    @field_validator("link", check_fields=False)
+    @classmethod
+    def _link(cls, link: str | None) -> str | None:
+        return _check_link(link)
+
+    @field_validator("company_domain", check_fields=False)
+    @classmethod
+    def _domain(cls, domain: str | None) -> str | None:
+        return _check_domain(domain)
+
+
+class JobApplicationCreate(_ApplicationFields):
+    company: str = Field(min_length=1, max_length=255)
+    company_domain: str | None = Field(default=None, max_length=255)
+    role: str = Field(min_length=1, max_length=255)
+    link: str | None = Field(default=None, max_length=1000)
+    status: ApplicationStatus = "saved"
+    applied_at: datetime | None = None
+    interview_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    offer_id: uuid.UUID | None = None
+
+
+class JobApplicationUpdate(_ApplicationFields):
+    company: str | None = Field(default=None, min_length=1, max_length=255)
+    company_domain: str | None = Field(default=None, max_length=255)
+    role: str | None = Field(default=None, min_length=1, max_length=255)
+    link: str | None = Field(default=None, max_length=1000)
+    status: ApplicationStatus | None = None
+    applied_at: datetime | None = None
+    last_contact_at: datetime | None = None
+    interview_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class JobApplicationPublic(SQLModel):
+    id: uuid.UUID
+    offer_id: uuid.UUID | None
+    company: str
+    company_domain: str | None
+    role: str
+    link: str | None
+    status: str
+    applied_at: datetime | None
+    last_contact_at: datetime | None
+    interview_at: datetime | None
+    notes: str | None
+    prep_pack: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class JobApplicationsPublic(SQLModel):
+    data: list[JobApplicationPublic]
+    count: int
+
+
+class ApplicationStatsPublic(SQLModel):
+    total: int
+    by_status: dict[str, int]
+    # Applications that got any answer (interview, offer or rejected) over
+    # those sent (everything but "saved"); None with nothing sent yet.
+    response_rate: float | None
+
+
+class CompanyNewsItemPublic(SQLModel):
+    id: uuid.UUID
+    category: str
+    point: str
+    headline: str
+    url: str
+    source_domain: str
+    published_at: datetime
+
+
+class CompanyBriefPublic(SQLModel):
+    company: str
+    # Facts from the offer itself (no external source needed).
+    facts: list[str]
+    news: list[CompanyNewsItemPublic]
+    # Shown when `news` is empty: never an invented point.
+    news_note: str | None
+
+
+class CandidateDocumentPublic(SQLModel):
+    """Metadata only: the CV text never goes back over the API."""
+
+    filename: str
+    uploaded_at: datetime
+    characters: int

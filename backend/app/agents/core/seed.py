@@ -1,6 +1,7 @@
 from sqlmodel import Session, select
 
 from app.agents.core.evals import seed_eval_cases
+from app.agents.florentino.eval_cases import FLORENTINO_EVAL_CASES
 from app.agents.models import Agent, Department
 from app.agents.pat.eval_cases import PAT_EVAL_CASES
 
@@ -173,3 +174,59 @@ def seed_builtin_agents(session: Session) -> None:
         session.commit()
 
     seed_eval_cases(session, "pat", PAT_EVAL_CASES)
+
+    organisation_department = session.exec(
+        select(Department).where(Department.name == "Organisation")
+    ).first()
+    if not organisation_department:
+        organisation_department = Department(name="Organisation", colour="amber")
+        session.add(organisation_department)
+        session.commit()
+        session.refresh(organisation_department)
+
+    if not session.exec(select(Agent).where(Agent.slug == "florentino")).first():
+        session.add(
+            Agent(
+                department_id=organisation_department.id,
+                slug="florentino",
+                name="Florentino",
+                description=(
+                    "Collects job offers, scores them against your profile and CV, "
+                    "tracks your applications and briefs you on each company."
+                ),
+                schedule={
+                    "daily_at": "09:00",
+                    "timezone": "Europe/Madrid",
+                    "cooldown_minutes": 60,
+                },
+                # The requirements profile is owner data, edited in the UI;
+                # these are neutral defaults, not anyone's real preferences.
+                config={
+                    "profile": {
+                        "roles": [],
+                        "locations": [],
+                        "remote_ok": True,
+                        "keywords": [],
+                        "seniority": "junior",
+                        "excluded_companies": [],
+                        "min_score": 50,
+                    }
+                },
+                mode="dry_run",
+                # Applying to an offer is not an action at all: Florentino
+                # never submits anything. Status changes wait for the owner.
+                autonomy={
+                    "fetch_offers": 0,
+                    "fetch_company_news": 0,
+                    "store_offers": 1,
+                    "store_company_news": 1,
+                    "notify_offers": 2,
+                    "notify_follow_up": 2,
+                    "update_application_status": 3,
+                },
+                limits={"running_timeout_minutes": 10},
+            )
+        )
+        session.commit()
+
+    seed_eval_cases(session, "florentino", FLORENTINO_EVAL_CASES)

@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { agentsClaimLlmJobData, agentsClaimLlmJobResponses, agentsCompleteLlmJobNowData, agentsCompleteLlmJobNowErrors, agentsCompleteLlmJobNowResponses, agentsDecideApprovalNowData, agentsDecideApprovalNowErrors, agentsDecideApprovalNowResponses, agentsIngestMailData, agentsIngestMailErrors, agentsIngestMailResponses, agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadApprovalsData, agentsReadApprovalsErrors, agentsReadApprovalsResponses, agentsReadApprovedDraftsData, agentsReadApprovedDraftsResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadKnownMailData, agentsReadKnownMailErrors, agentsReadKnownMailResponses, agentsReadLlmJobSettingsData, agentsReadLlmJobSettingsResponses, agentsReadMailData, agentsReadMailErrors, agentsReadMailMessageData, agentsReadMailMessageErrors, agentsReadMailMessageResponses, agentsReadMailResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsReadWorkerConfigData, agentsReadWorkerConfigResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsReportDraftOutcomeData, agentsReportDraftOutcomeErrors, agentsReportDraftOutcomeResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTriggerDueAgentsData, agentsTriggerDueAgentsResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, habitsCheckInHabitData, habitsCheckInHabitErrors, habitsCheckInHabitResponses, habitsCreateHabitData, habitsCreateHabitErrors, habitsCreateHabitResponses, habitsDeleteHabitData, habitsDeleteHabitErrors, habitsDeleteHabitResponses, habitsReadHabitsData, habitsReadHabitsResponses, habitsUpdateHabitData, habitsUpdateHabitErrors, habitsUpdateHabitResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedApprovalData, privateSeedApprovalErrors, privateSeedApprovalResponses, privateSeedMailData, privateSeedMailErrors, privateSeedMailResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { agentsApplicationStatsData, agentsApplicationStatsResponses, agentsClaimLlmJobData, agentsClaimLlmJobResponses, agentsCompanyBriefData, agentsCompanyBriefErrors, agentsCompanyBriefResponses, agentsCompleteLlmJobNowData, agentsCompleteLlmJobNowErrors, agentsCompleteLlmJobNowResponses, agentsCreateApplicationData, agentsCreateApplicationErrors, agentsCreateApplicationResponses, agentsDecideApprovalNowData, agentsDecideApprovalNowErrors, agentsDecideApprovalNowResponses, agentsDeleteApplicationData, agentsDeleteApplicationErrors, agentsDeleteApplicationResponses, agentsDeleteCvData, agentsDeleteCvResponses, agentsIngestMailData, agentsIngestMailErrors, agentsIngestMailResponses, agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadApplicationData, agentsReadApplicationErrors, agentsReadApplicationResponses, agentsReadApplicationsData, agentsReadApplicationsErrors, agentsReadApplicationsResponses, agentsReadApprovalsData, agentsReadApprovalsErrors, agentsReadApprovalsResponses, agentsReadApprovedDraftsData, agentsReadApprovedDraftsResponses, agentsReadCvData, agentsReadCvResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadKnownMailData, agentsReadKnownMailErrors, agentsReadKnownMailResponses, agentsReadLlmJobSettingsData, agentsReadLlmJobSettingsResponses, agentsReadMailData, agentsReadMailErrors, agentsReadMailMessageData, agentsReadMailMessageErrors, agentsReadMailMessageResponses, agentsReadMailResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsReadOffersData, agentsReadOffersErrors, agentsReadOffersResponses, agentsReadProfileData, agentsReadProfileResponses, agentsReadWorkerConfigData, agentsReadWorkerConfigResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRefreshPrepPackData, agentsRefreshPrepPackErrors, agentsRefreshPrepPackResponses, agentsReportDraftOutcomeData, agentsReportDraftOutcomeErrors, agentsReportDraftOutcomeResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTrackOfferData, agentsTrackOfferErrors, agentsTrackOfferResponses, agentsTriggerDueAgentsData, agentsTriggerDueAgentsResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, agentsUpdateApplicationData, agentsUpdateApplicationErrors, agentsUpdateApplicationResponses, agentsUpdateOfferData, agentsUpdateOfferErrors, agentsUpdateOfferResponses, agentsUpdateProfileData, agentsUpdateProfileErrors, agentsUpdateProfileResponses, agentsUploadCvData, agentsUploadCvErrors, agentsUploadCvResponses, habitsCheckInHabitData, habitsCheckInHabitErrors, habitsCheckInHabitResponses, habitsCreateHabitData, habitsCreateHabitErrors, habitsCreateHabitResponses, habitsDeleteHabitData, habitsDeleteHabitErrors, habitsDeleteHabitResponses, habitsReadHabitsData, habitsReadHabitsResponses, habitsUpdateHabitData, habitsUpdateHabitErrors, habitsUpdateHabitResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedApprovalData, privateSeedApprovalErrors, privateSeedApprovalResponses, privateSeedMailData, privateSeedMailErrors, privateSeedMailResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -553,6 +553,227 @@ export class AgentsService {
         return (options.client ?? client).post<agentsReportDraftOutcomeResponses, agentsReportDraftOutcomeErrors, ThrowOnError>({
             security: [{ name: 'X-Scheduler-Token', type: 'apiKey' }],
             url: '/api/v1/agents/pat/drafts/{mail_id}/outcome',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Read Offers
+     */
+    public static readOffers<ThrowOnError extends boolean = true>(options?: Options<agentsReadOffersData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadOffersResponses, agentsReadOffersErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/offers',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Offer
+     */
+    public static updateOffer<ThrowOnError extends boolean = true>(options: Options<agentsUpdateOfferData, ThrowOnError>) {
+        return (options.client ?? client).patch<agentsUpdateOfferResponses, agentsUpdateOfferErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/offers/{offer_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Track Offer
+     *
+     * Creates an application (status "saved") from an offer, with its
+     * preparation pack. Nothing is submitted anywhere.
+     */
+    public static trackOffer<ThrowOnError extends boolean = true>(options: Options<agentsTrackOfferData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsTrackOfferResponses, agentsTrackOfferErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/offers/{offer_id}/track',
+            ...options
+        });
+    }
+    
+    /**
+     * Application Stats
+     */
+    public static applicationStats<ThrowOnError extends boolean = true>(options?: Options<agentsApplicationStatsData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsApplicationStatsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/stats',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Applications
+     */
+    public static readApplications<ThrowOnError extends boolean = true>(options?: Options<agentsReadApplicationsData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadApplicationsResponses, agentsReadApplicationsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Application
+     */
+    public static createApplication<ThrowOnError extends boolean = true>(options: Options<agentsCreateApplicationData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsCreateApplicationResponses, agentsCreateApplicationErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Application
+     */
+    public static deleteApplication<ThrowOnError extends boolean = true>(options: Options<agentsDeleteApplicationData, ThrowOnError>) {
+        return (options.client ?? client).delete<agentsDeleteApplicationResponses, agentsDeleteApplicationErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Application
+     */
+    public static readApplication<ThrowOnError extends boolean = true>(options: Options<agentsReadApplicationData, ThrowOnError>) {
+        return (options.client ?? client).get<agentsReadApplicationResponses, agentsReadApplicationErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Application
+     */
+    public static updateApplication<ThrowOnError extends boolean = true>(options: Options<agentsUpdateApplicationData, ThrowOnError>) {
+        return (options.client ?? client).patch<agentsUpdateApplicationResponses, agentsUpdateApplicationErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Refresh Prep Pack
+     */
+    public static refreshPrepPack<ThrowOnError extends boolean = true>(options: Options<agentsRefreshPrepPackData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsRefreshPrepPackResponses, agentsRefreshPrepPackErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}/prep-pack',
+            ...options
+        });
+    }
+    
+    /**
+     * Company Brief
+     *
+     * Facts from the offer itself plus the news Florentino retrieved.
+     * No news is said plainly — never filled in.
+     */
+    public static companyBrief<ThrowOnError extends boolean = true>(options: Options<agentsCompanyBriefData, ThrowOnError>) {
+        return (options.client ?? client).get<agentsCompanyBriefResponses, agentsCompanyBriefErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}/brief',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Profile
+     */
+    public static readProfile<ThrowOnError extends boolean = true>(options?: Options<agentsReadProfileData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadProfileResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/profile',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Profile
+     */
+    public static updateProfile<ThrowOnError extends boolean = true>(options: Options<agentsUpdateProfileData, ThrowOnError>) {
+        return (options.client ?? client).put<agentsUpdateProfileResponses, agentsUpdateProfileErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/profile',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Cv
+     */
+    public static deleteCv<ThrowOnError extends boolean = true>(options?: Options<agentsDeleteCvData, ThrowOnError>) {
+        return (options?.client ?? client).delete<agentsDeleteCvResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/cv',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Cv
+     */
+    public static readCv<ThrowOnError extends boolean = true>(options?: Options<agentsReadCvData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsReadCvResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/cv',
+            ...options
+        });
+    }
+    
+    /**
+     * Upload Cv
+     *
+     * Plain text only (paste it, or a .txt/.md file read in the browser).
+     * Replaces the previous CV; the text is never returned by the API.
+     */
+    public static uploadCv<ThrowOnError extends boolean = true>(options: Options<agentsUploadCvData, ThrowOnError>) {
+        return (options.client ?? client).put<agentsUploadCvResponses, agentsUploadCvErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/cv',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

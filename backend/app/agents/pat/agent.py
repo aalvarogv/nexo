@@ -18,8 +18,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, time
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
+from app.agents.core.messaging import publish_message
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import APPROVAL_LEVEL, propose_action
 from app.agents.core.runner import StepLogger, run_agent
@@ -44,6 +45,9 @@ FETCH_NEW_MAIL = "fetch_new_mail"
 STORE_MAIL = "store_mail"
 
 WORKER_TRIGGER = "worker"
+# Must match app.agents.florentino.agent.JOB_MAIL_EVENT (kept apart so Pat
+# doesn't import Florentino).
+JOB_MAIL_EVENT = "job_mail"
 
 # The batch a worker-triggered run stores. A context variable rather than
 # a handler argument: the runner's handler signature is the same for every
@@ -154,6 +158,32 @@ def propose_draft(
     session.commit()
 
 
+def _hand_over_job_mail(session: Session, agent: Agent, rows: list[MailMessage]) -> int:
+    """Job mail goes to Florentino over agent messaging (ADR 0009) — only
+    what Pat already stores: sender and the cleaned summary, never a body.
+    Without a Florentino agent nothing is published."""
+    jobs = [row for row in rows if row.routed_to == "florentino"]
+    if not jobs:
+        return 0
+    florentino = session.exec(select(Agent).where(Agent.slug == "florentino")).first()
+    if florentino is None:
+        return 0
+    for row in jobs:
+        publish_message(
+            session,
+            agent,
+            florentino,
+            JOB_MAIL_EVENT,
+            {
+                "mail_message_id": str(row.id),
+                "sender": row.sender,
+                "summary": row.summary,
+                "received_at": row.received_at.isoformat(),
+            },
+        )
+    return len(jobs)
+
+
 @register_agent("pat", data_sensitivity="private")
 def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunResult:
     session = step_logger.session
@@ -183,6 +213,8 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
             step.detail = f"Stored {stored} of {len(fresh)} new" + (
                 f" ({skipped} already known)" if skipped else ""
             )
+
+    handed_over = _hand_over_job_mail(session, agent, [row for row, _ in rows])
 
     drafts_proposed = 0
     if rows_with_drafts := [(row, text) for row, text in rows if text]:
@@ -216,6 +248,7 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
         "categories": dict(categories),
         "low_confidence": needs_review,
         "drafts_proposed": drafts_proposed,
+        "job_mail_handed_over": handed_over,
     }
     if collected is None:
         summary = f"Maintenance only: purged {purged}"

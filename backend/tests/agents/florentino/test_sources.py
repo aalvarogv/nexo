@@ -118,3 +118,43 @@ def test_the_mock_is_used_when_nothing_is_configured(
     monkeypatch.setattr(settings, "FLORENTINO_GREENHOUSE_BOARDS", "acme, beta ,")
     [source] = configured_offer_sources([])
     assert isinstance(source, GreenhouseSource)
+
+
+def test_non_web_links_and_bad_entries_are_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        sources.httpx,
+        "get",
+        _fake_get(
+            {
+                "jobs": [
+                    "not a job",
+                    {"id": 1, "title": "A", "absolute_url": "javascript:alert(1)"},
+                ]
+            }
+        ),
+    )
+
+    [offer] = GreenhouseSource(["acme"]).fetch()
+
+    assert offer.url is None
+
+
+def test_only_plain_slugs_reach_a_url_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "FLORENTINO_LEVER_COMPANIES", None)
+    monkeypatch.setattr(settings, "ADZUNA_APP_ID", None)
+    monkeypatch.setattr(settings, "FLORENTINO_GREENHOUSE_BOARDS", "../admin, ok-co,a/b")
+
+    [source] = configured_offer_sources([])
+
+    assert isinstance(source, GreenhouseSource)
+    assert source._tokens == ["ok-co"]
+
+
+def test_httpx_never_logs_request_urls() -> None:
+    import logging
+
+    import app.utils  # noqa: F401  (configures logging)
+
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING

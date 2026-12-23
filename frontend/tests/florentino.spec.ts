@@ -19,7 +19,9 @@ async function seedOffer(
 async function openFlorentino(page: Page): Promise<void> {
   await page.goto("/agents")
   await page.getByRole("link", { name: /^Florentino\b/ }).click()
-  await expect(page.getByRole("heading", { name: "Florentino" })).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Florentino", exact: true }),
+  ).toBeVisible()
 }
 
 test("tracking an offer creates an application with its prep pack and brief", async ({

@@ -8,6 +8,7 @@ status change in the approvals inbox.
 """
 
 import re
+from email.utils import parseaddr
 
 # Checked in order: the first that matches wins. A rejection that also
 # mentions "interview" ("after your interview, we decided...") is a
@@ -57,7 +58,7 @@ _ORDER = {
     "rejected": 3,
     "ghosted": 1,
 }
-_ADDRESS = re.compile(r"@([a-z0-9.-]+\.[a-z]{2,})", re.I)
+_DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
 
 
 def infer_status(summary: str) -> str | None:
@@ -68,8 +69,13 @@ def infer_status(summary: str) -> str | None:
 
 
 def sender_domain(sender: str) -> str | None:
-    match = _ADDRESS.search(sender)
-    return match.group(1).lower() if match else None
+    """The domain of the actual address, never of the display name: in
+    `"hr@acme.example" <x@evil.example>` it's evil.example."""
+    _name, address = parseaddr(sender)
+    if address.count("@") != 1:
+        return None
+    domain = address.rsplit("@", 1)[1].lower()
+    return domain if _DOMAIN.match(domain) else None
 
 
 def domain_matches(sender: str, company_domain: str | None) -> bool:

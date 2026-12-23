@@ -20,6 +20,9 @@ TIMEOUT_SECONDS = 15
 _TAG = re.compile(r"<[^>]+>")
 _SPACE = re.compile(r"\s+")
 DESCRIPTION_MAX_CHARS = 5000
+MAX_OFFERS_PER_SOURCE = 200
+# Board/company slugs go into a URL path: nothing but slug characters.
+_SLUG = re.compile(r"^[a-z0-9_-]{1,60}$")
 
 
 class OfferSourceError(Exception):
@@ -41,7 +44,10 @@ class RawOffer:
 
     @property
     def source_key(self) -> str:
-        return f"{self.source}:{self.source_id}"[:255]
+        source_id = self.source_id
+        if len(source_id) > 200:  # hashed, so truncation can't collide
+            source_id = hashlib.sha256(source_id.encode()).hexdigest()
+        return f"{self.source}:{source_id}"
 
 
 class OfferSource(Protocol):
@@ -157,6 +163,20 @@ def _get_json(url: str, source: str, params: dict[str, Any] | None = None) -> An
         raise OfferSourceError(f"{source} failed: {type(exc).__name__}") from None
 
 
+def web_url(value: Any) -> str | None:
+    """Third-party links are kept only if they are plain web links."""
+    if isinstance(value, str) and value.lower().startswith(("https://", "http://")):
+        return value[:1000]
+    return None
+
+
+def _jobs(items: Any) -> list[dict[str, Any]]:
+    """Only dict entries, at most MAX_OFFERS_PER_SOURCE of them."""
+    if not isinstance(items, list):
+        return []
+    return [i for i in items if isinstance(i, dict)][:MAX_OFFERS_PER_SOURCE]
+
+
 def _parse_time(value: Any) -> datetime | None:
     if isinstance(value, int | float):  # Lever: epoch milliseconds
         return datetime.fromtimestamp(value / 1000, tz=UTC)
@@ -185,7 +205,7 @@ class GreenhouseSource:
                 self.name,
                 {"content": "true"},
             )
-            for job in data.get("jobs", []) if isinstance(data, dict) else []:
+            for job in _jobs(data.get("jobs") if isinstance(data, dict) else None):
                 location = (job.get("location") or {}).get("name")
                 offers.append(
                     RawOffer(
@@ -195,7 +215,7 @@ class GreenhouseSource:
                         company=token,
                         location=location,
                         remote="remote" in (location or "").lower(),
-                        url=job.get("absolute_url"),
+                        url=web_url(job.get("absolute_url")),
                         description=plain_text(str(job.get("content", ""))),
                         posted_at=_parse_time(job.get("updated_at")),
                     )
@@ -219,7 +239,7 @@ class LeverSource:
                 self.name,
                 {"mode": "json"},
             )
-            for job in data if isinstance(data, list) else []:
+            for job in _jobs(data):
                 categories = job.get("categories") or {}
                 location = categories.get("location")
                 offers.append(
@@ -231,7 +251,7 @@ class LeverSource:
                         location=location,
                         remote=job.get("workplaceType") == "remote"
                         or "remote" in (location or "").lower(),
-                        url=job.get("hostedUrl"),
+                        url=web_url(job.get("hostedUrl")),
                         description=plain_text(str(job.get("descriptionPlain", ""))),
                         posted_at=_parse_time(job.get("createdAt")),
                     )
@@ -261,7 +281,7 @@ class AdzunaSource:
             "https://api.adzuna.com/v1/api/jobs/es/search/1", self.name, self._params
         )
         offers: list[RawOffer] = []
-        for job in data.get("results", []) if isinstance(data, dict) else []:
+        for job in _jobs(data.get("results") if isinstance(data, dict) else None):
             location = (job.get("location") or {}).get("display_name")
             offers.append(
                 RawOffer(
@@ -274,7 +294,7 @@ class AdzunaSource:
                     location=location,
                     remote="remote"
                     in plain_text(str(job.get("description", ""))).lower(),
-                    url=job.get("redirect_url"),
+                    url=web_url(job.get("redirect_url")),
                     description=plain_text(str(job.get("description", ""))),
                     posted_at=_parse_time(job.get("created")),
                 )
@@ -283,7 +303,9 @@ class AdzunaSource:
 
 
 def _csv(value: str | None) -> list[str]:
-    return [v.strip() for v in (value or "").split(",") if v.strip()]
+    """Comma-separated slugs; anything that isn't a plain slug is dropped."""
+    slugs = [v.strip().lower() for v in (value or "").split(",")]
+    return [s for s in slugs if _SLUG.match(s)]
 
 
 def configured_offer_sources(search_terms: list[str]) -> list[OfferSource]:

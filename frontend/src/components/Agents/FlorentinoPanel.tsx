@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import {
   AgentsService,
@@ -40,6 +40,11 @@ export function toList(value: string): string[] {
   ]
 }
 
+export function clampScore(value: string): number {
+  const n = Number.parseInt(value, 10)
+  return Number.isNaN(n) ? 50 : Math.min(100, Math.max(0, n))
+}
+
 export function explanationOf(offer: Pick<JobOfferPublic, "fit_explanation">) {
   const raw = offer.fit_explanation as Record<string, unknown>
   const strings = (key: string) =>
@@ -55,34 +60,44 @@ export function explanationOf(offer: Pick<JobOfferPublic, "fit_explanation">) {
   }
 }
 
+function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm text-destructive">Couldn't load {what}.</p>
+      <Button variant="outline" className="min-h-11" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  )
+}
+
 function ProfileForm() {
-  const queryClient = useQueryClient()
-  const { showSuccessToast, showErrorToast } = useCustomToast()
-  const { data } = useQuery({
+  const query = useQuery({
     queryKey: ["florentino", "profile"],
     queryFn: async () => (await AgentsService.readProfile()).data,
   })
+  if (query.isPending) return <Skeleton className="h-48 w-full" />
+  if (query.isError)
+    return (
+      <LoadError what="your requirements" onRetry={() => query.refetch()} />
+    )
+  // Keyed by the saved values: a background refetch with the same values
+  // never resets what the owner is typing; a save remounts with the result.
+  return <ProfileFields key={JSON.stringify(query.data)} profile={query.data} />
+}
+
+function ProfileFields({ profile }: { profile: RequirementsProfile }) {
+  const queryClient = useQueryClient()
+  const { showSuccessToast, showErrorToast } = useCustomToast()
   const [fields, setFields] = useState({
-    roles: "",
-    locations: "",
-    keywords: "",
-    excluded: "",
-    seniority: "junior",
-    remote: true,
-    minScore: 50,
+    roles: profile.roles?.join(", ") ?? "",
+    locations: profile.locations?.join(", ") ?? "",
+    keywords: profile.keywords?.join(", ") ?? "",
+    excluded: profile.excluded_companies?.join(", ") ?? "",
+    seniority: (profile.seniority ?? "junior") as string,
+    remote: profile.remote_ok ?? true,
+    minScore: String(profile.min_score ?? 50),
   })
-  useEffect(() => {
-    if (!data) return
-    setFields({
-      roles: data.roles?.join(", ") ?? "",
-      locations: data.locations?.join(", ") ?? "",
-      keywords: data.keywords?.join(", ") ?? "",
-      excluded: data.excluded_companies?.join(", ") ?? "",
-      seniority: data.seniority ?? "junior",
-      remote: data.remote_ok ?? true,
-      minScore: data.min_score ?? 50,
-    })
-  }, [data])
   const save = useMutation({
     mutationFn: (body: RequirementsProfile) =>
       AgentsService.updateProfile({ body }),
@@ -91,7 +106,6 @@ function ProfileForm() {
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["florentino", "profile"] }),
   })
-  if (!data) return <Skeleton className="h-48 w-full" />
 
   const text = (
     key: "roles" | "locations" | "keywords" | "excluded",
@@ -124,7 +138,7 @@ function ProfileForm() {
           excluded_companies: toList(fields.excluded),
           seniority: fields.seniority as RequirementsProfile["seniority"],
           remote_ok: fields.remote,
-          min_score: fields.minScore,
+          min_score: clampScore(fields.minScore),
         })
       }}
     >
@@ -154,17 +168,15 @@ function ProfileForm() {
         </label>
         <Input
           id="profile-min-score"
-          type="number"
-          min={0}
-          max={100}
+          inputMode="numeric"
           value={fields.minScore}
           onChange={(event) =>
+            setFields({ ...fields, minScore: event.target.value })
+          }
+          onBlur={() =>
             setFields({
               ...fields,
-              minScore: Math.min(
-                100,
-                Math.max(0, Number(event.target.value) || 0),
-              ),
+              minScore: String(clampScore(fields.minScore)),
             })
           }
         />
@@ -196,7 +208,10 @@ function CvSection() {
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const [text, setText] = useState("")
   const [filename, setFilename] = useState("cv.txt")
-  const { data, isPending } = useQuery({
+  // Bumped after an upload to clear the file input (same file can be re-picked).
+  const [fileInputKey, setFileInputKey] = useState(0)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const query = useQuery({
     queryKey: ["florentino", "cv"],
     queryFn: async () => (await AgentsService.readCv()).data,
   })
@@ -208,16 +223,25 @@ function CvSection() {
     onSuccess: () => {
       showSuccessToast("CV saved")
       setText("")
+      setFilename("cv.txt")
+      setFileInputKey((k) => k + 1)
     },
     onError: handleError.bind(showErrorToast),
     onSettled: invalidate,
   })
   const remove = useMutation({
     mutationFn: () => AgentsService.deleteCv(),
-    onSuccess: () => showSuccessToast("CV deleted"),
+    onSuccess: () => {
+      showSuccessToast("CV deleted")
+      setConfirmDelete(false)
+    },
     onError: handleError.bind(showErrorToast),
     onSettled: invalidate,
   })
+
+  if (query.isError)
+    return <LoadError what="your CV's status" onRetry={() => query.refetch()} />
+  const data = query.data
 
   return (
     <div className="flex flex-col gap-3">
@@ -225,7 +249,7 @@ function CvSection() {
         Plain text only. It's stored in Nexo's database, used only to score
         offers on this server, and never shown again or sent to any model.
       </p>
-      {isPending ? (
+      {query.isPending ? (
         <Skeleton className="h-6 w-48" />
       ) : data ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -233,14 +257,33 @@ function CvSection() {
             {data.filename} · {data.characters} characters · uploaded{" "}
             {formatRelativeTime(data.uploaded_at)}
           </span>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            onClick={() => remove.mutate()}
-            disabled={remove.isPending}
-          >
-            Delete CV
-          </Button>
+          {confirmDelete ? (
+            <>
+              <Button
+                variant="destructive"
+                className="min-h-11"
+                onClick={() => remove.mutate()}
+                disabled={remove.isPending}
+              >
+                Confirm delete
+              </Button>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete CV
+            </Button>
+          )}
         </div>
       ) : (
         <p className="text-sm" data-testid="cv-status">
@@ -250,6 +293,7 @@ function CvSection() {
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Load a .txt or .md file</span>
         <input
+          key={fileInputKey}
           type="file"
           accept=".txt,.md,text/plain,text/markdown"
           className="min-h-11 text-sm"
@@ -271,9 +315,14 @@ function CvSection() {
           className="rounded-md border bg-background p-3"
         />
       </label>
+      {data && (
+        <p className="text-xs text-muted-foreground">
+          Saving replaces the CV you uploaded before.
+        </p>
+      )}
       <Button
         className="min-h-11 self-start"
-        disabled={!text.trim() || upload.isPending}
+        disabled={!text.trim() || upload.isPending || query.isPending}
         onClick={() => upload.mutate()}
       >
         {data ? "Replace CV" : "Save CV"}
@@ -296,6 +345,7 @@ function OfferRow({ offer }: { offer: JobOfferPublic }) {
         path: { offer_id: offer.id },
         body: { status },
       }),
+    onSuccess: (_data, status) => showSuccessToast(`Offer ${status}`),
     onError: handleError.bind(showErrorToast),
     onSettled: invalidate,
   })

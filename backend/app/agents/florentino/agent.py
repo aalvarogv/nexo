@@ -51,6 +51,7 @@ UPDATE_APPLICATION_STATUS = "update_application_status"
 NOTIFY_FOLLOW_UP = "notify_follow_up"
 
 JOB_MAIL_EVENT = "job_mail"
+MAX_STATUS_PROPOSALS_PER_RUN = 20
 # Each company is one request to the news source; a run never does more.
 MAX_NEWS_COMPANIES_PER_RUN = 5
 
@@ -114,13 +115,17 @@ def _job_mail_updates(
             )
             if match is None or new_status is None:
                 unmatched += 1
+            elif proposed >= MAX_STATUS_PROPOSALS_PER_RUN:
+                unmatched += 1
             elif status_rules.is_forward_move(match.status, new_status):
                 propose_action(
                     session,
                     agent,
                     run,
                     UPDATE_APPLICATION_STATUS,
-                    f"Mark {match.role} at {match.company} as {new_status}",
+                    # The sender is shown so the owner can spot a spoofed From.
+                    f"Mark {match.role} at {match.company} as {new_status} "
+                    f"(mail from {sender[:120]})",
                     payload={"application_id": str(match.id), "status": new_status},
                 )
                 proposed += 1

@@ -38,3 +38,8 @@ def test_only_forward_moves_are_proposed() -> None:
     assert not is_forward_move("offer", "rejected")
     assert not is_forward_move("rejected", "interview")
     assert not is_forward_move("applied", "applied")
+
+
+def test_the_display_name_never_decides_the_domain() -> None:
+    assert not domain_matches('"hr@acme.example" <x@evil.example>', "acme.example")
+    assert domain_matches('"Evil" <hr@acme.example>', "acme.example")

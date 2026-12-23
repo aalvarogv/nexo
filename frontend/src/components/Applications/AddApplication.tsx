@@ -90,7 +90,13 @@ export function AddApplication() {
     })
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        setIsOpen(open)
+        if (!open) form.reset()
+      }}
+    >
       <DialogTrigger asChild>
         <Button className="min-h-11">
           <Plus className="mr-2" />
@@ -132,11 +138,19 @@ export function AddApplication() {
             ))}
             <DialogFooter>
               <DialogClose asChild>
-                <Button variant="outline" disabled={mutation.isPending}>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={mutation.isPending}
+                >
                   Cancel
                 </Button>
               </DialogClose>
-              <LoadingButton type="submit" loading={mutation.isPending}>
+              <LoadingButton
+                type="submit"
+                className="min-h-11"
+                loading={mutation.isPending}
+              >
                 Save
               </LoadingButton>
             </DialogFooter>

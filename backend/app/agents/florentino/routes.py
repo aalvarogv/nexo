@@ -11,6 +11,7 @@ from sqlmodel import col, func, select
 
 from app.agents.florentino.news import WINDOW_DAYS
 from app.agents.florentino.prep import build_prep_pack
+from app.agents.florentino.sources import web_url
 from app.agents.florentino.store import CV_MAX_CHARS, news_for
 from app.agents.models import (
     APPLICATION_STATUSES,
@@ -142,7 +143,7 @@ def track_offer(session: SessionDep, offer_id: uuid.UUID) -> Any:
         company=offer.company,
         company_domain=offer.company_domain,
         role=offer.title,
-        link=offer.url,
+        link=web_url(offer.url),
     )
     application.prep_pack = _prep_pack(session, application, offer)
     offer.status = "tracked"

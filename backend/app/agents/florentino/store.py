@@ -7,7 +7,7 @@ from sqlmodel import Session, col, delete, select
 
 from app.agents.florentino.matching import Match, Profile, match_offer
 from app.agents.florentino.news import NewsPoint, company_key
-from app.agents.florentino.sources import RawOffer
+from app.agents.florentino.sources import RawOffer, web_url
 from app.agents.models import (
     CandidateDocument,
     CompanyNewsItem,
@@ -66,7 +66,7 @@ def store_offers(
             company_domain=offer.company_domain,
             location=(offer.location or "")[:255] or None,
             remote=offer.remote,
-            url=(offer.url or "")[:1000] or None,
+            url=web_url(offer.url),
             description=offer.description,
             posted_at=offer.posted_at,
             fit_score=match.score,

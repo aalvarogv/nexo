@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { useState } from "react"
+import { useDeferredValue, useState } from "react"
 
 import { AgentsService, type JobApplicationPublic } from "@/client"
 import { Badge } from "@/components/ui/badge"
@@ -20,10 +20,11 @@ import {
 const PAGE_SIZE = 50
 
 function ApplicationStats() {
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["applications", "stats"],
     queryFn: async () => (await AgentsService.applicationStats()).data,
   })
+  if (isError) return null
   if (!data) return <Skeleton className="h-6 w-64" />
   return (
     <p className="text-sm text-muted-foreground">
@@ -66,14 +67,16 @@ function ApplicationRow({
 export function ApplicationList() {
   const [status, setStatus] = useState<ApplicationStatus | null>(null)
   const [company, setCompany] = useState("")
+  // Typing doesn't fire a request per keystroke.
+  const searched = useDeferredValue(company.trim())
   const query = useQuery({
-    queryKey: ["applications", { status, company }],
+    queryKey: ["applications", { status, company: searched }],
     queryFn: async () =>
       (
         await AgentsService.readApplications({
           query: {
             status: status ?? undefined,
-            company: company.trim() || undefined,
+            company: searched || undefined,
             limit: PAGE_SIZE,
           },
         })

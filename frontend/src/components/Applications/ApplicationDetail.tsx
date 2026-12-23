@@ -5,9 +5,10 @@ import {
 } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ExternalLink } from "lucide-react"
-import { useState } from "react"
+import { Suspense, useState } from "react"
 
 import { AgentsService, type JobApplicationUpdate } from "@/client"
+import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -117,7 +118,7 @@ function PrepPackSection({
   refreshing: boolean
 }) {
   const pack = readPrepPack(raw)
-  const { showSuccessToast } = useCustomToast()
+  const { showSuccessToast, showErrorToast } = useCustomToast()
   return (
     <section aria-labelledby="prep-heading" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -148,8 +149,12 @@ function PrepPackSection({
             variant="outline"
             className="min-h-11 self-start"
             onClick={async () => {
-              await navigator.clipboard.writeText(pack.coverLetter ?? "")
-              showSuccessToast("Cover letter copied")
+              try {
+                await navigator.clipboard.writeText(pack.coverLetter ?? "")
+                showSuccessToast("Cover letter copied")
+              } catch {
+                showErrorToast("Couldn't copy: select the text instead")
+              }
             }}
           >
             Copy cover letter
@@ -162,8 +167,8 @@ function PrepPackSection({
       )}
       {pack.answers.length > 0 && (
         <dl className="flex flex-col gap-2 text-sm">
-          {pack.answers.map((a) => (
-            <div key={a.question}>
+          {pack.answers.map((a, index) => (
+            <div key={`${index}-${a.question}`}>
               <dt className="font-medium">{a.question}</dt>
               <dd className="text-muted-foreground [overflow-wrap:anywhere]">
                 {a.answer}
@@ -188,6 +193,70 @@ function PrepPackSection({
   )
 }
 
+function StatusForm({
+  status: savedStatus,
+  notes: savedNotes,
+  saving,
+  onSave,
+}: {
+  status: string
+  notes: string
+  saving: boolean
+  onSave: (body: JobApplicationUpdate) => void
+}) {
+  const [status, setStatus] = useState(savedStatus)
+  const [notes, setNotes] = useState(savedNotes)
+  const dirty = status !== savedStatus || notes !== savedNotes
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const body: JobApplicationUpdate = {}
+        if (status !== savedStatus && isApplicationStatus(status))
+          body.status = status
+        if (notes !== savedNotes) body.notes = notes.trim() || null
+        onSave(body)
+      }}
+    >
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Status</span>
+        <select
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+          className="min-h-11 max-w-xs rounded-md border bg-background px-3"
+        >
+          {!isApplicationStatus(savedStatus) && (
+            <option value={savedStatus}>{savedStatus}</option>
+          )}
+          {APPLICATION_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Notes</span>
+        <textarea
+          value={notes}
+          maxLength={2000}
+          rows={3}
+          onChange={(event) => setNotes(event.target.value)}
+          className="rounded-md border bg-background p-3"
+        />
+      </label>
+      <Button
+        type="submit"
+        className="min-h-11 self-start"
+        disabled={saving || !dirty}
+      >
+        Save changes
+      </Button>
+    </form>
+  )
+}
+
 export function ApplicationDetail({
   applicationId,
 }: {
@@ -205,8 +274,6 @@ export function ApplicationDetail({
         })
       ).data,
   })
-  const [status, setStatus] = useState(application.status)
-  const [notes, setNotes] = useState(application.notes ?? "")
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const invalidate = () =>
@@ -235,11 +302,14 @@ export function ApplicationDetail({
         path: { application_id: applicationId },
       }),
     onSuccess: () => {
+      // Drop this application's own queries first, so nothing refetches
+      // (and 404s) on the way out.
+      queryClient.removeQueries({ queryKey: ["applications", applicationId] })
       showSuccessToast("Application deleted")
       navigate({ to: "/applications" })
+      invalidate()
     },
     onError: handleError.bind(showErrorToast),
-    onSettled: invalidate,
   })
   const link = safeHref(application.link)
 
@@ -277,50 +347,20 @@ export function ApplicationDetail({
         )}
       </div>
 
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          update.mutate({
-            status: isApplicationStatus(status) ? status : undefined,
-            notes: notes.trim() || null,
-          })
-        }}
-      >
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Status</span>
-          <select
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            className="min-h-11 max-w-xs rounded-md border bg-background px-3"
-          >
-            {APPLICATION_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Notes</span>
-          <textarea
-            value={notes}
-            maxLength={2000}
-            rows={3}
-            onChange={(event) => setNotes(event.target.value)}
-            className="rounded-md border bg-background p-3"
-          />
-        </label>
-        <Button
-          type="submit"
-          className="min-h-11 self-start"
-          disabled={update.isPending}
-        >
-          Save changes
-        </Button>
-      </form>
+      <StatusForm
+        key={application.updated_at}
+        status={application.status}
+        notes={application.notes ?? ""}
+        saving={update.isPending}
+        onSave={(body) => update.mutate(body)}
+      />
 
-      <CompanyBrief applicationId={applicationId} />
+      {/* Its own boundary: a slow or failing brief never hides the form. */}
+      <QueryErrorCard>
+        <Suspense fallback={<Skeleton className="h-32 w-full" />}>
+          <CompanyBrief applicationId={applicationId} />
+        </Suspense>
+      </QueryErrorCard>
       <PrepPackSection
         raw={application.prep_pack}
         onRefresh={() => refresh.mutate()}

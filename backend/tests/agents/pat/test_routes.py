@@ -101,6 +101,7 @@ def _payload(
     message: dict[str, object] = {
         "provider_message_id": message_id,
         "sender": "ana@example.org",
+        "subject": "Opportunity: a quick call?",
         "received_at": get_datetime_utc().isoformat(),
         "category": "jobs",
         "confidence": 0.85,

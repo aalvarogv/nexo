@@ -135,6 +135,7 @@ def test_a_worker_batch_is_stored_through_the_rules_engine(
         ProcessedMail(
             provider_message_id="<w1@example.com>",
             sender="ana@example.org",
+            subject="Thursday's meeting",
             received_at=get_datetime_utc(),
             category="scheduling",
             confidence=0.9,

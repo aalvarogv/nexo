@@ -111,26 +111,29 @@ def analyse_message(
     important_senders: frozenset[str],
     *,
     model: str | None = OLLAMA_MODEL,
-) -> tuple[Any, str]:
+) -> tuple[Any, str, int]:
     """Deterministic first; the local model only below the threshold.
-    Returns (MailAnalysis, llm_status)."""
+    Returns (MailAnalysis, llm_status, model_latency_ms — 0 when the
+    model wasn't called)."""
     analysis = classify.analyse(sender, subject, body, received_at, important_senders)
     if analysis.confidence >= classify.CONFIDENCE_THRESHOLD or model is None:
-        return analysis, "not_needed" if model is not None else "skipped"
+        return analysis, ("not_needed" if model is not None else "skipped"), 0
+    start = time.perf_counter()
     raw, _reason = ask_local_model(
         classify.build_llm_prompt(sender, subject, body, received_at.date()), model
     )
+    latency_ms = round((time.perf_counter() - start) * 1000)
     reviewed = classify.parse_llm_result(raw)
     if reviewed is None:
         # Off-contract or failed: keep the deterministic result, flagged.
-        return analysis, "failed"
+        return analysis, "failed", latency_ms
     # Dates come from the rules only: they are found verbatim in the text.
     # In the eval run the model added dates that weren't there (e.g. the
     # day the mail arrived), so its dates are not trusted.
     reviewed.dates = analysis.dates
     if not reviewed.tasks:
         reviewed.tasks = analysis.tasks
-    return reviewed, "done"
+    return reviewed, "done", latency_ms
 
 
 def draft_for(
@@ -158,6 +161,7 @@ def to_ingest_item(message: Any, analysis: Any, llm_status: str) -> dict[str, An
     return {
         "provider_message_id": message.message_id,
         "sender": classify.sender_for_storage(message.sender),
+        "subject": classify.clean_text(message.subject)[:255],
         "received_at": message.received_at.isoformat(),
         "category": analysis.category,
         "confidence": round(analysis.confidence, 3),
@@ -217,7 +221,7 @@ def run_cycle(backend: Backend, reader_factory: Any) -> dict[str, int]:
 
     items, reviewed = [], 0
     for message in fresh:
-        analysis, status = analyse_message(
+        analysis, status, _latency_ms = analyse_message(
             message.sender, message.subject, message.body, message.received_at, senders
         )
         reviewed += status == "done"
@@ -275,15 +279,18 @@ def write_approved_drafts(backend: Any, reader_factory: Any) -> int:
 
 def run_eval(model: str) -> None:
     """The eval set through the full local pipeline, deterministic-only vs
-    with `model`. Synthetic cases only; nothing is sent anywhere."""
+    with `model`. Synthetic cases only; nothing is sent anywhere. Reports
+    the model's own latency too, averaged only over the cases that
+    actually called it (most are confident enough not to)."""
     cases = _load("eval_cases")
     received = datetime.fromisoformat(cases.RECEIVED_AT)
     totals = {"deterministic": 0, model: 0}
+    latencies_ms: list[int] = []
     for case in cases.PAT_EVAL_CASES:
         spec = case["input"]
         senders = frozenset(spec.get("important_senders", []))
         for label, use_model in (("deterministic", None), (model, model)):
-            analysis, _ = analyse_message(
+            analysis, status, latency_ms = analyse_message(
                 spec["sender"],
                 spec["subject"],
                 spec["body"],
@@ -295,11 +302,21 @@ def run_eval(model: str) -> None:
                 "expected"
             ]
             totals[label] += ok
+            if label == model and status in ("done", "failed"):
+                latencies_ms.append(latency_ms)
             if label == model and not ok:
                 print(f"  miss: {case['name']} -> {analysis.category} {analysis.dates}")
     n = len(cases.PAT_EVAL_CASES)
     for label, passed in totals.items():
         print(f"{label}: {passed}/{n} ({passed / n:.0%})")
+    if latencies_ms:
+        avg = round(sum(latencies_ms) / len(latencies_ms))
+        print(
+            f"{model} latency: avg {avg} ms over {len(latencies_ms)} call(s) "
+            f"(min {min(latencies_ms)}, max {max(latencies_ms)})"
+        )
+    else:
+        print(f"{model} latency: not called (every case was confident enough)")
 
 
 def main(argv: list[str]) -> None:

@@ -68,6 +68,24 @@ def test_important_comes_from_the_owners_list_not_from_the_mail() -> None:
     )
 
 
+def test_important_senders_override_even_a_strong_competing_signal() -> None:
+    sender, subject, body = (
+        "Marta <marta@example.com>",
+        "Oferta especial: descuento y envío gratis",
+        "Rebajas de hoy, usa tu cupón antes de que acabe. Darse de baja aquí.",
+    )
+    # Without the owner's list, this content alone would win as "promotions"
+    # (two subject keywords plus the unsubscribe line) — proving the
+    # override, not just a stronger score that happens to still win.
+    unprioritised, _ = classify.classify(sender, subject, body)
+    assert unprioritised == "promotions"
+
+    prioritised, confidence = classify.classify(
+        sender, subject, body, frozenset({"marta@example.com"})
+    )
+    assert (prioritised, confidence) == ("important", 1.0)
+
+
 def test_ambiguous_mail_gets_low_confidence() -> None:
     category, confidence = classify.classify(
         "Pablo <pablo@example.net>", "Following up", "Just checking in."

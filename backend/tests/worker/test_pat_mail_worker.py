@@ -81,6 +81,7 @@ def test_only_reduced_fields_leave_the_machine(
     assert set(item) - {"draft_reply"} == {
         "provider_message_id",
         "sender",
+        "subject",
         "received_at",
         "category",
         "confidence",
@@ -90,7 +91,9 @@ def test_only_reduced_fields_leave_the_machine(
         "llm_status",
     }
     assert "SECRET-BODY-MARKER" not in item["summary"]
+    assert "SECRET-BODY-MARKER" not in item["subject"]
     assert item["sender"] == "lucia@example.org"
+    assert item["subject"] == "Chapter 2"
 
 
 def test_known_messages_are_skipped_before_any_model_call(
@@ -122,7 +125,7 @@ def test_low_confidence_mail_uses_the_model_and_keeps_rule_dates(
     }
     monkeypatch.setattr(worker, "ask_local_model", lambda *_a, **_k: (answer, None))
 
-    analysis, status = worker.analyse_message(
+    analysis, status, latency_ms = worker.analyse_message(
         "x@example.org",
         "Hi",
         "Any news? Meet on 2027-01-20.",
@@ -133,6 +136,7 @@ def test_low_confidence_mail_uses_the_model_and_keeps_rule_dates(
     assert status == "done"
     assert analysis.category == "important"
     assert analysis.dates == ["2027-01-20"]  # the model's invented date is dropped
+    assert latency_ms >= 0
 
 
 def test_an_off_contract_model_answer_keeps_the_deterministic_result(
@@ -142,7 +146,7 @@ def test_an_off_contract_model_answer_keeps_the_deterministic_result(
         worker, "ask_local_model", lambda *_a, **_k: ({"category": "urgent"}, None)
     )
 
-    analysis, status = worker.analyse_message(
+    analysis, status, _latency_ms = worker.analyse_message(
         "x@example.org",
         "Following up",
         "Just checking in.",
@@ -162,7 +166,7 @@ def test_confident_mail_never_reaches_the_model(
 
     monkeypatch.setattr(worker, "ask_local_model", _fail)
 
-    _, status = worker.analyse_message(
+    _, status, latency_ms = worker.analyse_message(
         "Shop <newsletter@shop-example.com>",
         "Weekend sale: 50% descuento",
         "Unsubscribe here.",
@@ -171,6 +175,7 @@ def test_confident_mail_never_reaches_the_model(
     )
 
     assert status == "not_needed"
+    assert latency_ms == 0
 
 
 class DraftBackend:

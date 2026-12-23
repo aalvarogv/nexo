@@ -51,6 +51,40 @@ test("shows Pat's classified mail with category and review badges", async ({
   ).toBeVisible()
 })
 
+test("shows the mail's subject above its summary", async ({ page }) => {
+  const subject = `Chapter 2 ${crypto.randomUUID().slice(0, 8)}`
+  const summary = await seedMail(page, {
+    category: "important",
+    subject,
+    summary: "Asks for the updated figures",
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "important", exact: true }).click()
+
+  const row = page.getByTestId("mail-row").filter({ hasText: summary })
+  await expect(row.getByText(subject)).toBeVisible()
+})
+
+test("saves important senders, who always classify as important", async ({
+  page,
+}) => {
+  const sender = `vip-${crypto.randomUUID().slice(0, 8)}@example.com`
+
+  await openPat(page)
+  const input = page.getByLabel("Important senders")
+  await input.fill(sender)
+  const saved = page.waitForResponse(
+    (r) => /\/agents\/[^/]+$/.test(r.url()) && r.request().method() === "PATCH",
+  )
+  await page.getByRole("button", { name: "Save" }).click()
+  expect((await saved).ok()).toBeTruthy()
+  await expect(page.getByText("Important senders saved")).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByLabel("Important senders")).toHaveValue(sender)
+})
+
 test("filters Pat's mail by category", async ({ page }) => {
   const travel = await seedMail(page, {
     category: "travel",

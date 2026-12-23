@@ -1688,6 +1688,10 @@ export type MailMessagePublic = {
      */
     sender: string;
     /**
+     * Subject
+     */
+    subject: string | null;
+    /**
      * Received At
      */
     received_at: string;
@@ -1988,6 +1992,10 @@ export type PrivateMailCreate = {
      */
     category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
     /**
+     * Subject
+     */
+    subject?: string | null;
+    /**
      * Summary
      */
     summary: string;
@@ -2105,6 +2113,10 @@ export type ProcessedMail = {
      * Sender
      */
     sender: string;
+    /**
+     * Subject
+     */
+    subject: string;
     /**
      * Received At
      */

@@ -81,6 +81,7 @@ def test_a_live_run_drafts_next_week_once_using_each_answer_once(
     db: Session, mourinho: Agent
 ) -> None:
     mourinho.mode = "live"
+    mourinho.config = {**mourinho.config, "use_target_roles": True}
     db.add(mourinho)
     db.commit()
     answer = _answer(db, "Indexes turned a 9 s query into 40 ms.", "learned")
@@ -104,6 +105,23 @@ def test_a_live_run_drafts_next_week_once_using_each_answer_once(
     assert mourinho.config["florentino_roles"] == ["Data Scientist"]
 
 
+def test_target_roles_stay_out_of_drafts_unless_opted_in(
+    db: Session, mourinho: Agent
+) -> None:
+    mourinho.mode = "live"
+    db.add(mourinho)
+    db.commit()
+    florentino = db.exec(select(Agent).where(Agent.slug == "florentino")).one()
+    publish_message(
+        db, florentino, mourinho, "target_roles", {"roles": ["Data Scientist"]}
+    )
+
+    run_agent(db, mourinho, trigger="manual")
+
+    drafts = " ".join(s.draft or "" for s in db.exec(select(ContentSlot)).all())
+    assert "Data Scientist" not in drafts and "#DataScientist" not in drafts
+
+
 @pytest.mark.usefixtures("mourinho")
 def test_checkin_routes(
     client: TestClient, superuser_token_headers: dict[str, str]
@@ -119,6 +137,10 @@ def test_checkin_routes(
     assert question["answer"] is None
     assert saved["answer"] == "Shipped it." and again["answer"] == "Shipped it."
     assert date.fromisoformat(again["day"]) == get_datetime_utc().date()
+    blank = client.put(
+        f"{URL}/checkin", headers=superuser_token_headers, json={"answer": "   "}
+    )
+    assert blank.status_code == 422
 
 
 @pytest.mark.usefixtures("mourinho")
@@ -154,6 +176,10 @@ def test_plan_routes_report_issues_after_edits(
     assert plan["week_start"] == "2027-01-11" and plan["data"][0]["issues"] == []
     assert "engagement bait" in edited["issues"] and edited["status"] == "ready"
     assert published.status_code == 422
+    cleared = client.patch(
+        f"{URL}/slots/{slot.id}", headers=superuser_token_headers, json={"status": None}
+    )
+    assert cleared.status_code == 422
 
 
 @pytest.mark.usefixtures("mourinho")

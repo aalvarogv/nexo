@@ -42,7 +42,12 @@ function SlotCard({ slot }: { slot: ContentSlotPublic }) {
   const update = useMutation({
     mutationFn: (body: ContentSlotUpdate) =>
       AgentsService.updateSlot({ path: { slot_id: slot.id }, body }),
-    onSuccess: () => showSuccessToast("Post updated"),
+    // No remount: only the saved draft is taken from the server's answer,
+    // so the link and metrics being typed survive a Mark ready or Skip.
+    onSuccess: ({ data }) => {
+      if (data) setDraft(data.draft ?? "")
+      showSuccessToast("Post updated")
+    },
     onError: handleError.bind(showErrorToast),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["mourinho", "plan"] }),
@@ -144,6 +149,10 @@ function SlotCard({ slot }: { slot: ContentSlotPublic }) {
           className="mt-2 grid gap-2 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
+            if (url.trim() && !safeHref(url.trim())) {
+              showErrorToast("Use a link starting with https://")
+              return
+            }
             update.mutate({
               status: "published",
               published_url: url.trim() || null,
@@ -235,10 +244,7 @@ function ContentPlan() {
       </p>
       <ul className="flex flex-col gap-3">
         {query.data.data.map((slot) => (
-          <SlotCard
-            key={`${slot.id}-${slot.draft ?? ""}-${slot.status}`}
-            slot={slot}
-          />
+          <SlotCard key={slot.id} slot={slot} />
         ))}
       </ul>
     </div>
@@ -290,10 +296,23 @@ function ReferencePosts() {
       >
         Save reference
       </Button>
-      {query.isError ? (
-        <p className="text-sm text-destructive">
-          Couldn't load your references.
-        </p>
+      {query.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : query.isError ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-destructive">
+            Couldn't load your references.
+          </p>
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => query.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : query.data.count === 0 ? (
+        <p className="text-sm text-muted-foreground">No reference posts yet.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {query.data?.data.map((post) => (
@@ -321,11 +340,24 @@ function ReferencePosts() {
 }
 
 function KnowledgeBase() {
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["mourinho", "knowledge"],
     queryFn: async () => (await AgentsService.readKnowledge()).data,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  if (isError)
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm text-destructive">Couldn't load the tips.</p>
+        <Button
+          variant="outline"
+          className="min-h-11"
+          onClick={() => refetch()}
+        >
+          Retry
+        </Button>
+      </div>
+    )
   if (!data) return <Skeleton className="h-24 w-full" />
   return (
     <ul className="flex flex-col gap-2 text-sm">

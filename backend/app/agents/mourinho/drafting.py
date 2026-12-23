@@ -32,8 +32,9 @@ _SETBACK_WORDS = re.compile(
 )
 
 _URL = re.compile(r"https?://\S+|www\.\S+", re.I)
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-_PHONE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")
+# Bounded quantifiers: these run on drafts the owner edits (no backtracking blow-up).
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,63}")
+_PHONE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,30}\d(?!\w)")
 _SPACE = re.compile(r"\s+")
 _BAIT = re.compile(
     r"\b(comment (yes|below)|like if|share if|tag a friend|follow me for|dale like|comenta sí)\b",

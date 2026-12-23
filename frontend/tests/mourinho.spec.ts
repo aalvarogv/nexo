@@ -6,6 +6,9 @@ test("answers the daily check-in from the Today screen", async ({ page }) => {
   await page.goto("/")
   const card = page.getByText("Check-in with Mourinho").locator("..")
   const edit = card.getByRole("button", { name: "Edit answer" })
+  const textbox = card.getByRole("textbox")
+  // Wait for the card to load before deciding: today may already be answered.
+  await expect(textbox.or(edit)).toBeVisible()
   if (await edit.isVisible()) await edit.click()
   await card.getByRole("textbox").fill(answer)
   await card.getByRole("button", { name: "Save answer" }).click()
@@ -37,15 +40,21 @@ test("shows the knowledge base with its sources and saves a reference post", asy
 test("edits a planned draft, sees the checks, and logs it as published", async ({
   page,
 }) => {
+  const topic = `Seeded topic ${crypto.randomUUID().slice(0, 8)}`
   const response = await page.request.post(
     "/api/v1/private/agents/mourinho/seed-slot",
-    { data: { draft: "A lesson I didn't expect: tests first.\n\n#Python" } },
+    {
+      data: {
+        draft: "A lesson I didn't expect: tests first.\n\n#Python",
+        topic,
+      },
+    },
   )
   expect(response.ok()).toBeTruthy()
 
   await page.goto("/agents")
   await page.getByRole("link", { name: /^Mourinho\b/ }).click()
-  const slot = page.getByTestId("slot-card").first()
+  const slot = page.getByTestId("slot-card").filter({ hasText: topic })
   await expect(
     slot.getByText("Passes the knowledge-base checks."),
   ).toBeVisible()
@@ -53,7 +62,7 @@ test("edits a planned draft, sees the checks, and logs it as published", async (
   await slot.getByLabel("Draft").fill("Like if you agree #a #b #c #d")
   await slot.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByText("Post updated")).toBeVisible()
-  const edited = page.getByTestId("slot-card").first()
+  const edited = page.getByTestId("slot-card").filter({ hasText: topic })
   await expect(edited.getByText("engagement bait")).toBeVisible()
   await expect(edited.getByText("more than 3 hashtags")).toBeVisible()
 
@@ -64,7 +73,7 @@ test("edits a planned draft, sees the checks, and logs it as published", async (
   await expect(
     page
       .getByTestId("slot-card")
-      .first()
+      .filter({ hasText: topic })
       .getByText("published", { exact: true }),
   ).toBeVisible()
 })

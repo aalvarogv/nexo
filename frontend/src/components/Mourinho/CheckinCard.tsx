@@ -22,8 +22,11 @@ function CheckinForm({ checkin }: { checkin: CheckinQuestionPublic }) {
   const [editing, setEditing] = useState(checkin.answer === null)
   const [answer, setAnswer] = useState(checkin.answer ?? "")
   const save = useMutation({
-    mutationFn: () => AgentsService.answerCheckin({ body: { answer } }),
-    onSuccess: () => {
+    mutationFn: () =>
+      AgentsService.answerCheckin({ body: { answer: answer.trim() } }),
+    onSuccess: ({ data }) => {
+      // The saved answer is shown at once, without waiting for a refetch.
+      if (data) queryClient.setQueryData(QUERY_KEY, data)
       showSuccessToast("Answer saved — Mourinho will use it for a post idea")
       setEditing(false)
     },

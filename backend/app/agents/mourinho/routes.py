@@ -116,7 +116,10 @@ def update_slot(
     slot = session.get(ContentSlot, slot_id)
     if slot is None:
         raise HTTPException(status_code=404, detail="Post not found")
-    slot.sqlmodel_update(body.model_dump(exclude_unset=True))
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("status", "") is None:  # status is never cleared
+        raise HTTPException(status_code=422, detail="status can't be null")
+    slot.sqlmodel_update(changes)
     slot.updated_at = get_datetime_utc()
     session.add(slot)
     session.commit()

@@ -27,7 +27,8 @@ def upgrade():
     sa.Column('answered_on', sa.Date(), nullable=False),
     sa.Column('used_in_slot_id', sa.Uuid(), nullable=True),
     sa.Column('created_at', sqlmodel.sql.sqltypes.UTCDateTime(), nullable=False),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('answered_on', 'question_key')
     )
     op.create_index(op.f('ix_checkin_answer_answered_on'), 'checkin_answer', ['answered_on'], unique=False)
     op.create_table('content_slot',

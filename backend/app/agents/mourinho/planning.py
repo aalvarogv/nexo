@@ -39,11 +39,17 @@ def settings_from(config: dict[str, Any]) -> tuple[int, str, list[str]]:
     ):
         time = "08:30"
     themes = [t for t in config.get("themes", []) if isinstance(t, str) and t.strip()]
-    roles = [
-        r
-        for r in config.get("florentino_roles", [])
-        if isinstance(r, str) and r.strip()
-    ]
+    # Florentino's target roles reveal that the owner is job hunting, so
+    # they only become public themes if he opts in.
+    roles = (
+        [
+            r
+            for r in config.get("florentino_roles", [])
+            if isinstance(r, str) and r.strip()
+        ]
+        if config.get("use_target_roles") is True
+        else []
+    )
     return posts, time, list(dict.fromkeys([*themes, *roles]))[:10]
 
 

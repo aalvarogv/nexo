@@ -258,7 +258,14 @@ def seed_builtin_agents(session: Session) -> None:
                     "timezone": "Europe/Madrid",
                     "cooldown_minutes": 60,
                 },
-                config={"posts_per_week": 3, "post_time": "08:30", "themes": []},
+                # use_target_roles: off until the owner opts in, since
+                # Florentino's roles reveal a job search (docs/agents/mourinho.md).
+                config={
+                    "posts_per_week": 3,
+                    "post_time": "08:30",
+                    "themes": [],
+                    "use_target_roles": False,
+                },
                 mode="dry_run",
                 # No posting action exists at all, not even a denied one.
                 autonomy={"read_inputs": 0, "store_plan": 1, "notify_plan": 2},

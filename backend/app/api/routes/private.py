@@ -359,6 +359,7 @@ _E2E_NEWS_POINTS = {
 
 class PrivateSlotCreate(BaseModel):
     draft: str = Field(max_length=3000)
+    topic: str = Field(default="Seeded topic", max_length=255)
 
 
 @router.post("/agents/mourinho/seed-slot")
@@ -369,7 +370,7 @@ def seed_slot(slot_in: PrivateSlotCreate, session: SessionDep) -> dict[str, str]
         week_start=week,
         day=week + timedelta(days=1),
         time="08:30",
-        topic="Seeded topic",
+        topic=slot_in.topic,
         format="lesson",
         source="idea",
         draft=slot_in.draft,

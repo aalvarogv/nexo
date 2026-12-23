@@ -14,8 +14,8 @@
 
 ### Inputs
 - **Daily check-in:** one question a day on the Today screen, rotating through seven (win, learned, setback, project, tool, advice, question). Answers are private, stored in `checkin_answer`, and each feeds at most one post.
-- **Target roles from Florentino:** every time the owner saves Florentino's requirements, Florentino publishes a `target_roles` message (ADR 0009). Mourinho keeps the latest roles as content themes (`config.florentino_roles`).
-- **Config:** `posts_per_week` (1–5, default 3), `post_time` (default `08:30`), `themes` (extra themes the owner sets).
+- **Target roles from Florentino:** every time the owner saves Florentino's requirements, Florentino publishes a `target_roles` message (ADR 0009). Mourinho keeps the latest roles (`config.florentino_roles`), but they only become content themes and hashtags when the owner sets `config.use_target_roles = true`. Off by default: a public post naming the role he's applying for would reveal a job search.
+- **Config:** `posts_per_week` (1–5, default 3), `post_time` (default `08:30`), `themes` (the themes the owner sets), `use_target_roles` (default `false`).
 - **Reference posts:** posts the owner pastes as style references. They are kept as notes and never copied into a draft.
 - **Knowledge base** (`knowledge.py`): eight short tips summarised from LinkedIn's published guidance, each with its source link. They were checked by hand on 2026-12-23 and are never scraped. One source is third-party reporting of LinkedIn's advice and is marked as such.
 
@@ -27,7 +27,7 @@ Not used yet: tasks (they have no completion date to say what happened this week
 3. **Draft** each slot from a template for its format:
    - **lesson:** a setback or something learned. Any answer that mentions a failure is a lesson, whichever question it answered.
    - **win**, **tip** and **question**.
-   - The answer is cleaned first: links, e-mail addresses, phone numbers, hashtags and engagement bait are removed. Hashtags come only from the themes, at most 3.
+   - The answer is cleaned first: links, e-mail addresses, phone numbers, hashtags and engagement bait are removed. This is best-effort pattern matching (an obfuscated address like "name at domain dot com" gets through), so the owner still reviews every draft. Hashtags come only from the themes, at most 3.
    - The draft always includes a `[placeholder]` for the concrete detail only the owner can add, and ends with a genuine question.
 4. **Check** each draft against the knowledge base. The checks are computed live from the current draft, including after the owner edits it:
    - at most 1,300 characters, and a first line of at most 120;

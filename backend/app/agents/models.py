@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Any, Literal, Optional, get_args
 
 from pydantic import field_validator
-from sqlalchemy import JSON, Text
+from sqlalchemy import JSON, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.models import get_datetime_utc
@@ -424,6 +424,7 @@ class CheckinAnswer(SQLModel, table=True):
     only ever becomes a draft the owner edits and posts himself."""
 
     __tablename__ = "checkin_answer"
+    __table_args__ = (UniqueConstraint("answered_on", "question_key"),)
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     question_key: str = Field(max_length=30)
@@ -887,7 +888,15 @@ class CheckinQuestionPublic(SQLModel):
 
 
 class CheckinAnswerCreate(SQLModel):
-    answer: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(max_length=1000)
+
+    @field_validator("answer")
+    @classmethod
+    def _not_blank(cls, answer: str) -> str:
+        answer = answer.strip()
+        if not answer:
+            raise ValueError("answer can't be blank")
+        return answer
 
 
 class ContentSlotPublic(SQLModel):

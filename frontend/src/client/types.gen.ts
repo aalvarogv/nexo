@@ -1983,6 +1983,10 @@ export type PrivateSlotCreate = {
      * Draft
      */
     draft: string;
+    /**
+     * Topic
+     */
+    topic?: string;
 };
 
 /**

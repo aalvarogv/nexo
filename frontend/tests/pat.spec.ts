@@ -1,0 +1,68 @@
+import { expect, type Page, test } from "@playwright/test"
+
+// Unique text per call: tests run in parallel against one database.
+async function seedMail(
+  page: Page,
+  data: Record<string, unknown>,
+): Promise<string> {
+  const summary = `${data.summary} ${crypto.randomUUID().slice(0, 8)}`
+  await page.request.post("/api/v1/private/agents/pat/seed-mail", {
+    data: { ...data, summary },
+  })
+  return summary
+}
+
+async function openPat(page: Page): Promise<void> {
+  await page.goto("/agents")
+  await page.getByRole("link", { name: /Pat/ }).click()
+  await expect(page.getByRole("heading", { name: "Pat" })).toBeVisible()
+}
+
+test("shows Pat's classified mail with category and review badges", async ({
+  page,
+}) => {
+  const jobs = await seedMail(page, {
+    category: "jobs",
+    summary: "Interview invitation for a data role",
+    dates: ["2027-01-20"],
+    tasks: ["Confirm your availability"],
+  })
+  const unsure = await seedMail(page, {
+    category: "other",
+    summary: "Vague follow-up",
+    confidence: 0.4,
+    llm_status: "failed",
+  })
+
+  await openPat(page)
+
+  const jobsRow = page.getByTestId("mail-row").filter({ hasText: jobs })
+  await expect(jobsRow.getByText("jobs", { exact: true })).toBeVisible()
+  await expect(jobsRow.getByText("2027-01-20")).toBeVisible()
+  await expect(jobsRow.getByText("Confirm your availability")).toBeVisible()
+  const unsureRow = page.getByTestId("mail-row").filter({ hasText: unsure })
+  await expect(
+    unsureRow.getByText("Low confidence · model failed"),
+  ).toBeVisible()
+})
+
+test("filters Pat's mail by category", async ({ page }) => {
+  const travel = await seedMail(page, {
+    category: "travel",
+    summary: "Train booking confirmed",
+  })
+  const promo = await seedMail(page, {
+    category: "promotions",
+    summary: "Weekend sale",
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "travel" }).click()
+
+  await expect(page.getByRole("button", { name: "travel" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(page.getByText(travel)).toBeVisible()
+  await expect(page.getByText(promo)).toHaveCount(0)
+})

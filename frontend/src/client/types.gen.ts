@@ -1334,6 +1334,36 @@ export type PrivateApprovalCreate = {
 };
 
 /**
+ * PrivateMailCreate
+ */
+export type PrivateMailCreate = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Confidence
+     */
+    confidence?: number;
+    /**
+     * Llm Status
+     */
+    llm_status?: string;
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+};
+
+/**
  * PrivateNotificationCreate
  */
 export type PrivateNotificationCreate = {
@@ -3192,3 +3222,32 @@ export type privateSeedApprovalResponses = {
      */
     200: unknown;
 };
+
+export type privateSeedMailData = {
+    body: PrivateMailCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/pat/seed-mail';
+};
+
+export type privateSeedMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedMailError = privateSeedMailErrors[keyof privateSeedMailErrors];
+
+export type privateSeedMailResponses = {
+    /**
+     * Response Private-Seed Mail
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedMailResponse = privateSeedMailResponses[keyof privateSeedMailResponses];

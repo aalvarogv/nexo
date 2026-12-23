@@ -78,14 +78,21 @@ def complete_job(
     *,
     result: dict | None,
     error: str | None,
-) -> None:
+) -> bool:
+    """Returns False if the backend no longer considers this job ours:
+    its lease ran out (e.g. the machine slept mid-job) and it was put back
+    in the queue or failed. That's expected, not a crash — the result is
+    simply discarded and the job runs again from the queue."""
     response = httpx.post(
         f"{backend_url}/api/v1/agents/llm-jobs/{job_id}/complete",
         headers=headers,
         json={"result": result, "error": error},
         timeout=30,
     )
+    if response.status_code == 409:
+        return False
     response.raise_for_status()
+    return True
 
 
 def main() -> None:
@@ -103,7 +110,11 @@ def main() -> None:
             continue
         print(f"claimed job {job['id']}")
         result, error = run_on_ollama(job["prompt"], job["response_schema"])
-        complete_job(backend_url, headers, job["id"], result=result, error=error)
+        if not complete_job(
+            backend_url, headers, job["id"], result=result, error=error
+        ):
+            print(f"job {job['id']} was reclaimed (lease expired); result discarded")
+            continue
         print(f"completed job {job['id']}" + (f" (failed: {error})" if error else ""))
 
 

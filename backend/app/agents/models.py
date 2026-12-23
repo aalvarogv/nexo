@@ -230,6 +230,9 @@ class LlmJob(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_datetime_utc)
     claimed_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
+    # How many claims of this job expired without a completion (its
+    # worker died mid-job); see app.agents.core.llm.reclaim_stale_llm_jobs.
+    attempts: int = Field(default=0)
 
 
 class EvalCase(SQLModel, table=True):

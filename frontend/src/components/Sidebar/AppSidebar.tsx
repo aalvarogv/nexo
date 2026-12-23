@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
+import { pluralize } from "@/lib/plural"
 import { type Item, Main } from "./Main"
 import { User } from "./User"
 
@@ -28,7 +29,7 @@ export function AppSidebar() {
       ? {
           ...item,
           badge: pendingApprovals,
-          badgeLabel: `${pendingApprovals} pending approvals`,
+          badgeLabel: pluralize(pendingApprovals, "pending approval"),
         }
       : item,
   )

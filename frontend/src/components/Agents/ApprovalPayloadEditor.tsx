@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,8 +18,10 @@ import {
   type PayloadField,
   type PayloadValues,
   payloadFromValues,
+  type ServerErrors,
   valuesFromPayload,
 } from "@/lib/payloadSchema"
+import { pluralize } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 type Mode = "form" | "json"
@@ -27,50 +29,66 @@ type Mode = "form" | "json"
 type ApprovalPayloadEditorProps = {
   schema: Record<string, unknown>
   payload: Record<string, unknown> | null
-  // Field errors returned by the server (422) for the last submission.
-  serverErrors: PayloadErrors | null
+  // Errors the server returned (422) for the last submission.
+  serverErrors: ServerErrors | null
+  // Called when the owner changes something, so the parent can drop
+  // server errors that no longer apply: a field name, or null for "all".
+  onEdited: (fieldName: string | null) => void
   submitting: boolean
   onApprove: (editedPayload: Record<string, unknown>) => void
   onCancel: () => void
 }
 
+const FOCUSABLE =
+  "input:not([disabled]), textarea:not([disabled]), button[role='combobox']:not([disabled])"
+
 function FieldInput({
+  id,
   field,
   value,
   error,
   onChange,
 }: {
+  id: string
   field: PayloadField
   value: string | boolean
   error: string | undefined
   onChange: (value: string | boolean) => void
 }) {
-  const id = useId()
   const errorId = `${id}-error`
-  const describedBy = error ? errorId : undefined
+  const hintId = `${id}-hint`
+  const describedBy =
+    [error ? errorId : null, field.readOnly ? hintId : null]
+      .filter(Boolean)
+      .join(" ") || undefined
+  const common = {
+    id,
+    disabled: field.readOnly,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": describedBy,
+    "aria-required": field.required || undefined,
+  }
 
   let control: React.ReactNode
   if (field.kind === "boolean") {
     control = (
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-11 items-center gap-2">
         <Checkbox
-          id={id}
+          {...common}
           checked={value === true}
           onCheckedChange={(checked) => onChange(checked === true)}
-          aria-describedby={describedBy}
         />
         <Label htmlFor={id}>{field.title}</Label>
       </div>
     )
   } else if (field.options) {
     control = (
-      <Select value={String(value)} onValueChange={onChange}>
-        <SelectTrigger
-          id={id}
-          aria-invalid={Boolean(error)}
-          aria-describedby={describedBy}
-          className="w-full"
-        >
+      <Select
+        value={String(value)}
+        onValueChange={onChange}
+        disabled={field.readOnly}
+      >
+        <SelectTrigger {...common} className="w-full">
           <SelectValue placeholder="Choose…" />
         </SelectTrigger>
         <SelectContent>
@@ -86,15 +104,19 @@ function FieldInput({
     const numeric = field.kind === "integer" || field.kind === "number"
     control = (
       <Input
-        id={id}
+        {...common}
         type={numeric ? "number" : "text"}
-        inputMode={numeric ? "decimal" : undefined}
+        inputMode={
+          field.kind === "integer"
+            ? "numeric"
+            : field.kind === "number"
+              ? "decimal"
+              : undefined
+        }
         step={field.kind === "integer" ? 1 : undefined}
         min={field.minimum}
         max={field.maximum}
         value={String(value)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value)}
       />
     )
@@ -105,10 +127,19 @@ function FieldInput({
       {field.kind !== "boolean" && (
         <Label htmlFor={id}>
           {field.title}
-          {field.required && <span className="text-muted-foreground">*</span>}
+          {field.required && !field.readOnly && (
+            <span aria-hidden="true" className="text-muted-foreground">
+              *
+            </span>
+          )}
         </Label>
       )}
       {control}
+      {field.readOnly && (
+        <p id={hintId} className="text-xs text-muted-foreground">
+          Can't be changed
+        </p>
+      )}
       {error && (
         <p id={errorId} className="text-xs text-destructive">
           {error}
@@ -123,12 +154,14 @@ function FieldInput({
  * from the action type's payload schema by default, raw JSON as an
  * "advanced" fallback (and the only mode when the schema has field kinds
  * the form can't render). Either way the backend validates the edit
- * against the same schema before anything executes.
+ * against the same schema — read-only fields included — before anything
+ * executes.
  */
 export function ApprovalPayloadEditor({
   schema,
   payload,
   serverErrors,
+  onEdited,
   submitting,
   onApprove,
   onCancel,
@@ -141,9 +174,34 @@ export function ApprovalPayloadEditor({
   const [json, setJson] = useState(() => JSON.stringify(payload ?? {}, null, 2))
   const [localErrors, setLocalErrors] = useState<PayloadErrors>({})
   const [jsonError, setJsonError] = useState<string | null>(null)
-  const jsonId = useId()
+  const baseId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  const fieldId = (name: string) => `${baseId}-${name}`
+  const jsonId = `${baseId}-json`
+  const jsonErrorId = `${baseId}-json-error`
 
-  const errors = { ...serverErrors, ...localErrors }
+  // Move focus into the editor when it opens (the Edit button it replaced
+  // is gone), and back to the first control after switching modes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on mode change only
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+  }, [mode])
+
+  const fieldErrors: PayloadErrors = {
+    ...(serverErrors?.fields ?? {}),
+    ...localErrors,
+  }
+  const generalErrors = [
+    ...(serverErrors?.general ?? []),
+    // In JSON mode there are no fields to attach messages to.
+    ...(mode === "json"
+      ? Object.entries(serverErrors?.fields ?? {}).map(
+          ([name, msg]) => `${name}: ${msg}`,
+        )
+      : []),
+  ]
+  const invalidFieldCount =
+    mode === "form" ? Object.keys(fieldErrors).length : 0
 
   function parseJson(): Record<string, unknown> | null {
     try {
@@ -167,7 +225,7 @@ export function ApprovalPayloadEditor({
   function switchMode(next: Mode) {
     if (!fields) return
     if (next === "json") {
-      const built = payloadFromValues(fields, values)
+      const built = payloadFromValues(fields, values, payload)
       setJson(
         JSON.stringify(built.ok ? built.payload : (payload ?? {}), null, 2),
       )
@@ -185,43 +243,62 @@ export function ApprovalPayloadEditor({
     event.preventDefault()
     if (mode === "json" || !fields) {
       const parsed = parseJson()
-      if (parsed !== null) onApprove(parsed)
+      if (parsed === null) {
+        document.getElementById(jsonId)?.focus()
+        return
+      }
+      onApprove(parsed)
       return
     }
-    const built = payloadFromValues(fields, values)
+    const built = payloadFromValues(fields, values, payload)
     if (!built.ok) {
       setLocalErrors(built.errors)
+      const firstInvalid = fields.find((f) => f.name in built.errors)
+      if (firstInvalid)
+        document.getElementById(fieldId(firstInvalid.name))?.focus()
       return
     }
     setLocalErrors({})
     onApprove(built.payload)
   }
 
-  const serverErrorsWithoutField =
-    mode === "json" && serverErrors
-      ? Object.entries(serverErrors).map(([name, msg]) => `${name}: ${msg}`)
-      : []
-
   return (
     // noValidate: the browser's own constraint popups (from min/max) would
     // block submit before our inline, field-level messages could show.
     <form
+      ref={formRef}
       noValidate
       onSubmit={submit}
       aria-label="Edit payload"
       className="flex flex-col gap-3 rounded-md bg-muted/40 p-3"
     >
+      {(invalidFieldCount > 0 || generalErrors.length > 0) && (
+        <div
+          role="alert"
+          className="flex flex-col gap-1 rounded-md border border-destructive/40 p-2 text-xs text-destructive"
+        >
+          {invalidFieldCount > 0 && (
+            <p>Fix {pluralize(invalidFieldCount, "field")} below.</p>
+          )}
+          {generalErrors.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+      )}
+
       {mode === "form" && fields ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((field) => (
             <FieldInput
               key={field.name}
+              id={fieldId(field.name)}
               field={field}
               value={values[field.name] ?? ""}
-              error={errors[field.name]}
+              error={fieldErrors[field.name]}
               onChange={(value) => {
                 setValues((current) => ({ ...current, [field.name]: value }))
                 setLocalErrors(({ [field.name]: _cleared, ...rest }) => rest)
+                onEdited(field.name)
               }}
             />
           ))}
@@ -232,21 +309,24 @@ export function ApprovalPayloadEditor({
           <textarea
             id={jsonId}
             value={json}
-            onChange={(event) => setJson(event.target.value)}
+            onChange={(event) => {
+              setJson(event.target.value)
+              onEdited(null)
+            }}
             rows={6}
             spellCheck={false}
             aria-invalid={Boolean(jsonError)}
+            aria-describedby={jsonError ? jsonErrorId : undefined}
             className={cn(
               "w-full rounded-md border bg-background px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
               jsonError && "border-destructive",
             )}
           />
-          {jsonError && <p className="text-xs text-destructive">{jsonError}</p>}
-          {serverErrorsWithoutField.map((message) => (
-            <p key={message} className="text-xs text-destructive">
-              {message}
+          {jsonError && (
+            <p id={jsonErrorId} className="text-xs text-destructive">
+              {jsonError}
             </p>
-          ))}
+          )}
         </div>
       )}
 

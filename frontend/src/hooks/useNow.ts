@@ -1,13 +1,25 @@
 import { useEffect, useState } from "react"
 
-/** The current time, re-rendering every `intervalMs` while `enabled`. */
+/**
+ * The current time, re-rendering every `intervalMs` while `enabled`, and
+ * right away when the page becomes visible again (mobile browsers suspend
+ * timers in the background, so the last tick can be minutes old).
+ */
 export function useNow(intervalMs: number, enabled = true): Date {
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
     if (!enabled) return
-    const id = window.setInterval(() => setNow(new Date()), intervalMs)
-    return () => window.clearInterval(id)
+    const tick = () => setNow(new Date())
+    const id = window.setInterval(tick, intervalMs)
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
   }, [intervalMs, enabled])
 
   return now

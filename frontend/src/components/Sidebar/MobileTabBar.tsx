@@ -3,6 +3,7 @@ import { Bot, Home, ListChecks, MoreHorizontal } from "lucide-react"
 
 import { useSidebar } from "@/components/ui/sidebar"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
+import { pluralize } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 const tabs = [
@@ -42,10 +43,12 @@ export function MobileTabBar() {
               {badge > 0 && (
                 <span
                   data-testid="tab-badge-Agents"
-                  className="absolute -right-2.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground"
+                  className="absolute -right-3 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
                 >
                   <span aria-hidden="true">{badge > 9 ? "9+" : badge}</span>
-                  <span className="sr-only">{badge} pending approvals</span>
+                  <span className="sr-only">
+                    , {pluralize(badge, "pending approval")}
+                  </span>
                 </span>
               )}
             </span>

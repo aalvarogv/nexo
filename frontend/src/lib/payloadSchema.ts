@@ -19,6 +19,9 @@ export type PayloadField = {
   minLength?: number
   maxLength?: number
   format?: string
+  // Shown but never editable (e.g. the agent an action targets); the
+  // backend refuses an edit that changes it.
+  readOnly: boolean
 }
 
 export type PayloadValues = Record<string, string | boolean>
@@ -63,6 +66,7 @@ export function fieldsFromSchema(schema: unknown): PayloadField[] | null {
       minLength: optionalNumber(raw.minLength),
       maxLength: optionalNumber(raw.maxLength),
       format: typeof raw.format === "string" ? raw.format : undefined,
+      readOnly: raw.readOnly === true,
     })
   }
   return fields
@@ -85,25 +89,36 @@ export function valuesFromPayload(
   return values
 }
 
-/** Validates the form and builds the payload to send, or returns errors. */
+/**
+ * Validates the form and builds the payload to send, or returns errors.
+ * Starts from the original payload, so keys outside the schema survive and
+ * an untouched form reproduces it exactly — an optional boolean the agent
+ * never set stays absent instead of becoming `false`, and read-only fields
+ * keep their original value.
+ */
 export function payloadFromValues(
   fields: PayloadField[],
   values: PayloadValues,
+  original: Record<string, unknown> | null | undefined,
 ):
   | { ok: true; payload: Record<string, unknown> }
   | { ok: false; errors: PayloadErrors } {
-  const payload: Record<string, unknown> = {}
+  const payload: Record<string, unknown> = { ...(original ?? {}) }
   const errors: PayloadErrors = {}
 
   for (const field of fields) {
+    if (field.readOnly) continue
     const value = values[field.name]
     if (field.kind === "boolean") {
-      payload[field.name] = value === true
+      if (value === true || field.name in payload) {
+        payload[field.name] = value === true
+      }
       continue
     }
     const text = typeof value === "string" ? value.trim() : ""
     if (text === "") {
       if (field.required) errors[field.name] = "Required"
+      else delete payload[field.name]
       continue
     }
     if (field.kind === "integer" || field.kind === "number") {
@@ -165,16 +180,46 @@ export function samePayload(a: unknown, b: unknown): boolean {
   return false
 }
 
-/** Maps FastAPI/Pydantic 422 `detail` entries to per-field messages. */
-export function errorsFromServer(detail: unknown): PayloadErrors | null {
+export type ServerErrors = {
+  // Keyed by payload field name.
+  fields: PayloadErrors
+  // Anything that doesn't map to a known field (request-shape errors,
+  // unknown keys) — shown in the form's error summary, never dropped.
+  general: string[]
+}
+
+// FastAPI prefixes request-body errors with these; our own edit
+// validation reports the payload field directly.
+const LOC_PREFIXES = new Set(["body", "edited_payload"])
+
+/** Maps a 422 `detail` to field and general messages; null if unusable. */
+export function errorsFromServer(
+  detail: unknown,
+  fieldNames: string[],
+): ServerErrors | null {
+  if (typeof detail === "string") return { fields: {}, general: [detail] }
   if (!Array.isArray(detail)) return null
-  const errors: PayloadErrors = {}
+  const fields: PayloadErrors = {}
+  const general: string[] = []
   for (const entry of detail) {
-    if (!isRecord(entry) || !Array.isArray(entry.loc)) continue
-    const name = entry.loc[0]
-    if (typeof name === "string" && typeof entry.msg === "string") {
-      errors[name] = entry.msg
+    if (!isRecord(entry) || typeof entry.msg !== "string") continue
+    const loc = Array.isArray(entry.loc)
+      ? entry.loc.filter(
+          (part): part is string | number =>
+            typeof part === "string" || typeof part === "number",
+        )
+      : []
+    let start = 0
+    while (start < loc.length && LOC_PREFIXES.has(String(loc[start]))) start++
+    const name = loc[start]
+    if (typeof name === "string" && fieldNames.includes(name)) {
+      fields[name] = entry.msg
+    } else {
+      const where = loc.slice(start).join(".")
+      general.push(where ? `${where}: ${entry.msg}` : entry.msg)
     }
   }
-  return Object.keys(errors).length > 0 ? errors : null
+  return Object.keys(fields).length > 0 || general.length > 0
+    ? { fields, general }
+    : null
 }

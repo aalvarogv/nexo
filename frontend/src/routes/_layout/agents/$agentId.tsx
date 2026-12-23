@@ -8,6 +8,7 @@ import { Suspense, useState } from "react"
 
 import type { AgentRunWithSteps } from "@/client"
 import { AgentsService } from "@/client"
+import { FlorentinoPanel } from "@/components/Agents/FlorentinoPanel"
 import { PatMailList } from "@/components/Agents/PatMailList"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Badge } from "@/components/ui/badge"
@@ -237,6 +238,7 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
       </Suspense>
 
       {agent.slug === "pat" && <PatMailList />}
+      {agent.slug === "florentino" && <FlorentinoPanel />}
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div className="flex flex-col gap-2">

@@ -1790,6 +1790,28 @@ export type PrivateNotificationCreate = {
 };
 
 /**
+ * PrivateOfferCreate
+ */
+export type PrivateOfferCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Fit Score
+     */
+    fit_score?: number;
+    /**
+     * News
+     */
+    news?: Array<'layoffs' | 'acquisition' | 'funding' | 'contract'>;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -4178,3 +4200,32 @@ export type privateSeedMailResponses = {
 };
 
 export type privateSeedMailResponse = privateSeedMailResponses[keyof privateSeedMailResponses];
+
+export type privateSeedOfferData = {
+    body: PrivateOfferCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/florentino/seed-offer';
+};
+
+export type privateSeedOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedOfferError = privateSeedOfferErrors[keyof privateSeedOfferErrors];
+
+export type privateSeedOfferResponses = {
+    /**
+     * Response Private-Seed Offer
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];

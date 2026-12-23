@@ -52,7 +52,7 @@ The owner's **important senders** (`config.important_senders`, a list of address
 - One failing draft (a hostile Message-ID or subject) is reported as failed and the worker moves on; it never stops the cycle.
 
 ### Routing (as data only)
-`routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Nothing is published: Casio and Florentino don't exist yet, and Meteo is left out on purpose (trip detection is Meteo v2, Block 11). Sending the `agent_message` waits for each receiver's block (architecture.md §13). The UI shows "For Casio", never "sent to".
+`routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Since Block 9, mail routed to **Florentino** is also published to it as a `job_mail` agent message (ADR 0009) with only what Pat already stores — sender, cleaned summary, message id and date, never a body — so Florentino can propose application status updates. Nothing is published to Casio yet (Block 11), and Meteo is left out on purpose (trip detection is Meteo v2). The UI shows "For Casio", never "sent to".
 
 ### Actions and autonomy
 | Action | Level |

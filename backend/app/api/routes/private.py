@@ -9,10 +9,13 @@ from sqlmodel import select
 from app.agents.core.approvals import create_approval
 from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import get_action_executor, register_action_executor
+from app.agents.florentino.news import company_key
 from app.agents.models import (
     Agent,
     AgentRun,
     AgentRunStep,
+    CompanyNewsItem,
+    JobOffer,
     MailMessage,
     Notification,
     ProposedAction,
@@ -298,3 +301,56 @@ def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]
         session.commit()
         propose_pat_draft(session, pat, run, message, mail_in.draft)
     return {"id": str(message.id)}
+
+
+class PrivateOfferCreate(BaseModel):
+    title: str = Field(max_length=255)
+    company: str = Field(max_length=255)
+    fit_score: int = Field(default=75, ge=0, le=100)
+    # Synthetic news points for the company's brief.
+    news: list[Literal["layoffs", "acquisition", "funding", "contract"]] = Field(
+        default_factory=list, max_length=5
+    )
+
+
+@router.post("/agents/florentino/seed-offer")
+def seed_offer(offer_in: PrivateOfferCreate, session: SessionDep) -> dict[str, str]:
+    """A synthetic offer (and optional news) for e-2-e tests. A unique id
+    per call: tests run in parallel."""
+    key = uuid.uuid4().hex[:12]
+    offer = JobOffer(
+        source_key=f"e2e:{key}",
+        source="mock",
+        title=offer_in.title,
+        company=offer_in.company,
+        company_domain=f"{key}.example",
+        location="Málaga",
+        url=f"https://{key}.example/jobs/1",
+        description="Python and SQL.",
+        fit_score=offer_in.fit_score,
+        fit_explanation={"matched": ["python", "sql"], "missing": [], "reasons": []},
+    )
+    session.add(offer)
+    now = get_datetime_utc()
+    for index, category in enumerate(offer_in.news):
+        session.add(
+            CompanyNewsItem(
+                company_key=company_key(offer_in.company),
+                category=category,
+                point=_E2E_NEWS_POINTS[category],
+                headline=f"{offer_in.company} {category} headline",
+                url=f"https://news.example/{key}/{index}",
+                source_domain="news.example",
+                published_at=now - timedelta(days=index + 1),
+            )
+        )
+    session.commit()
+    return {"id": str(offer.id)}
+
+
+_E2E_NEWS_POINTS = {
+    "layoffs": "Reported job cuts — ask how the team you'd join was affected.",
+    "acquisition": "Involved in an acquisition or merger.",
+    "funding": "Raised new funding — a sign of growth plans you can ask about.",
+    "contract": "Announced a new contract or partnership.",
+}

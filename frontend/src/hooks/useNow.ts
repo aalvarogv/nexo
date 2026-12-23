@@ -11,6 +11,8 @@ export function useNow(intervalMs: number, enabled = true): Date {
   useEffect(() => {
     if (!enabled) return
     const tick = () => setNow(new Date())
+    // Catch up straight away: while disabled, `now` may have gone stale.
+    tick()
     const id = window.setInterval(tick, intervalMs)
     const onVisible = () => {
       if (document.visibilityState === "visible") tick()

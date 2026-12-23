@@ -116,9 +116,13 @@ export function payloadFromValues(
       continue
     }
     const text = typeof value === "string" ? value.trim() : ""
+    const before = payload[field.name]
     if (text === "") {
       if (field.required) errors[field.name] = "Required"
-      else delete payload[field.name]
+      // Only an actual value is cleared: an original null/absent/empty
+      // stays as it was, so an untouched form is never a phantom edit.
+      else if (before !== null && before !== undefined && before !== "")
+        delete payload[field.name]
       continue
     }
     if (field.kind === "integer" || field.kind === "number") {
@@ -156,7 +160,10 @@ export function payloadFromValues(
       errors[field.name] = `At most ${field.maxLength} characters`
       continue
     }
-    payload[field.name] = text
+    // Unchanged apart from surrounding whitespace: keep the original.
+    if (!(typeof before === "string" && before.trim() === text)) {
+      payload[field.name] = text
+    }
   }
 
   return Object.keys(errors).length > 0

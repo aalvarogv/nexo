@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -39,8 +39,23 @@ type ApprovalPayloadEditorProps = {
   onCancel: () => void
 }
 
-const FOCUSABLE =
-  "input:not([disabled]), textarea:not([disabled]), button[role='combobox']:not([disabled])"
+// iOS's numeric keypads have no minus key, so a field that may go
+// negative gets the full keyboard (with a pattern hinting the format).
+function numericInputProps(field: PayloadField): {
+  inputMode: "numeric" | "decimal" | "text"
+  pattern: string
+} {
+  const integer = field.kind === "integer"
+  if (field.minimum !== undefined && field.minimum >= 0) {
+    return integer
+      ? { inputMode: "numeric", pattern: "[0-9]*" }
+      : { inputMode: "decimal", pattern: "[0-9]*[.]?[0-9]*" }
+  }
+  return {
+    inputMode: "text",
+    pattern: integer ? "-?[0-9]*" : "-?[0-9]*[.]?[0-9]*",
+  }
+}
 
 function FieldInput({
   id,
@@ -105,17 +120,8 @@ function FieldInput({
     control = (
       <Input
         {...common}
-        type={numeric ? "number" : "text"}
-        inputMode={
-          field.kind === "integer"
-            ? "numeric"
-            : field.kind === "number"
-              ? "decimal"
-              : undefined
-        }
-        step={field.kind === "integer" ? 1 : undefined}
-        min={field.minimum}
-        max={field.maximum}
+        type="text"
+        {...(numeric ? numericInputProps(field) : {})}
         value={String(value)}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -175,30 +181,47 @@ export function ApprovalPayloadEditor({
   const [localErrors, setLocalErrors] = useState<PayloadErrors>({})
   const [jsonError, setJsonError] = useState<string | null>(null)
   const baseId = useId()
-  const formRef = useRef<HTMLFormElement>(null)
+  const [attempt, setAttempt] = useState(0)
   const fieldId = (name: string) => `${baseId}-${name}`
   const jsonId = `${baseId}-json`
   const jsonErrorId = `${baseId}-json-error`
 
   // Move focus into the editor when it opens (the Edit button it replaced
-  // is gone), and back to the first control after switching modes.
+  // is gone), and to the first control after switching modes: the first
+  // editable field by id (a querySelector could land on a Radix control's
+  // hidden input), or the JSON textarea.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on mode change only
   useEffect(() => {
-    formRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    const first =
+      mode === "form" ? fields?.find((field) => !field.readOnly) : undefined
+    document.getElementById(first ? fieldId(first.name) : jsonId)?.focus()
   }, [mode])
+
+  // A server-side rejection (422) moves focus like a client-side one does.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when new server errors arrive
+  useEffect(() => {
+    if (!serverErrors) return
+    const first =
+      mode === "form"
+        ? fields?.find((field) => field.name in serverErrors.fields)
+        : undefined
+    document.getElementById(first ? fieldId(first.name) : jsonId)?.focus()
+  }, [serverErrors])
 
   const fieldErrors: PayloadErrors = {
     ...(serverErrors?.fields ?? {}),
     ...localErrors,
   }
   const generalErrors = [
-    ...(serverErrors?.general ?? []),
-    // In JSON mode there are no fields to attach messages to.
-    ...(mode === "json"
-      ? Object.entries(serverErrors?.fields ?? {}).map(
-          ([name, msg]) => `${name}: ${msg}`,
-        )
-      : []),
+    ...new Set([
+      ...(serverErrors?.general ?? []),
+      // In JSON mode there are no fields to attach messages to.
+      ...(mode === "json"
+        ? Object.entries(serverErrors?.fields ?? {}).map(
+            ([name, msg]) => `${name}: ${msg}`,
+          )
+        : []),
+    ]),
   ]
   const invalidFieldCount =
     mode === "form" ? Object.keys(fieldErrors).length : 0
@@ -241,6 +264,7 @@ export function ApprovalPayloadEditor({
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    setAttempt((n) => n + 1)
     if (mode === "json" || !fields) {
       const parsed = parseJson()
       if (parsed === null) {
@@ -263,10 +287,9 @@ export function ApprovalPayloadEditor({
   }
 
   return (
-    // noValidate: the browser's own constraint popups (from min/max) would
-    // block submit before our inline, field-level messages could show.
+    // noValidate: the browser's own constraint popups (e.g. from a
+    // pattern) would block submit before our inline messages could show.
     <form
-      ref={formRef}
       noValidate
       onSubmit={submit}
       aria-label="Edit payload"
@@ -274,6 +297,8 @@ export function ApprovalPayloadEditor({
     >
       {(invalidFieldCount > 0 || generalErrors.length > 0) && (
         <div
+          // Remounted per attempt, so a repeat failure is announced again.
+          key={attempt}
           role="alert"
           className="flex flex-col gap-1 rounded-md border border-destructive/40 p-2 text-xs text-destructive"
         >

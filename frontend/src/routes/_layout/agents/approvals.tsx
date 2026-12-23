@@ -38,6 +38,11 @@ const searchSchema = z.object({
 })
 
 const PENDING_REFETCH_MS = 60_000
+// At zero, wait a moment before asking the server (its own clock decides),
+// and give up after a few tries — the regular poll is the fallback.
+const ZERO_REFETCH_DELAY_MS = 1500
+const MAX_ZERO_REFETCHES = 3
+const HEADING_ID = "approvals-heading"
 
 function approvalsQueryOptions(agentId: string | undefined) {
   return {
@@ -67,7 +72,9 @@ function secondsLeft(
   now: Date,
 ): number | null {
   if (approval.seconds_remaining == null) return null
-  const elapsed = Math.floor((now.getTime() - fetchedAt) / 1000)
+  // Clamped: a `now` older than the fetch (the ticker lags a refetch by up
+  // to one interval) must not count the timer back up.
+  const elapsed = Math.max(0, Math.floor((now.getTime() - fetchedAt) / 1000))
   return Math.max(0, approval.seconds_remaining - elapsed)
 }
 
@@ -96,6 +103,8 @@ function PayloadPreview({
     </div>
   )
 }
+
+type Tab = "pending" | "history"
 
 type DecideInput = {
   decision: "approved" | "rejected"
@@ -136,10 +145,13 @@ function ApprovalRow({
         body: { decision, edited_payload: editedPayload },
       }),
     onMutate: () => setServerErrors(null),
-    onSuccess: () => {
+    onSuccess: async () => {
       showSuccessToast("Approval updated")
       setEditing(false)
-      queryClient.invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+      await queryClient.invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+      // The row has moved to History (unmounting what had focus): land
+      // on the page heading rather than on nothing.
+      document.getElementById(HEADING_ID)?.focus()
     },
     onError: (err: Error) => {
       const { status, detail } = getApiError(err)
@@ -154,7 +166,9 @@ function ApprovalRow({
       if (status === 409) {
         // Decided elsewhere, expired, or failed: show what really happened.
         setEditing(false)
-        queryClient.invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+        void queryClient
+          .invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+          .then(() => document.getElementById(HEADING_ID)?.focus())
       }
     },
   })
@@ -349,42 +363,67 @@ function ApprovalsInboxContent() {
   // only once something is under an hour away (the format drops seconds
   // above that).
   const minRemaining = Math.min(
-    ...pending.map((a) => a.seconds_remaining ?? Number.POSITIVE_INFINITY),
+    ...pending.map(
+      (a) =>
+        secondsLeft(a, dataUpdatedAt, new Date()) ?? Number.POSITIVE_INFINITY,
+    ),
   )
   const now = useNow(minRemaining < 3600 ? 1000 : 30_000, pending.length > 0)
   const remainingFor = (approval: ApprovalPublic) =>
     secondsLeft(approval, dataUpdatedAt, now)
 
   // At zero, ask the server: its expiry sweep (on read) is what actually
-  // moves the row to History. Once per fetch, so a still-pending answer
-  // can't turn into a refetch loop.
+  // moves the row to History. Delayed and capped, so a server that still
+  // answers "pending" can't turn this into a request loop.
   const anyAtZero = pending.some((a) => remainingFor(a) === 0)
-  const refetchedFor = useRef<number | null>(null)
+  const zeroRefetches = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataUpdatedAt re-arms the next try after each answer
   useEffect(() => {
-    if (anyAtZero && refetchedFor.current !== dataUpdatedAt) {
-      refetchedFor.current = dataUpdatedAt
-      queryClient.invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+    if (!anyAtZero) {
+      zeroRefetches.current = 0
+      return
     }
+    if (zeroRefetches.current >= MAX_ZERO_REFETCHES) return
+    const id = window.setTimeout(() => {
+      zeroRefetches.current += 1
+      queryClient.invalidateQueries({ queryKey: APPROVALS_QUERY_KEY })
+    }, ZERO_REFETCH_DELAY_MS)
+    return () => window.clearTimeout(id)
   }, [anyAtZero, dataUpdatedAt, queryClient])
 
-  // Scroll to the linked row once per link, not every time it re-renders
-  // (e.g. after being approved it remounts in History).
+  const highlightedInHistory = history.some((a) => a.id === highlightedId)
+  const highlightedPresent = data.data.some((a) => a.id === highlightedId)
+  const linkedTab: Tab = highlightedInHistory ? "history" : "pending"
+
+  // Controlled, following the linked approval: a new link (e.g. from the
+  // bell while already here) and the linked row moving tabs (resolved,
+  // here or elsewhere) both open the tab it now lives in. Adjusted during
+  // render, not in an effect, so there's no frame on the wrong tab.
+  const [tab, setTab] = useState<Tab>(linkedTab)
+  const [followed, setFollowed] = useState({ id: highlightedId, linkedTab })
+  if (
+    highlightedId &&
+    (followed.id !== highlightedId || followed.linkedTab !== linkedTab)
+  ) {
+    setFollowed({ id: highlightedId, linkedTab })
+    setTab(linkedTab)
+  }
+
+  // Scroll to the linked row once per link and tab — also once it shows
+  // up in a later poll — not every time it re-renders.
   const scrolledTo = useRef<string | null>(null)
   useEffect(() => {
-    if (!highlightedId || scrolledTo.current === highlightedId) return
+    if (!highlightedId || !highlightedPresent) return
+    const key = `${highlightedId}:${linkedTab}`
+    if (scrolledTo.current === key) return
     const row = document.getElementById(rowElementId(highlightedId))
     if (row) {
       row.scrollIntoView({ block: "center" })
-      scrolledTo.current = highlightedId
+      scrolledTo.current = key
     }
-  }, [highlightedId])
+  }, [highlightedId, highlightedPresent, linkedTab])
 
-  const highlightedMissing =
-    highlightedId !== undefined &&
-    !data.data.some((a) => a.id === highlightedId)
-  // A notification may point at an approval resolved since — open the tab
-  // it actually lives in.
-  const highlightedInHistory = history.some((a) => a.id === highlightedId)
+  const highlightedMissing = highlightedId !== undefined && !highlightedPresent
   const agentName = data.data[0]?.agent_name ?? "this agent"
 
   return (
@@ -408,12 +447,7 @@ function ApprovalsInboxContent() {
           The approval from that notification isn't available any more.
         </p>
       )}
-      {/* Keyed by the linked approval: a new link (e.g. from the bell while
-          already on this page) re-picks the tab it lives in. */}
-      <Tabs
-        key={highlightedId ?? "none"}
-        defaultValue={highlightedInHistory ? "history" : "pending"}
-      >
+      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
         <TabsList>
           <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
           <TabsTrigger value="history">History ({history.length})</TabsTrigger>
@@ -454,7 +488,13 @@ function ApprovalsInbox() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Approvals</h1>
+          <h1
+            id={HEADING_ID}
+            tabIndex={-1}
+            className="text-2xl font-bold tracking-tight outline-none"
+          >
+            Approvals
+          </h1>
           <p className="text-muted-foreground">
             Level-3 actions waiting on your decision
           </p>

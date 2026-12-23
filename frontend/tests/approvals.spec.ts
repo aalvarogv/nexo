@@ -80,6 +80,8 @@ test("shows a pending approval and approves it", async ({ page }) => {
   // from Pending; its resolved status is checked from History instead.
   await row(page, approval_id).getByRole("button", { name: "Approve" }).click()
   await expect(row(page, approval_id)).toHaveCount(0)
+  // Focus lands on the heading, not on nothing, once the row has moved.
+  await expect(page.getByRole("heading", { name: "Approvals" })).toBeFocused()
 
   await openHistory(page)
   await expect(

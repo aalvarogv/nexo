@@ -132,6 +132,26 @@ def test_update_task(
     assert content["owner_id"] == str(task.owner_id)
 
 
+def test_completing_a_task_sets_completed_at_and_uncompleting_it_clears_it(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+
+    completed = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"is_completed": True},
+    ).json()
+    reopened = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"is_completed": False},
+    ).json()
+
+    assert completed["completed_at"] is not None
+    assert reopened["completed_at"] is None
+
+
 def test_update_task_not_found(
     client: TestClient, superuser_token_headers: dict[str, str]
 ) -> None:

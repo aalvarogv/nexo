@@ -95,6 +95,10 @@ class TaskUpdate(SQLModel):
 class Task(TaskBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    # Set/cleared by the API whenever is_completed flips; lets Mourinho
+    # (app/agents/mourinho/sources.py) pick "recently completed" tasks,
+    # which is_completed alone can't say.
+    completed_at: datetime | None = Field(default=None)
     owner_id: uuid.UUID = Field(
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
@@ -106,6 +110,7 @@ class TaskPublic(TaskBase):
     id: uuid.UUID
     owner_id: uuid.UUID
     created_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 class TasksPublic(SQLModel):

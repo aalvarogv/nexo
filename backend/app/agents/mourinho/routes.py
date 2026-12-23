@@ -82,11 +82,8 @@ def answer_checkin(session: SessionDep, body: CheckinAnswerCreate) -> Any:
     )
 
 
-def _slot_public(session: SessionDep, slot: ContentSlot) -> ContentSlotPublic:
-    source_text = slot.topic
-    if slot.source == "checkin" and slot.source_ref is not None:
-        answer = session.get(CheckinAnswer, slot.source_ref)
-        source_text = answer.answer if answer else ""
+def _slot_public(slot: ContentSlot) -> ContentSlotPublic:
+    source_text = slot.source_text or slot.topic
     return ContentSlotPublic.model_validate(
         slot, update={"issues": quality_issues(slot.draft or "", source_text)}
     )
@@ -105,7 +102,7 @@ def read_plan(session: SessionDep, week_start: date | None = None) -> Any:
         .order_by(col(ContentSlot.day), col(ContentSlot.time))
     ).all()
     return ContentPlanPublic(
-        week_start=week_start, data=[_slot_public(session, s) for s in slots]
+        week_start=week_start, data=[_slot_public(s) for s in slots]
     )
 
 
@@ -124,7 +121,7 @@ def update_slot(
     session.add(slot)
     session.commit()
     session.refresh(slot)
-    return _slot_public(session, slot)
+    return _slot_public(slot)
 
 
 @router.get("/references", response_model=ReferencePostsPublic)

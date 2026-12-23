@@ -1,10 +1,11 @@
 from collections.abc import Generator
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, delete, select
 
+from app.agents.core.llm import claim_next_llm_job
 from app.agents.core.messaging import publish_message
 from app.agents.core.runner import run_agent
 from app.agents.models import (
@@ -12,20 +13,39 @@ from app.agents.models import (
     AgentMessage,
     CheckinAnswer,
     ContentSlot,
+    PostSource,
     ReferencePost,
 )
 from app.agents.mourinho.eval_cases import MOURINHO_EVAL_CASES
 from app.agents.mourinho.evals import decide
+from app.agents.mourinho.sources import MIN_STREAK_FOR_A_POST
 from app.core.config import settings
-from app.models import get_datetime_utc
+from app.models import Habit, HabitEntry, Task, User, get_datetime_utc
 
 URL = f"{settings.API_V1_STR}/agents/mourinho"
 
 
 def _clear(db: Session) -> None:
-    for table in (ContentSlot, CheckinAnswer, ReferencePost):
+    for table in (
+        PostSource,
+        ContentSlot,
+        CheckinAnswer,
+        ReferencePost,
+        HabitEntry,
+        Habit,
+        Task,
+    ):
         db.exec(delete(table))  # type: ignore[call-overload]
     db.commit()
+
+
+# The `db` fixture is session-scoped: a job left pending by one test would
+# otherwise leak into the next (same precedent as tests/agents/core/test_llm.py).
+@pytest.fixture(autouse=True)
+def _drain_pending_llm_jobs(db: Session) -> Generator[None]:
+    yield
+    while claim_next_llm_job(db) is not None:
+        pass
 
 
 @pytest.fixture
@@ -216,3 +236,70 @@ def test_every_eval_case_passes() -> None:
     assert [
         c["name"] for c in MOURINHO_EVAL_CASES if decide(c["input"]) != c["expected"]
     ] == []
+
+
+def test_completed_tasks_and_habit_streaks_fill_slots_once_answers_run_out(
+    db: Session, mourinho: Agent
+) -> None:
+    mourinho.mode = "live"
+    mourinho.config = {**mourinho.config, "posts_per_week": 2}
+    db.add(mourinho)
+    db.commit()
+    owner = db.exec(select(User).where(User.is_superuser)).one()
+    today = get_datetime_utc().date()
+    db.add(
+        Task(
+            title="Ship the tracker",
+            owner_id=owner.id,
+            is_completed=True,
+            completed_at=get_datetime_utc(),
+        )
+    )
+    habit = Habit(name="Run", type="boolean", owner_id=owner.id)
+    db.add(habit)
+    db.commit()
+    db.refresh(habit)
+    for offset in range(MIN_STREAK_FOR_A_POST):
+        db.add(
+            HabitEntry(
+                habit_id=habit.id, date=today - timedelta(days=offset), done=True
+            )
+        )
+    db.commit()
+
+    run = run_agent(db, mourinho, trigger="manual")
+
+    slots = db.exec(select(ContentSlot).order_by(ContentSlot.day)).all()  # type: ignore[arg-type]
+    assert run.output is not None and run.output["stored"] == 2
+    assert {s.source for s in slots} == {"task", "habit_streak"}
+    assert len(db.exec(select(PostSource)).all()) == 2
+
+
+def test_llm_drafting_is_off_until_the_owner_opts_in(
+    db: Session, mourinho: Agent
+) -> None:
+    mourinho.mode = "live"
+    db.add(mourinho)
+    db.commit()
+    _answer(db, "I shipped my tracker.")
+
+    run_agent(db, mourinho, trigger="manual")
+
+    assert claim_next_llm_job(db) is None
+    slot = db.exec(select(ContentSlot)).first()
+    assert slot is not None and slot.draft_status == "template"
+
+
+def test_llm_drafting_queues_a_job_once_opted_in(db: Session, mourinho: Agent) -> None:
+    mourinho.mode = "live"
+    mourinho.config = {**mourinho.config, "llm_drafting_enabled": True}
+    db.add(mourinho)
+    db.commit()
+    _answer(db, "I shipped my tracker.")
+
+    run_agent(db, mourinho, trigger="manual")
+
+    slots = db.exec(select(ContentSlot)).all()
+    assert all(s.draft_status == "pending" for s in slots)
+    job = claim_next_llm_job(db)
+    assert job is not None and job.purpose == "mourinho_draft"

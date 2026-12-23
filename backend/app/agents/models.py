@@ -470,18 +470,47 @@ class ContentSlot(SQLModel, table=True):
     theme: str | None = Field(default=None, max_length=100)
     topic: str = Field(max_length=255)
     format: str = Field(max_length=20)
-    # checkin | idea
+    # checkin | task | habit_streak | idea
     source: str = Field(max_length=20)
     source_ref: uuid.UUID | None = Field(default=None)
+    # The text the draft (template or LLM) was built from, frozen at
+    # planning time: quality_issues()'s "no invented number" check reads
+    # this, not the live source, so a habit streak that grows afterwards
+    # can't make an old, correct draft look wrong.
+    source_text: str | None = Field(default=None, sa_type=Text)
     draft: str | None = Field(default=None, sa_type=Text)
     # planned | drafted | ready | published | skipped
     status: str = Field(default="planned", max_length=20, index=True)
+    # template | pending | enhanced | fallback — "enhanced"/"fallback" only
+    # when config.llm_drafting_enabled asked the local model for a rewrite.
+    draft_status: str = Field(default="template", max_length=20)
     published_url: str | None = Field(default=None, max_length=1000)
     impressions: int | None = None
     reactions: int | None = None
     comments: int | None = None
     created_at: datetime = Field(default_factory=get_datetime_utc)
     updated_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class PostSource(SQLModel, table=True):
+    """Marks a task or habit streak as already turned into a post, the
+    way `CheckinAnswer.used_in_slot_id` does for check-in answers — kept
+    separate because Task and Habit are shared domain models, not
+    Mourinho's own, so they don't carry a Mourinho-specific column."""
+
+    __tablename__ = "post_source"
+    __table_args__ = (UniqueConstraint("source_type", "source_id"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # task | habit_streak
+    source_type: str = Field(max_length=20)
+    # A Task's id, or f"{habit_id}:{iso_year}-W{iso_week}" for a streak —
+    # one habit can be a source again in a later week's fresh streak.
+    source_id: str = Field(max_length=64)
+    slot_id: uuid.UUID = Field(
+        foreign_key="content_slot.id", nullable=False, ondelete="CASCADE"
+    )
+    created_at: datetime = Field(default_factory=get_datetime_utc)
 
 
 class ReferencePost(SQLModel, table=True):
@@ -935,6 +964,7 @@ class ContentSlotPublic(SQLModel):
     source: str
     draft: str | None
     status: str
+    draft_status: str
     published_url: str | None
     impressions: int | None
     reactions: int | None

@@ -815,6 +815,10 @@ export type ContentSlotPublic = {
      */
     status: string;
     /**
+     * Draft Status
+     */
+    draft_status: string;
+    /**
      * Published Url
      */
     published_url: string | null;
@@ -2353,6 +2357,10 @@ export type TaskPublic = {
      * Created At
      */
     created_at?: string | null;
+    /**
+     * Completed At
+     */
+    completed_at?: string | null;
 };
 
 /**

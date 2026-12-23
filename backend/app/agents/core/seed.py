@@ -158,9 +158,17 @@ def seed_builtin_agents(session: Session) -> None:
             # the agent's config in the UI, never in code.
             config={"retention_days": 30, "important_senders": []},
             mode="dry_run",
-            autonomy={"fetch_new_mail": 0, "store_mail": 1},
+            # No send action exists at all, not even a denied one.
+            autonomy={"fetch_new_mail": 0, "store_mail": 1, "draft_reply": 3},
             limits={"running_timeout_minutes": 10},
         )
+        session.add(pat)
+        session.commit()
+
+    elif "draft_reply" not in pat.autonomy:
+        # Block 7b, for a Pat seeded before drafts existed. Level 3 is the
+        # only level drafts ever get: each one waits for the owner.
+        pat.autonomy = {**pat.autonomy, "draft_reply": 3}
         session.add(pat)
         session.commit()
 

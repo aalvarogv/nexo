@@ -78,7 +78,7 @@ def test_only_reduced_fields_leave_the_machine(
 
     item = backend.ingested[0][0]
     assert counts["stored"] == 1
-    assert set(item) == {
+    assert set(item) - {"draft_reply"} == {
         "provider_message_id",
         "sender",
         "received_at",
@@ -171,3 +171,87 @@ def test_confident_mail_never_reaches_the_model(
     )
 
     assert status == "not_needed"
+
+
+class DraftBackend:
+    def __init__(self, drafts: list[dict[str, Any]]) -> None:
+        self.drafts = drafts
+        self.reports: list[tuple[str, bool]] = []
+
+    def approved_drafts(self) -> list[dict[str, Any]]:
+        return self.drafts
+
+    def report_draft(self, mail_message_id: str, *, saved: bool) -> None:
+        self.reports.append((mail_message_id, saved))
+
+
+def test_approved_drafts_are_appended_as_replies_and_reported(
+    worker: ModuleType,
+) -> None:
+    original = _message(worker, "<orig@x>")
+    appended: list[dict[str, Any]] = []
+
+    class Reader:
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def find_by_message_id(self, message_id: str) -> Any:
+            return original if message_id == "<orig@x>" else None
+
+        def append_draft(self, **kwargs: Any) -> None:
+            appended.append(kwargs)
+
+    backend = DraftBackend(
+        [
+            {
+                "mail_message_id": "1",
+                "provider_message_id": "<orig@x>",
+                "draft_body": "Hi",
+            },
+            {
+                "mail_message_id": "2",
+                "provider_message_id": "<gone@x>",
+                "draft_body": "Hi",
+            },
+        ]
+    )
+
+    written = worker.write_approved_drafts(backend, Reader)
+
+    assert written == 1
+    assert appended == [
+        {
+            "to": "lucia@example.org",
+            "subject": "Chapter 2",
+            "body": "Hi",
+            "in_reply_to": "<orig@x>",
+        }
+    ]
+    assert backend.reports == [("1", True), ("2", False)]
+
+
+def test_bulk_mail_never_gets_a_draft(worker: ModuleType) -> None:
+    message = _message(worker, "<b@x>")
+    message.sender = "Shop <newsletter@shop-example.com>"
+    analysis = worker.classify.MailAnalysis(
+        "important", 0.9, "s", [], ["Could you buy?"]
+    )
+
+    assert worker.draft_for(message, analysis, model=None) is None
+
+
+def test_a_failed_model_draft_falls_back_to_the_template(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker, "ask_local_model", lambda *_a, **_k: (None, "timeout"))
+    message = _message(worker, "<q@x>")
+    analysis = worker.classify.MailAnalysis(
+        "important", 0.9, "s", [], ["Could you send?"]
+    )
+
+    draft = worker.draft_for(message, analysis)
+
+    assert draft == worker.classify.template_reply(message.body)

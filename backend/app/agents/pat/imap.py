@@ -185,6 +185,27 @@ class GmailImapReader:
                     messages.append(parse_message(item[1]))
         return messages
 
+    def find_by_message_id(self, message_id: str) -> ImapMessage | None:
+        """The original of a draft reply, looked up again so its subject
+        and reply-to address never had to leave this machine."""
+        status, data = self.conn.select("INBOX", readonly=True)
+        _check(status, "EXAMINE INBOX")
+        # Quoted search string; a message-id with a quote can't be searched
+        # safely, so it isn't searched at all.
+        if '"' in message_id or "\\" in message_id:
+            return None
+        status, data = self.conn.search(None, "HEADER", "Message-ID", f'"{message_id}"')
+        _check(status, "SEARCH")
+        ids = (data[0] or b"").split() if data else []
+        if not ids:
+            return None
+        status, fetched = self.conn.fetch(ids[-1].decode(), "(BODY.PEEK[])")
+        _check(status, "FETCH")
+        for item in fetched:
+            if isinstance(item, tuple) and len(item) == 2:
+                return parse_message(item[1])
+        return None
+
     def drafts_folder(self) -> str:
         """The folder flagged `\\Drafts` (RFC 6154 SPECIAL-USE), whatever
         its localised name is. Never guessed from the name."""

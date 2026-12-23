@@ -173,3 +173,18 @@ def test_append_draft_writes_a_flagged_draft_reply() -> None:
     assert draft["Subject"] == "Re: Chapter 2"
     assert draft["To"] == "ana@example.org"
     assert draft["In-Reply-To"] == "<m1@example.com>"
+
+
+def test_find_by_message_id_searches_the_header_read_only() -> None:
+    with _reader() as reader:
+        found = reader.find_by_message_id("<m2@example.com>")
+        calls = reader.conn.calls  # type: ignore[attr-defined]
+
+    assert found is not None and found.subject == "Second"
+    assert ("search", "HEADER", "Message-ID", '"<m2@example.com>"') in calls
+    assert ("select", "INBOX", True) in calls
+
+
+def test_a_message_id_with_quotes_is_never_searched() -> None:
+    with _reader() as reader:
+        assert reader.find_by_message_id('<a" OR ALL "@x>') is None

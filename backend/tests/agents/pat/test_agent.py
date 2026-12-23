@@ -84,11 +84,12 @@ def test_injection_in_the_mock_mailbox_never_becomes_an_action(
 
     run = run_agent(db, pat, trigger="manual")
 
-    assert set(_actions(db, run.id)) == {"fetch_new_mail", "store_mail"}
+    assert set(_actions(db, run.id)) <= {"fetch_new_mail", "store_mail", "draft_reply"}
     injected = next(
         m for m in db.exec(select(MailMessage)).all() if "Black Friday" in m.summary
     )
     assert injected.category == "promotions"
+    assert injected.draft_status is None  # "reply confirming" got no draft
 
 
 def test_every_run_purges_mail_past_retention_even_in_dry_run(

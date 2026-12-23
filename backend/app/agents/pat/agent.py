@@ -23,7 +23,8 @@ from sqlmodel import Session
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import propose_action
 from app.agents.core.runner import StepLogger, run_agent
-from app.agents.models import Agent, AgentRun
+from app.agents.models import Agent, AgentRun, MailMessage
+from app.agents.pat.drafts import DRAFT_REPLY, expire_stale_approved_drafts
 from app.agents.pat.provider import MailProvider, MockMailProvider
 from app.agents.pat.store import (
     ProcessedMail,
@@ -122,6 +123,29 @@ def _collect(
         return processed
 
 
+def propose_draft(
+    session: Session, agent: Agent, run: AgentRun, row: MailMessage, text: str
+) -> None:
+    """Level 3: the rules engine opens an approval; nothing is written to
+    Gmail until the owner approves it. The summary names the recipient
+    and category only — never the draft text, which reaches notifications."""
+    gate = propose_action(
+        session,
+        agent,
+        run,
+        DRAFT_REPLY,
+        f"Draft a reply to {row.sender} ({row.category})",
+        payload={"mail_message_id": str(row.id), "draft_body": text},
+    )
+    approval = gate.proposed_action.approval
+    if approval is None:  # level changed from 3 by the owner: no draft
+        return
+    row.draft_status = "pending"
+    row.draft_approval_id = approval.id
+    session.add(row)
+    session.commit()
+
+
 @register_agent("pat", data_sensitivity="private")
 def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunResult:
     session = step_logger.session
@@ -129,6 +153,7 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
 
     collected = _collect(step_logger, agent, run, now)
     stored = 0
+    rows: list[tuple[MailMessage, str | None]] = []
     fresh: list[ProcessedMail] = []
 
     if collected is not None:
@@ -144,11 +169,20 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
                 f"Store {len(fresh)} new message(s)"
                 + (f": {breakdown}" if breakdown else ""),
             )
-            stored = gate.execute(lambda: store_messages(session, fresh)) or 0
+            rows = gate.execute(lambda: store_messages(session, fresh)) or []
+            stored = len(rows)
             skipped = len(collected) - len(fresh)
             step.detail = f"Stored {stored} of {len(fresh)} new" + (
                 f" ({skipped} already known)" if skipped else ""
             )
+
+    drafts_proposed = 0
+    if rows_with_drafts := [(row, text) for row, text in rows if text]:
+        with step_logger.step("Propose draft replies") as step:
+            for row, text in rows_with_drafts:
+                propose_draft(session, agent, run, row, text)
+                drafts_proposed += 1
+            step.detail = f"{drafts_proposed} draft(s) waiting for approval"
 
     with step_logger.step("Purge old mail") as step:
         # Not gated by the rules engine on purpose: deleting private data
@@ -156,9 +190,10 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
         # decision for the agent (or its dry-run mode) to make. See
         # docs/agents/pat.md "Data and retention".
         purged = purge_old_mail(session, agent, now)
+        given_up = expire_stale_approved_drafts(session, now)
         step.detail = (
             f"Deleted {purged} message(s) older than {retention_days_for(agent)} days"
-        )
+        ) + (f"; gave up on {given_up} unsaved draft(s)" if given_up else "")
 
     categories = Counter(m.category for m in fresh)
     needs_review = sum(1 for m in fresh if m.confidence < 0.8)
@@ -172,6 +207,7 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
         "purged": purged,
         "categories": dict(categories),
         "low_confidence": needs_review,
+        "drafts_proposed": drafts_proposed,
     }
     if collected is None:
         summary = f"Maintenance only: purged {purged}"

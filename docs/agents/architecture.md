@@ -189,6 +189,8 @@ A spec listed as "(Block N)" doesn't exist yet — the row is a placeholder in t
 
 Agents don't call each other directly — they publish events and other agents subscribe, through the agent messaging system built in Block 6 (`agent_message` table, `app/agents/core/messaging.py`; see `docs/decisions/0009-agent-messaging.md`). Nothing below is live yet — no real sender or receiver exists until Block 7. This map records the intended senders, events and receivers so each block implements its half correctly.
 
+Pat already computes and stores the receiver of each mail (`mail_message.routed_to`, Block 7b) but publishes nothing until the receiving agent exists — the rows below stay "intended" until then.
+
 | Sender | Event | Receiver(s) | Built in |
 |---|---|---|---|
 | Pat | job email / job alert detected | Florentino | Block 7 (sender), Block 9 (receiver) |

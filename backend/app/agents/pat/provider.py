@@ -27,6 +27,8 @@ class RawMailMessage:
 class MailProvider(Protocol):
     def fetch_new_messages(self, since: datetime) -> list[RawMailMessage]: ...
 
+    def save_draft(self, provider_message_id: str, body: str) -> None: ...
+
 
 # (sender, subject, body, hour received). Synthetic, written to exercise
 # every category, a low-confidence case and a prompt-injection attempt.
@@ -97,8 +99,16 @@ class MockMailProvider:
     the next day brings a fresh batch — like a real inbox, without any
     real randomness or network call."""
 
+    def __init__(self) -> None:
+        # (provider_message_id, body) of every draft "saved" — kept in memory
+        # only, for tests and the mock path; nothing leaves the process.
+        self.saved_drafts: list[tuple[str, str]] = []
+
     def fetch_new_messages(self, since: datetime) -> list[RawMailMessage]:
         return self.messages_for_day(since.date())
+
+    def save_draft(self, provider_message_id: str, body: str) -> None:
+        self.saved_drafts.append((provider_message_id, body))
 
     def messages_for_day(self, day: date) -> list[RawMailMessage]:
         messages = []

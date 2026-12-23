@@ -37,19 +37,34 @@ The owner's **important senders** (`config.important_senders`, a list of address
 ### Steps (as logged in each run)
 1. Fetch new mail (mock mailbox, or "N message(s) from the local worker", or "nothing to fetch here" in worker mode).
 2. Classify and store (skipped when there's nothing to store).
-3. Purge old mail.
+3. Propose draft replies (only when a stored mail came with a draft).
+4. Purge old mail (also gives up on approved drafts the worker hasn't written within 7 days).
+
+### Draft replies (Block 7b)
+- **Who gets one:** mail classified `important` or `scheduling`, from a non-bulk sender, that asks something (a question or an extracted task). Bulk senders never do, whatever the body says.
+- **Who writes it:** the local worker — the local model with a prompt that marks the mail as data, forbids committing to anything on the owner's behalf and asks for `[placeholders]` where a decision is needed; links are stripped from the result. If the model fails, a fixed acknowledgement template (English or Spanish). The mock path uses the template.
+- **Lifecycle and where the text lives:**
+  1. *pending* — the text exists only in the approval's payload (editable in the inbox; the payload summary, which reaches notifications, only names the recipient and category).
+  2. *approved* — the executor copies it to `mail_message.draft_body`, the worker's outbox, and the approval's copies are replaced with a placeholder. In mock mode the mock provider "saves" it at once (*saved*).
+  3. The worker (`GET /agents/pat/drafts/approved`) finds the original in Gmail by its Message-ID, writes the reply with `IMAP APPEND` into the `\Drafts` folder (`\Draft` flag; never sent) and reports `POST /drafts/{id}/outcome` → *saved*, or *failed* if the original is gone. The text is wiped either way.
+  4. *rejected* / *expired* / *failed* — the text is wiped from the approval at once (a core resolution hook, see ADR 0008's consequences).
+- Dry-run proposes no drafts: nothing was stored to reply to.
+
+### Routing (as data only)
+`routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Nothing is published: Casio and Florentino don't exist yet, and Meteo is left out on purpose (trip detection is Meteo v2, Block 11). Sending the `agent_message` waits for each receiver's block (architecture.md §13). The UI shows "For Casio", never "sent to".
 
 ### Actions and autonomy
 | Action | Level |
 |---|---|
 | `fetch_new_mail` | 0 — inform only |
 | `store_mail` | 1 — act silently (dry-run simulates it) |
+| `draft_reply` | 3 — needs approval (each draft, every time) |
 | Anything else | 4 — forbidden |
 
 There is **no send action** at all, not even a denied one. Deduplication is by `provider_message_id`, so re-runs and repeated worker batches never duplicate a row.
 
 ### Notifications
-None in 7a.
+Each draft opens an approval, which notifies through the bell (and Telegram, title only — the agent's data is private). Nothing else.
 
 ### Data and retention
 - Sensitivity: **private**. Neon stores only `mail_message`: sender address, received time, category, confidence, summary (≤280), extracted dates/tasks, `llm_status`, message-id. No subject, body, recipients or attachments. The ingest schema forbids extra fields, so a worker bug that started sending a body fails with 422 instead of being silently dropped.
@@ -98,6 +113,8 @@ On the owner's machine, with Ollama running and the model pulled (`ollama pull g
 | `OLLAMA_TIMEOUT_SECONDS` | no | default 120 |
 | `PAT_LOOKBACK_DAYS` / `PAT_FETCH_LIMIT` / `PAT_POLL_MINUTES` | no | 2 / 50 / 30 |
 
+Each cycle reads new mail, then writes any drafts the owner has approved.
+
 ```bash
 uv run worker/pat_mail_worker.py          # one cycle
 uv run worker/pat_mail_worker.py --loop   # keep polling
@@ -112,10 +129,11 @@ On the backend set `PAT_MAIL_SOURCE=worker` so the scheduled run stops reading t
 - Mail older than the retention window is deleted on every run, whatever the mode.
 - A body that tells the model or the rules to reclassify it, reply or forward never changes the category and never creates an action.
 - The worker's ingest is rejected without the worker token, with a user token, with an unknown category, a long summary or any extra field.
+- Approving a draft from the inbox saves it (mock) or hands it to the worker exactly once; rejecting saves nothing; in every outcome the draft text disappears from the approval.
 - No test touches a real IMAP server, Ollama or the network.
 
 ## 6. Future improvements
 
-- Block 7b: draft replies (level 3, through the approvals inbox, written to Gmail by the worker) and routing targets as data.
+- Publish routing events once Florentino (Block 9) and Casio (Block 11) exist.
 - Run the worker unattended (login item / systemd user unit).
 - An eval "Run" button in the UI instead of the CLI.

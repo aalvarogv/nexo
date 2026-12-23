@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -15,6 +15,7 @@ from app.agents.models import (
     AgentRun,
     AgentRunStep,
     CompanyNewsItem,
+    ContentSlot,
     JobOffer,
     MailMessage,
     Notification,
@@ -354,3 +355,26 @@ _E2E_NEWS_POINTS = {
     "funding": "Raised new funding — a sign of growth plans you can ask about.",
     "contract": "Announced a new contract or partnership.",
 }
+
+
+class PrivateSlotCreate(BaseModel):
+    draft: str = Field(max_length=3000)
+
+
+@router.post("/agents/mourinho/seed-slot")
+def seed_slot(slot_in: PrivateSlotCreate, session: SessionDep) -> dict[str, str]:
+    """A planned post in a far-future week, so it is the latest plan."""
+    week = date(2099, 1, 5)
+    slot = ContentSlot(
+        week_start=week,
+        day=week + timedelta(days=1),
+        time="08:30",
+        topic="Seeded topic",
+        format="lesson",
+        source="idea",
+        draft=slot_in.draft,
+        status="drafted",
+    )
+    session.add(slot)
+    session.commit()
+    return {"id": str(slot.id)}

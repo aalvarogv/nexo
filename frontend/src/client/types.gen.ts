@@ -1976,6 +1976,16 @@ export type PrivateOfferCreate = {
 };
 
 /**
+ * PrivateSlotCreate
+ */
+export type PrivateSlotCreate = {
+    /**
+     * Draft
+     */
+    draft: string;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -4649,3 +4659,32 @@ export type privateSeedOfferResponses = {
 };
 
 export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];
+
+export type privateSeedSlotData = {
+    body: PrivateSlotCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/mourinho/seed-slot';
+};
+
+export type privateSeedSlotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedSlotError = privateSeedSlotErrors[keyof privateSeedSlotErrors];
+
+export type privateSeedSlotResponses = {
+    /**
+     * Response Private-Seed Slot
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedSlotResponse = privateSeedSlotResponses[keyof privateSeedSlotResponses];

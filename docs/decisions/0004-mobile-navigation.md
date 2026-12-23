@@ -7,7 +7,7 @@
 
 `docs/design/ui-guidelines.md` §4 already called for "a bottom tab bar with the main sections" on mobile, but it was never built — the only mobile nav so far is the shadcn `Sidebar`'s built-in behaviour: a hidden off-canvas drawer (`Sheet`) opened by tapping a hamburger button in the header.
 
-This session is adding its first brand-new top-level section (Agents, this block) and several more are planned after it (stats, habits, job applications, weekly review, calendar, mail — see `CLAUDE.md` roadmap). Deciding the mobile nav shape now, before the sidebar's item list grows further, is cheaper than retrofitting it later.
+This block adds the first brand-new top-level section (Agents) and several more are planned after it (stats, habits, job applications, weekly review, calendar, mail — see the roadmap in `README.md`). Deciding the mobile nav shape now, before the sidebar's item list grows further, is cheaper than retrofitting it later.
 
 ## Decision
 

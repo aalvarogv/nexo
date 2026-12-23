@@ -85,3 +85,12 @@ repos:
         pass_filenames: false
         language: unsupported
         files: ^frontend/package\.json$|^frontend/Dockerfile\.playwright$
+
+      # Private working notes and tool configuration stay out of the public
+      # repository (they're git-excluded locally); this catches a reference
+      # to them, or a co-author trailer, slipping into a tracked file.
+      - id: no-internal-tooling-references
+        name: no internal tooling references
+        language: pygrep
+        entry: 'CLAUDE\.md|\.claude/|Claude Code|(?i:co-authored-by)'
+        exclude: ^\.pre-commit-config\.yaml$

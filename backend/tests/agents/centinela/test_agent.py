@@ -50,7 +50,7 @@ def meteo_agent(db: Session) -> Agent:
     agent.created_at = LONG_AGO
     db.add(agent)
     # `db` is session-scoped (shared, unrolled-back, across this whole
-    # test file — see CLAUDE.md's "Deferred: e2e test isolation"): an
+    # test file — test database isolation is still deferred): an
     # earlier test's real Meteo run would otherwise leak in and decide
     # whether it still reads as stalled here.
     db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))

@@ -2,7 +2,7 @@
 
 Public data (job postings, weather classification, agent health data)
 may go to the hosted provider, synchronously. Private data (mail, health,
-the CV — CLAUDE.md §4) never does: it's queued as an `LlmJob` for the
+the CV — docs/agents/architecture.md §5) never does: it's queued as an `LlmJob` for the
 local worker instead, and `request_completion` returns `None`
 immediately — nothing in this block needs a private call to finish
 within the same run, so there's nothing to block on. See

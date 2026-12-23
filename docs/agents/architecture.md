@@ -80,7 +80,7 @@ Agents never call a model provider directly. They call `app.agents.core.llm.requ
 | Sensitivity | Routing |
 |---|---|
 | `"public"` (e.g. weather classification, agent health data) | Hosted provider (Gemini free tier), called synchronously; logged as an `llm_call` |
-| `"private"` (mail, health data, the CV — CLAUDE.md §4) | Queued as an `llm_job` for the local worker (`worker/ollama_worker.py`, `docs/decisions/0011-local-worker.md`) — the backend can't reach the owner's own machine, so nothing runs inline; `request_completion` returns `None` immediately |
+| `"private"` (mail, health data, the CV) | Queued as an `llm_job` for the local worker (`worker/ollama_worker.py`, `docs/decisions/0011-local-worker.md`) — the backend can't reach the owner's own machine, so nothing runs inline; `request_completion` returns `None` immediately |
 
 Every call that does run inline (the public path) records input tokens, output tokens, latency and provider on an `llm_call` row, read from the provider's own response metadata — never estimated. A result that fails to validate against the caller's expected Pydantic model is treated as no result, the same as a provider outage, never retried blindly into whatever text came back.
 

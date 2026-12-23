@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import col, select
 
 from app.agents.centinela.playbooks import (
@@ -47,7 +47,15 @@ class Diagnosis(BaseModel):
     reasoning: str
 
 
-@register_action_executor(PROPOSE_REENABLE)
+class ReenablePayload(BaseModel):
+    """What `propose_reenable` carries — also the contract an owner's edit
+    is validated against in the approvals inbox.
+    """
+
+    agent_id: uuid.UUID = Field(title="Agent to re-enable")
+
+
+@register_action_executor(PROPOSE_REENABLE, payload_model=ReenablePayload)
 def _execute_reenable(
     session: Any, _agent: Agent, _run: AgentRun, proposed_action: ProposedAction
 ) -> None:

@@ -1,8 +1,8 @@
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import select
 
 from app.agents.core.approvals import create_approval
@@ -177,6 +177,20 @@ class PrivateApprovalCreate(BaseModel):
     payload: dict[str, Any] | None = None
     # Negative seeds an already-expired approval (for the e2e expiry test).
     expires_in_hours: float = 24
+    # Registers `SeedEditablePayload` as the action type's payload model,
+    # so the e2e "edit before approving" path has a schema to edit against.
+    editable: bool = False
+
+
+class SeedEditablePayload(BaseModel):
+    """A stand-in payload contract covering each field kind the inbox's
+    schema-driven form renders (text, bounded integer, enum, boolean).
+    """
+
+    message: str = Field(min_length=1, max_length=200, title="Message")
+    priority: int = Field(ge=1, le=5, title="Priority")
+    channel: Literal["in_app", "telegram"] = Field(title="Channel")
+    notify: bool = Field(default=False, title="Notify")
 
 
 @router.post("/agents/{slug}/seed-approval")
@@ -196,7 +210,10 @@ def seed_approval(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     if get_action_executor(approval_in.action_type) is None:
-        register_action_executor(approval_in.action_type)(lambda *_args: None)
+        register_action_executor(
+            approval_in.action_type,
+            payload_model=SeedEditablePayload if approval_in.editable else None,
+        )(lambda *_args: None)
 
     now = get_datetime_utc()
     run = AgentRun(

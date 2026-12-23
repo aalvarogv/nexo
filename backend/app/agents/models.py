@@ -165,6 +165,12 @@ class Approval(SQLModel, table=True):
     requested_at: datetime = Field(default_factory=get_datetime_utc)
     resolved_at: datetime | None = Field(default=None)
     expires_at: datetime
+    # Audit trail for "edit before approving": the payload exactly as the
+    # agent proposed it, and the owner's edited version (None if approved
+    # or rejected untouched). `ProposedAction.payload` holds whatever was
+    # actually executed, so original vs. executed is always recoverable.
+    original_payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    edited_payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
 
     proposed_action: ProposedAction | None = Relationship(back_populates="approval")
 
@@ -372,6 +378,11 @@ class ApprovalPublic(SQLModel):
     action_type: str
     payload_summary: str | None
     payload: dict[str, Any] | None
+    original_payload: dict[str, Any] | None
+    edited_payload: dict[str, Any] | None
+    # JSON Schema of the action type's payload model; None means the
+    # payload can't be edited (no contract to validate an edit against).
+    payload_schema: dict[str, Any] | None
 
 
 class ApprovalsPublic(SQLModel):

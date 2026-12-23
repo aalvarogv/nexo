@@ -11,9 +11,14 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
+from pydantic import ValidationError
 from sqlmodel import Session, col, select
 
-from app.agents.core.executors import get_action_executor
+from app.agents.core.executors import (
+    get_action_executor,
+    get_payload_model,
+    get_payload_schema,
+)
 from app.agents.core.notifications import deliver, should_deliver_now
 from app.agents.models import (
     Agent,
@@ -39,6 +44,20 @@ class NoActionExecutorError(ValueError):
     pass
 
 
+class ApprovalExpiredError(ApprovalNotPendingError):
+    pass
+
+
+class PayloadNotEditableError(ValueError):
+    pass
+
+
+class InvalidEditedPayloadError(ValueError):
+    def __init__(self, errors: list[dict[str, Any]]) -> None:
+        super().__init__("edited payload does not match the action's schema")
+        self.errors = errors
+
+
 def create_approval(
     session: Session,
     agent: Agent,
@@ -60,6 +79,7 @@ def create_approval(
     approval = Approval(
         proposed_action_id=proposed_action.id,
         expires_at=expires_at or now + timedelta(hours=DEFAULT_APPROVAL_EXPIRY_HOURS),
+        original_payload=proposed_action.payload,
     )
     session.add(approval)
 
@@ -89,16 +109,43 @@ def expire_pending_approvals(session: Session, now: datetime | None = None) -> i
         select(Approval).where(Approval.status == "pending", Approval.expires_at <= now)
     ).all()
     for approval in expired:
-        approval.status = "expired"
-        approval.resolved_at = now
-        proposed_action = session.get(ProposedAction, approval.proposed_action_id)
-        if proposed_action is not None:
-            proposed_action.decision = "expired"
-            session.add(proposed_action)
-        session.add(approval)
+        _mark_expired(session, approval, now)
     if expired:
         session.commit()
     return len(expired)
+
+
+def _mark_expired(session: Session, approval: Approval, now: datetime) -> None:
+    approval.status = "expired"
+    approval.resolved_at = now
+    proposed_action = session.get(ProposedAction, approval.proposed_action_id)
+    if proposed_action is not None:
+        proposed_action.decision = "expired"
+        session.add(proposed_action)
+    session.add(approval)
+
+
+def _validate_edited_payload(
+    action_type: str, edited_payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Checks an owner's edit against the action type's payload model, so
+    nothing an executor wasn't written to handle can reach it. Returns the
+    normalised payload (coerced types, defaults filled in) — that, not the
+    raw edit, is what gets stored and executed.
+    """
+    model = get_payload_model(action_type)
+    if model is None:
+        raise PayloadNotEditableError(action_type)
+    try:
+        validated = model.model_validate(edited_payload)
+    except ValidationError as error:
+        raise InvalidEditedPayloadError(
+            [
+                {"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]}
+                for e in error.errors()
+            ]
+        ) from error
+    return validated.model_dump(mode="json")
 
 
 def decide_approval(
@@ -117,21 +164,33 @@ def decide_approval(
     runs *before* anything is committed — if it raises, the approval stays
     pending (nothing here is persisted), so a failed execution never looks
     like a successful one in the audit trail.
+
+    Expiry is enforced here, at decision time, not only by the lazy sweep
+    (`expire_pending_approvals`): an approval past `expires_at` is marked
+    expired and refused even if no sweep has run since it lapsed.
     """
     if decision not in ("approved", "rejected"):
         raise ValueError(f"unknown decision: {decision!r}")
     if approval.status != "pending":
         raise ApprovalNotPendingError(approval.status)
+    now = get_datetime_utc()
+    if approval.expires_at <= now:
+        _mark_expired(session, approval, now)
+        session.commit()
+        raise ApprovalExpiredError("expired")
 
     if decision == "approved":
-        if edited_payload is not None:
-            proposed_action.payload = edited_payload
+        if edited_payload is not None and edited_payload != proposed_action.payload:
+            normalised = _validate_edited_payload(
+                proposed_action.action_type, edited_payload
+            )
+            approval.edited_payload = normalised
+            proposed_action.payload = normalised
         executor = get_action_executor(proposed_action.action_type)
         if executor is None:
             raise NoActionExecutorError(proposed_action.action_type)
         executor(session, agent, run, proposed_action)
 
-    now = get_datetime_utc()
     approval.status = decision
     approval.resolved_at = now
     proposed_action.decision = decision
@@ -167,6 +226,9 @@ def build_approval_public(session: Session, approval: Approval) -> ApprovalPubli
         action_type=proposed_action.action_type,
         payload_summary=proposed_action.payload_summary,
         payload=proposed_action.payload,
+        original_payload=approval.original_payload,
+        edited_payload=approval.edited_payload,
+        payload_schema=get_payload_schema(proposed_action.action_type),
     )
 
 

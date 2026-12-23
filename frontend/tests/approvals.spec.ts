@@ -1,11 +1,19 @@
 import { expect, type Page, test } from "@playwright/test"
 
 // A unique action_type per call: the dev database isn't reset between e2e
-// runs (CLAUDE.md "Deferred: e2e test isolation"), and the backend refuses
-// to register a second executor for the same action_type.
+// runs yet (e2e test isolation is deferred), and the backend refuses to
+// register a second executor for the same action_type.
+type SeedOptions = {
+  payloadSummary?: string
+  agentSlug?: string
+  payload?: Record<string, unknown>
+  editable?: boolean
+  expiresInHours?: number
+}
+
 function seedApproval(
   page: Page,
-  options: { payloadSummary?: string; agentSlug?: string } = {},
+  options: SeedOptions = {},
 ): Promise<{ approval_id: string; actionType: string }> {
   const actionType = `test_approval_${crypto.randomUUID()}`
   return page.request
@@ -15,7 +23,9 @@ function seedApproval(
         data: {
           action_type: actionType,
           payload_summary: options.payloadSummary ?? "Needs your decision",
-          payload: { foo: "bar" },
+          payload: options.payload ?? { foo: "bar" },
+          editable: options.editable ?? false,
+          expires_in_hours: options.expiresInHours ?? 24,
         },
       },
     )
@@ -40,7 +50,7 @@ test("shows a pending approval and approves it", async ({ page }) => {
 
   await page.getByRole("tab", { name: /History/ }).click()
   const historyRow = page.getByText(actionType).locator("xpath=ancestor::li")
-  await expect(historyRow.getByText("approved")).toBeVisible()
+  await expect(historyRow.getByText("approved", { exact: true })).toBeVisible()
   await expect(historyRow.getByRole("button", { name: "Approve" })).toHaveCount(
     0,
   )
@@ -142,4 +152,145 @@ test("links from an agent's page to the inbox filtered to that agent", async ({
 
   await page.getByRole("link", { name: "Clear agent filter" }).click()
   await expect(page.getByText(centinela.actionType)).toBeVisible()
+})
+
+const EDITABLE_PAYLOAD = {
+  message: "Water the plants",
+  priority: 2,
+  channel: "in_app",
+  notify: false,
+}
+
+async function readApproval(
+  page: Page,
+  approvalId: string,
+): Promise<Record<string, unknown>> {
+  const token = await page.evaluate(() => localStorage.getItem("access_token"))
+  const response = await page.request.get("/api/v1/agents/approvals", {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const body = await response.json()
+  return body.data.find((a: { id: string }) => a.id === approvalId)
+}
+
+test("edits a payload with the form, then approves it", async ({ page }) => {
+  const { approval_id, actionType } = await seedApproval(page, {
+    editable: true,
+    payload: EDITABLE_PAYLOAD,
+  })
+
+  await page.goto("/agents/approvals")
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await row.getByRole("button", { name: "Edit" }).click()
+
+  const form = row.getByRole("form", { name: "Edit payload" })
+  await expect(form.getByLabel("Message")).toHaveValue("Water the plants")
+  await form.getByLabel("Message").fill("Water the plants twice")
+  await form.getByLabel("Priority").fill("4")
+  await form.getByRole("combobox").click()
+  await page.getByRole("option", { name: "telegram" }).click()
+  await form.getByLabel("Notify").check()
+  await form.getByRole("button", { name: "Approve with changes" }).click()
+
+  await expect(page.getByText(actionType)).toHaveCount(0)
+  await page.getByRole("tab", { name: /History/ }).click()
+  const historyRow = page.getByTestId(`approval-${approval_id}`)
+  await expect(historyRow.getByText("approved", { exact: true })).toBeVisible()
+  await expect(historyRow.getByText("edited", { exact: true })).toBeVisible()
+
+  // The executed payload is the edit; the agent's original is kept.
+  const approval = await readApproval(page, approval_id)
+  expect(approval.payload).toEqual({
+    message: "Water the plants twice",
+    priority: 4,
+    channel: "telegram",
+    notify: true,
+  })
+  expect(approval.original_payload).toEqual(EDITABLE_PAYLOAD)
+})
+
+test("blocks an out-of-range edit in the form before sending it", async ({
+  page,
+}) => {
+  const { approval_id } = await seedApproval(page, {
+    editable: true,
+    payload: EDITABLE_PAYLOAD,
+  })
+
+  await page.goto("/agents/approvals")
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await row.getByRole("button", { name: "Edit" }).click()
+  const form = row.getByRole("form", { name: "Edit payload" })
+  await form.getByLabel("Priority").fill("9")
+  await form.getByRole("button", { name: "Approve with changes" }).click()
+
+  await expect(form.getByText("Must be at most 5")).toBeVisible()
+  expect((await readApproval(page, approval_id)).status).toBe("pending")
+})
+
+test("shows the server's validation error for a raw JSON edit", async ({
+  page,
+}) => {
+  const { approval_id } = await seedApproval(page, {
+    editable: true,
+    payload: EDITABLE_PAYLOAD,
+  })
+
+  await page.goto("/agents/approvals")
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await row.getByRole("button", { name: "Edit" }).click()
+  await row.getByRole("button", { name: "Advanced: edit raw JSON" }).click()
+  await row
+    .getByLabel("Payload (JSON)")
+    .fill(JSON.stringify({ ...EDITABLE_PAYLOAD, priority: 99 }))
+  await row.getByRole("button", { name: "Approve with changes" }).click()
+
+  await expect(row.getByText(/^priority: /)).toBeVisible()
+  expect((await readApproval(page, approval_id)).status).toBe("pending")
+})
+
+test("offers no edit for an action type without a payload schema", async ({
+  page,
+}) => {
+  const { approval_id } = await seedApproval(page)
+
+  await page.goto("/agents/approvals")
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await expect(row.getByRole("button", { name: "Approve" })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Edit" })).toHaveCount(0)
+})
+
+test("shows an already-expired approval in History without actions", async ({
+  page,
+}) => {
+  const { approval_id } = await seedApproval(page, { expiresInHours: -1 })
+
+  await page.goto("/agents/approvals")
+  await page.getByRole("tab", { name: /History/ }).click()
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await expect(row.getByText("expired", { exact: true })).toBeVisible()
+  await expect(row.getByRole("button")).toHaveCount(0)
+})
+
+test("an approval that expires while open stops offering a decision", async ({
+  page,
+}) => {
+  // ~4 seconds from now.
+  const { approval_id } = await seedApproval(page, {
+    expiresInHours: 4 / 3600,
+  })
+
+  await page.goto("/agents/approvals")
+  const row = page.getByTestId(`approval-${approval_id}`)
+  await expect(row.getByText(/Expires in \d+s/)).toBeVisible()
+
+  // No reload: the countdown hits zero, the buttons go, and the refetch
+  // lets the server's expiry sweep move it to History.
+  await expect(row).toHaveCount(0, { timeout: 15_000 })
+  await page.getByRole("tab", { name: /History/ }).click()
+  await expect(
+    page
+      .getByTestId(`approval-${approval_id}`)
+      .getByText("expired", { exact: true }),
+  ).toBeVisible()
 })

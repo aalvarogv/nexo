@@ -524,6 +524,24 @@ export type ApprovalPublic = {
     payload: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Original Payload
+     */
+    original_payload: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Edited Payload
+     */
+    edited_payload: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Payload Schema
+     */
+    payload_schema: {
+        [key: string]: unknown;
+    } | null;
 };
 
 /**
@@ -1189,6 +1207,10 @@ export type PrivateApprovalCreate = {
      * Expires In Hours
      */
     expires_in_hours?: number;
+    /**
+     * Editable
+     */
+    editable?: boolean;
 };
 
 /**

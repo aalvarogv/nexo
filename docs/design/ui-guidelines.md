@@ -91,6 +91,12 @@ One agent's status at a glance, carrying its **department** colour the same way 
 ### Notification bell
 A header icon with a small unread-count badge, opening a dropdown of recent notifications (title, body, relative time). Opening it does not silently mark everything read — each notification is marked read individually (tap/click), so the badge only clears for what was actually seen.
 
+### Approvals inbox
+`/agents/approvals`: level-3 actions waiting on the owner, in **Pending** and **History** tabs. Each row shows the agent, action type, summary and when it was requested. While pending, a live countdown ("Expires in 2h 14m", exact time on hover) runs beside **Approve**, **Reject** and, only when the action type has a payload schema, **Edit**. When the countdown reaches zero the row switches to an "expired" badge immediately and drops its buttons. The server refuses late decisions anyway; the UI just stops offering them.
+- **Editing:** a form generated from the action's payload schema is the default (text, number with min/max, select for an enum, checkbox for a boolean), laid out in one column on mobile and two from `sm`. Errors are inline per field, from client checks first and then the server's own validation. "Advanced: edit raw JSON" is a secondary link-style toggle, never the default. The only submit is **Approve with changes**; an edit that changes nothing is sent as a plain approval.
+- **History:** status badge (never colour alone), an "edited" badge when the owner changed the payload, and a collapsed "Show original and approved payload" disclosure.
+- **Getting there:** every new approval creates a bell notification that opens the inbox on that row (highlighted with a ring). The **Agents** nav item (sidebar and mobile tab bar) carries a pending-count badge. An agent's detail page links to the inbox filtered to that agent, and the filter shows as a removable chip.
+
 ### Skeleton states
 Every component that loads data shows a skeleton with the same layout while loading. The deployed backend may take time to wake up, so loading states are a first-class part of the design, not an afterthought.
 

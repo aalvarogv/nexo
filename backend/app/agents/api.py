@@ -6,7 +6,9 @@ from sqlmodel import Session, col, func, select
 
 from app.agents.core.approvals import (
     ApprovalNotPendingError,
+    InvalidEditedPayloadError,
     NoActionExecutorError,
+    PayloadNotEditableError,
     build_approval_public,
     decide_approval,
     expire_pending_approvals,
@@ -200,6 +202,13 @@ def decide_approval_now(
         )
     except ApprovalNotPendingError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    except InvalidEditedPayloadError as error:
+        raise HTTPException(status_code=422, detail=error.errors) from error
+    except PayloadNotEditableError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{error} has no payload schema, so its payload can't be edited",
+        ) from error
     except NoActionExecutorError as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
     except ValueError as error:

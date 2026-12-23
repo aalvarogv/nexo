@@ -66,7 +66,7 @@ Global rules for all agents:
 - **Whitelisted tools:** an agent can only call the tools explicitly listed in its spec (`docs/agents/<agent>.md`) — never an arbitrary function the model names. Enforced in code (the agent handler), not by prompting.
 - **Dry-run mode:** new agents start in simulation, logging what they *would* do without doing it.
   - **Current status:** enforced by the rules engine (`app/agents/core/rules.py`). An agent handler never performs a side-effecting action itself — it calls `propose_action(session, agent, run, action_type, payload_summary, payload)`, which records a `ProposedAction` row and returns a `ProposedActionGate`; only `gate.execute(fn)` decides whether `fn` actually runs inline. Level 0 always executes (read-only, nothing to gate); levels 1 and 2 only execute when `agent.mode == "live"` (dry-run logs the attempt as `decision="simulated"` and never calls `fn`); level 4 never executes. An action type the agent's autonomy config doesn't mention defaults to level 4 (least privilege: silence means "not allowed"). Meteo's two actions (fetch = level 0, store = level 1) go through this gate; its `mode` is `"live"`, since it has always fetched and stored real data in practice.
-  - **Level 3 (approvals), built in Block 6** (`docs/decisions/0008-approvals.md`): creates a pending `Approval` row instead of executing `fn` inline — `fn` is never the real effect for level 3, since an approval can be decided long after the request that proposed it. The real effect lives in a separately registered **action executor** (`app/agents/core/executors.py`), which `POST /agents/approvals/{id}/decision` calls, with the (optionally edited) `ProposedAction.payload`, once approved. Expiry ("deny on expiry") is checked lazily, not by its own scheduled job — see the ADR.
+  - **Level 3 (approvals), built in Block 6** (`docs/decisions/0008-approvals.md`): creates a pending `Approval` row instead of executing `fn` inline — `fn` is never the real effect for level 3, since an approval can be decided long after the request that proposed it. The real effect lives in a separately registered **action executor** (`app/agents/core/executors.py`), which `POST /agents/approvals/{id}/decision` calls, with the (optionally edited) `ProposedAction.payload`, once approved. Expiry ("deny on expiry") is swept lazily, not by its own scheduled job, and also enforced at decision time: a late approve/reject is refused with 409. An edit is only accepted for an action type that registers a Pydantic `payload_model` with its executor, and is validated against it (422 with field errors otherwise); the approval keeps `original_payload` and `edited_payload` for the audit trail. Every new approval creates an in-app notification linking to it. See the ADR.
 - **Orphaned runs:** a run stuck in `running` past a configurable timeout (default 15 minutes) is treated as orphaned — most likely a backend restart mid-run — marked failed, and its agent freed for the next run.
 - **Atomic start:** claiming an agent to start a run is one conditional database update (`status = 'running' WHERE status != 'running'`), not a read-then-write. The deployed backend runs multiple worker processes (see ADR 0001), so two of them must never both start the same agent's run.
 - **Kill switch:** any agent can be paused instantly; pausing a department pauses all its agents.
@@ -132,11 +132,11 @@ The Agents section exposes, per agent and per department:
 | `llm_call` | id, run_id, provider, model, input_tokens, output_tokens, latency_ms, created_at |
 | `llm_job` | id, agent_id, run_id, prompt, response_schema (JSON), status (pending / claimed / done / failed), result (JSON), error, created_at, claimed_at, completed_at |
 | `proposed_action` | id, run_id, action_type, payload_summary, payload, autonomy_level, decision, executed_at |
-| `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at |
+| `approval` | id, proposed_action_id, status (pending / approved / rejected / expired), requested_at, resolved_at, expires_at, original_payload (JSON), edited_payload (JSON, null if untouched) |
 | `agent_message` | id, from_agent_id, to_agent_id, event_type, payload (JSON), created_at, consumed_at |
 | `eval_case` | id, agent_slug, name, input (JSON), expected (JSON), created_at |
 | `eval_result` | id, eval_case_id, run_at, actual (JSON), passed |
-| `notification` | id, agent_id, run_id, channel, title, body, sent_at, read_at |
+| `notification` | id, agent_id, run_id, approval_id (null unless it announces an approval), channel, title, body, sent_at, read_at |
 
 Metrics are computed from these tables (SQL views or service functions), never stored by hand.
 
@@ -147,7 +147,7 @@ Metrics are computed from these tables (SQL views or service functions), never s
 - `POST /agents/{id}/run` (manual trigger)
 - `POST /agents/trigger-due` (scheduler-token protected; runs every due agent, see §6)
 - `GET /agents/{id}/runs` · `GET /agents/runs/{run_id}` (with steps and LLM calls)
-- `GET /agents/approvals?status=pending` · `POST /agents/approvals/{id}/decision`
+- `GET /agents/approvals?status=pending&agent_id=…` · `POST /agents/approvals/{id}/decision`
 - `GET /agents/stats?period=7d` (per agent and per department)
 - Agent-specific read endpoints for their outputs (e.g. latest forecast for Meteo)
 

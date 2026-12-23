@@ -187,3 +187,57 @@ def test_decide_approval_not_found_returns_404(
         json={"decision": "approved"},
     )
     assert response.status_code == 404
+
+
+def test_decide_approval_with_an_invalid_edit_returns_422_with_field_errors(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    from pydantic import BaseModel
+
+    class _Payload(BaseModel):
+        count: int
+
+    @register_action_executor("test_api_invalid_edit", payload_model=_Payload)
+    def _execute(*_args: object) -> None:
+        pass
+
+    _agent, proposed_action = _propose_level_3(
+        db, "test_api_invalid_edit", payload={"count": 1}
+    )
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved", "edited_payload": {"count": "many"}},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["count"]
+
+
+def test_decide_approval_past_its_expiry_returns_409(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    @register_action_executor("test_api_expired_decision")
+    def _execute(*_args: object) -> None:
+        pass
+
+    _agent, proposed_action = _propose_level_3(db, "test_api_expired_decision")
+    approval = db.exec(
+        select(Approval).where(Approval.proposed_action_id == proposed_action.id)
+    ).one()
+    approval.expires_at = get_datetime_utc() - timedelta(seconds=1)
+    db.add(approval)
+    db.commit()
+
+    response = client.post(
+        f"{settings.API_V1_STR}/agents/approvals/{approval.id}/decision",
+        headers=superuser_token_headers,
+        json={"decision": "approved"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "expired"

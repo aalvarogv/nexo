@@ -1,11 +1,15 @@
 from datetime import timedelta
 
 import pytest
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app.agents.core.approvals import (
+    ApprovalExpiredError,
     ApprovalNotPendingError,
+    InvalidEditedPayloadError,
     NoActionExecutorError,
+    PayloadNotEditableError,
     build_approval_public,
     decide_approval,
     expire_pending_approvals,
@@ -16,6 +20,10 @@ from app.agents.core.rules import propose_action
 from app.agents.models import Agent, AgentRun, Approval, ProposedAction
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
+
+
+class _CountPayload(BaseModel):
+    a: int = Field(ge=0, le=10)
 
 
 def _start_run(db: Session, agent: Agent) -> AgentRun:
@@ -124,7 +132,7 @@ def test_decide_approval_with_edited_payload_passes_the_edit_to_the_executor(
 ) -> None:
     calls: list[dict] = []
 
-    @register_action_executor("test_approve_edited")
+    @register_action_executor("test_approve_edited", payload_model=_CountPayload)
     def _execute(
         _session: Session,
         _agent: Agent,
@@ -220,3 +228,148 @@ def test_list_approvals_filters_by_agent(db: Session) -> None:
 
     assert approval_a.id in ids
     assert approval_b.id not in ids
+
+
+def _propose_editable(
+    db: Session, action_type: str, calls: list[dict[str, object] | None]
+) -> tuple[Agent, AgentRun, ProposedAction, Approval]:
+    @register_action_executor(action_type, payload_model=_CountPayload)
+    def _execute(
+        _session: Session,
+        _agent: Agent,
+        _run: AgentRun,
+        proposed_action: ProposedAction,
+    ) -> None:
+        calls.append(proposed_action.payload)
+
+    agent = create_test_agent(db, mode="live", autonomy={action_type: 3})
+    run = _start_run(db, agent)
+    gate = propose_action(db, agent, run, action_type, "edit me", payload={"a": 1})
+    return (
+        agent,
+        run,
+        gate.proposed_action,
+        select_approval_for(db, gate.proposed_action.id),
+    )
+
+
+def test_an_edited_payload_is_normalised_and_both_versions_are_kept(
+    db: Session,
+) -> None:
+    calls: list[dict[str, object] | None] = []
+    agent, run, proposed_action, approval = _propose_editable(
+        db, "test_edit_audit", calls
+    )
+
+    decide_approval(
+        db,
+        approval,
+        proposed_action,
+        agent,
+        run,
+        decision="approved",
+        edited_payload={"a": "7"},
+    )
+
+    assert calls == [{"a": 7}]  # coerced by the payload model
+    db.refresh(approval)
+    db.refresh(proposed_action)
+    assert approval.original_payload == {"a": 1}
+    assert approval.edited_payload == {"a": 7}
+    assert proposed_action.payload == {"a": 7}
+
+
+def test_an_invalid_edit_is_refused_and_nothing_executes(db: Session) -> None:
+    calls: list[dict[str, object] | None] = []
+    agent, run, proposed_action, approval = _propose_editable(
+        db, "test_edit_invalid", calls
+    )
+
+    with pytest.raises(InvalidEditedPayloadError) as exc_info:
+        decide_approval(
+            db,
+            approval,
+            proposed_action,
+            agent,
+            run,
+            decision="approved",
+            edited_payload={"a": 99},
+        )
+
+    assert calls == []
+    assert exc_info.value.errors[0]["loc"] == ["a"]
+    db.refresh(approval)
+    assert approval.status == "pending"
+    assert approval.edited_payload is None
+
+
+def test_editing_an_action_type_without_a_payload_model_is_refused(
+    db: Session,
+) -> None:
+    @register_action_executor("test_edit_no_model")
+    def _execute(*_args: object) -> None:
+        pass
+
+    agent = create_test_agent(db, mode="live", autonomy={"test_edit_no_model": 3})
+    run = _start_run(db, agent)
+    gate = propose_action(db, agent, run, "test_edit_no_model", payload={"a": 1})
+    approval = select_approval_for(db, gate.proposed_action.id)
+
+    with pytest.raises(PayloadNotEditableError):
+        decide_approval(
+            db,
+            approval,
+            gate.proposed_action,
+            agent,
+            run,
+            decision="approved",
+            edited_payload={"a": 2},
+        )
+
+    # An "edit" identical to the original isn't an edit — no model needed.
+    decide_approval(
+        db,
+        approval,
+        gate.proposed_action,
+        agent,
+        run,
+        decision="approved",
+        edited_payload={"a": 1},
+    )
+    assert approval.status == "approved"
+    assert approval.edited_payload is None
+
+
+@pytest.mark.parametrize("decision", ["approved", "rejected"])
+def test_deciding_an_approval_past_its_expiry_marks_it_expired_and_refuses(
+    db: Session, decision: str
+) -> None:
+    calls: list[dict[str, object] | None] = []
+    agent, run, proposed_action, approval = _propose_editable(
+        db, f"test_decide_expired_{decision}", calls
+    )
+    approval.expires_at = get_datetime_utc() - timedelta(minutes=1)
+    db.add(approval)
+    db.commit()
+
+    with pytest.raises(ApprovalExpiredError):
+        decide_approval(db, approval, proposed_action, agent, run, decision=decision)
+
+    assert calls == []
+    db.refresh(approval)
+    db.refresh(proposed_action)
+    assert approval.status == "expired"
+    assert proposed_action.decision == "expired"
+
+
+def test_build_approval_public_exposes_the_payload_schema(db: Session) -> None:
+    agent, run, proposed_action, approval = _propose_editable(
+        db, "test_public_schema", []
+    )
+
+    public = build_approval_public(db, approval)
+
+    assert public.payload_schema is not None
+    assert public.payload_schema["properties"]["a"]["maximum"] == 10
+    assert public.original_payload == {"a": 1}
+    assert public.edited_payload is None

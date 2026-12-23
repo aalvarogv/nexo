@@ -231,3 +231,14 @@ def test_run_centinela_does_not_retrigger_the_same_agent_twice_in_one_day(
     for run in (first_run, second_run):
         stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
         assert "meteo" in stalled_slugs
+
+
+def test_propose_reenable_declares_a_payload_schema_for_editing() -> None:
+    from app.agents.centinela.agent import PROPOSE_REENABLE
+    from app.agents.core.executors import get_payload_schema
+
+    schema = get_payload_schema(PROPOSE_REENABLE)
+
+    assert schema is not None
+    assert schema["required"] == ["agent_id"]
+    assert schema["properties"]["agent_id"]["format"] == "uuid"

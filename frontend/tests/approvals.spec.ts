@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 
-// A unique action_type per call: the dev database isn't reset between e2e
-// runs yet (e2e test isolation is deferred), and the backend refuses to
-// register a second executor for the same action_type.
+// A unique action_type per call: tests run in parallel against one
+// backend process, which refuses to register a second executor for the
+// same action_type.
 type SeedOptions = {
   payloadSummary?: string
   agentSlug?: string

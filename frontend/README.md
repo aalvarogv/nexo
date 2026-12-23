@@ -89,30 +89,19 @@ The frontend code is structured as follows:
 
 ## End-to-End Testing with Playwright
 
-The frontend includes initial end-to-end tests using Playwright. To run the tests, you need to have the Docker Compose stack running. Start the stack with the following command:
+The end-to-end tests run against a dedicated backend (`backend-test`, Docker Compose profile `e2e`) and a database that is dropped and recreated on every run, so they never touch the development database. Run them from the repository root with:
 
 ```bash
-docker compose run --rm backend bash scripts/prestart.sh
-docker compose up -d --wait backend
+bash scripts/e2e.sh
 ```
 
-Then, you can run the tests with the following command:
+The script refuses to run unless the database name (`E2E_DATABASE_NAME`, default `app_e2e_test`) ends in `_test`, recreates that database, runs the same `prestart.sh` as production against it, starts `backend-test`, and runs Playwright in its container. Extra arguments go to `playwright test`:
 
 ```bash
-bunx playwright test
+bash scripts/e2e.sh tests/approvals.spec.ts --repeat-each=2
 ```
 
-You can also run your tests in UI mode to see the browser and interact with it running:
-
-```bash
-bunx playwright test --ui
-```
-
-To stop and remove the Docker Compose stack and clean the data created in tests, use the following command:
-
-```bash
-docker compose down -v
-```
+Running `bunx playwright test` directly aborts in its global setup, on purpose: without the script it would hit whatever backend is running, usually the development one. Set `SKIP_BUILD=1` to reuse already-built images (the Playwright image bakes in the specs, so rebuild after editing them).
 
 To update the tests, navigate to the tests directory and modify the existing test files or add new ones as needed.
 

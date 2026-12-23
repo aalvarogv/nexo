@@ -29,9 +29,8 @@ async function seedMeteoRun(page: Page): Promise<{ run_id: string }> {
   return response.json()
 }
 
-// A unique title per call: the dev database isn't reset between e2e runs
-// yet (e2e test isolation is deferred), so a fixed title would
-// match leftover notifications from earlier runs too.
+// A unique title per call: tests run in parallel against the same
+// database, so a fixed title would match other tests' notifications too.
 function seedMeteoNotification(page: Page): Promise<{ title: string }> {
   const title = `Meteo needs attention ${crypto.randomUUID()}`
   return page.request

@@ -46,9 +46,10 @@ The owner's **important senders** (`config.important_senders`, a list of address
 - **Lifecycle and where the text lives:**
   1. *pending* — the text exists only in the approval's payload (editable in the inbox; the payload summary, which reaches notifications, only names the recipient and category).
   2. *approved* — the executor copies it to `mail_message.draft_body`, the worker's outbox, and the approval's copies are replaced with a placeholder. In mock mode the mock provider "saves" it at once (*saved*).
-  3. The worker (`GET /agents/pat/drafts/approved`) finds the original in Gmail by its Message-ID, writes the reply with `IMAP APPEND` into the `\Drafts` folder (`\Draft` flag; never sent) and reports `POST /drafts/{id}/outcome` → *saved*, or *failed* if the original is gone. The text is wiped either way.
+  3. The worker (`GET /agents/pat/drafts/approved`) finds the original in Gmail by its exact Message-ID (IMAP header search is a substring match, so the fetched id is compared again; ids that aren't plain printable ASCII are never searched), skips it if Drafts already holds a reply to it (so a retried cycle never writes it twice), writes the reply with `IMAP APPEND` into the `\Drafts` folder (`\Draft` flag; never sent) and reports `POST /drafts/{id}/outcome` → *saved*, or *failed* if the original is gone. The text is wiped either way.
   4. *rejected* / *expired* / *failed* — the text is wiped from the approval at once (a core resolution hook, see ADR 0008's consequences).
-- Dry-run proposes no drafts: nothing was stored to reply to.
+- Dry-run proposes no drafts: nothing was stored to reply to. Neither does any `draft_reply` level other than 3 — the text must never be stored outside a pending approval.
+- One failing draft (a hostile Message-ID or subject) is reported as failed and the worker moves on; it never stops the cycle.
 
 ### Routing (as data only)
 `routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Nothing is published: Casio and Florentino don't exist yet, and Meteo is left out on purpose (trip detection is Meteo v2, Block 11). Sending the `agent_message` waits for each receiver's block (architecture.md §13). The UI shows "For Casio", never "sent to".

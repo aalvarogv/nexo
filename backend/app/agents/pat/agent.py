@@ -21,7 +21,7 @@ from datetime import datetime, time
 from sqlmodel import Session
 
 from app.agents.core.registry import AgentRunResult, register_agent
-from app.agents.core.rules import propose_action
+from app.agents.core.rules import APPROVAL_LEVEL, propose_action
 from app.agents.core.runner import StepLogger, run_agent
 from app.agents.models import Agent, AgentRun, MailMessage
 from app.agents.pat.drafts import DRAFT_REPLY, expire_stale_approved_drafts
@@ -129,6 +129,11 @@ def propose_draft(
     """Level 3: the rules engine opens an approval; nothing is written to
     Gmail until the owner approves it. The summary names the recipient
     and category only — never the draft text, which reaches notifications."""
+    if agent.autonomy.get(DRAFT_REPLY) != APPROVAL_LEVEL:
+        # Drafts only ever go through an approval: at any other level the
+        # text would be stored in a proposed action with nothing to wipe
+        # it (ADR 0015), so no draft is proposed at all.
+        return
     gate = propose_action(
         session,
         agent,
@@ -138,7 +143,10 @@ def propose_draft(
         payload={"mail_message_id": str(row.id), "draft_body": text},
     )
     approval = gate.proposed_action.approval
-    if approval is None:  # level changed from 3 by the owner: no draft
+    if approval is None:  # unreachable at level 3; never keep the text
+        gate.proposed_action.payload = None
+        session.add(gate.proposed_action)
+        session.commit()
         return
     row.draft_status = "pending"
     row.draft_approval_id = approval.id

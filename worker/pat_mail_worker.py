@@ -251,18 +251,25 @@ def write_approved_drafts(backend: Any, reader_factory: Any) -> int:
     written = 0
     with reader_factory() as reader:
         for draft in drafts:
-            original = reader.find_by_message_id(draft["provider_message_id"])
-            if original is None:
+            # One bad draft (a hostile Message-ID, an odd subject) must not
+            # stop the others or crash the worker on every cycle.
+            try:
+                original = reader.find_by_message_id(draft["provider_message_id"])
+                if original is None:
+                    backend.report_draft(draft["mail_message_id"], saved=False)
+                    continue
+                if not reader.draft_exists(original.message_id):
+                    reader.append_draft(
+                        to=original.reply_to,
+                        subject=original.subject,
+                        body=draft["draft_body"],
+                        in_reply_to=original.message_id,
+                    )
+                backend.report_draft(draft["mail_message_id"], saved=True)
+                written += 1
+            except (ValueError, UnicodeError, imap.ImapError) as error:
+                print(f"draft failed: {type(error).__name__}", file=sys.stderr)
                 backend.report_draft(draft["mail_message_id"], saved=False)
-                continue
-            reader.append_draft(
-                to=original.reply_to,
-                subject=original.subject,
-                body=draft["draft_body"],
-                in_reply_to=original.message_id,
-            )
-            backend.report_draft(draft["mail_message_id"], saved=True)
-            written += 1
     return written
 
 

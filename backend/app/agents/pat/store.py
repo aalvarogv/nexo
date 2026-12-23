@@ -64,6 +64,12 @@ class ProcessedMail(BaseModel):
             received_at = received_at.replace(tzinfo=UTC)
         return min(received_at, now)
 
+    @field_validator("draft_reply")
+    @classmethod
+    def _no_links_in_drafts(cls, draft: str | None) -> str | None:
+        # The worker already strips them; the backend doesn't take its word.
+        return classify.strip_links(draft) if draft is not None else None
+
     @field_validator("summary")
     @classmethod
     def _clean_summary(cls, summary: str) -> str:

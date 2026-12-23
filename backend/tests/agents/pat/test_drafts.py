@@ -245,3 +245,27 @@ def test_pat_has_no_send_action_at_any_level(db: Session) -> None:
     agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
 
     assert agent.autonomy == {"fetch_new_mail": 0, "store_mail": 1, "draft_reply": 3}
+
+
+def test_no_draft_is_proposed_unless_drafts_need_approval(
+    db: Session, pat: Agent
+) -> None:
+    pat.autonomy = {**pat.autonomy, "draft_reply": 1}
+    db.add(pat)
+    db.commit()
+
+    try:
+        run = run_agent(db, pat, trigger="manual")
+
+        actions = db.exec(
+            select(ProposedAction).where(
+                ProposedAction.run_id == run.id,
+                ProposedAction.action_type == "draft_reply",
+            )
+        ).all()
+        assert actions == []
+        assert _drafted(db) == []
+    finally:
+        pat.autonomy = {**pat.autonomy, "draft_reply": 3}
+        db.add(pat)
+        db.commit()

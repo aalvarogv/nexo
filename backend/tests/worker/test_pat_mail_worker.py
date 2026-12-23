@@ -201,6 +201,9 @@ def test_approved_drafts_are_appended_as_replies_and_reported(
         def find_by_message_id(self, message_id: str) -> Any:
             return original if message_id == "<orig@x>" else None
 
+        def draft_exists(self, _in_reply_to: str) -> bool:
+            return False
+
         def append_draft(self, **kwargs: Any) -> None:
             appended.append(kwargs)
 
@@ -255,3 +258,72 @@ def test_a_failed_model_draft_falls_back_to_the_template(
     draft = worker.draft_for(message, analysis)
 
     assert draft == worker.classify.template_reply(message.body)
+
+
+def test_one_failing_draft_does_not_stop_the_others(worker: ModuleType) -> None:
+    original = _message(worker, "<ok@x>")
+
+    class Reader:
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def find_by_message_id(self, message_id: str) -> Any:
+            if message_id == "<bad@x>":
+                raise UnicodeEncodeError("ascii", "é", 0, 1, "hostile id")
+            return original
+
+        def draft_exists(self, _in_reply_to: str) -> bool:
+            return False
+
+        def append_draft(self, **_kwargs: Any) -> None:
+            return None
+
+    backend = DraftBackend(
+        [
+            {
+                "mail_message_id": "1",
+                "provider_message_id": "<bad@x>",
+                "draft_body": "a",
+            },
+            {
+                "mail_message_id": "2",
+                "provider_message_id": "<ok@x>",
+                "draft_body": "b",
+            },
+        ]
+    )
+
+    assert worker.write_approved_drafts(backend, Reader) == 1
+    assert backend.reports == [("1", False), ("2", True)]
+
+
+def test_an_existing_draft_is_not_written_twice(worker: ModuleType) -> None:
+    original = _message(worker, "<ok@x>")
+    appended: list[Any] = []
+
+    class Reader:
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def find_by_message_id(self, _message_id: str) -> Any:
+            return original
+
+        def draft_exists(self, _in_reply_to: str) -> bool:
+            return True
+
+        def append_draft(self, **kwargs: Any) -> None:
+            appended.append(kwargs)
+
+    backend = DraftBackend(
+        [{"mail_message_id": "1", "provider_message_id": "<ok@x>", "draft_body": "a"}]
+    )
+
+    worker.write_approved_drafts(backend, Reader)
+
+    assert appended == [] and backend.reports == [("1", True)]

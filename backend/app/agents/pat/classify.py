@@ -568,6 +568,10 @@ def build_draft_prompt(sender: str, subject: str, body: str) -> str:
     )
 
 
+def strip_links(text: str) -> str:
+    return _URL.sub("[link]", text)
+
+
 def parse_draft_result(raw: Any) -> str | None:
     if not isinstance(raw, dict):
         return None

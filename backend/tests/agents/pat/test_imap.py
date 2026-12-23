@@ -188,3 +188,36 @@ def test_find_by_message_id_searches_the_header_read_only() -> None:
 def test_a_message_id_with_quotes_is_never_searched() -> None:
     with _reader() as reader:
         assert reader.find_by_message_id('<a" OR ALL "@x>') is None
+
+
+def test_find_by_message_id_requires_an_exact_match() -> None:
+    # The fake's SEARCH returns every message; only the exact id may win,
+    # not the newest substring match.
+    with _reader() as reader:
+        found = reader.find_by_message_id("<m1@example.com>")
+        partial = reader.find_by_message_id("@example.com")
+
+    assert found is not None and found.message_id == "<m1@example.com>"
+    assert partial is None
+
+
+@pytest.mark.parametrize("bad_id", ["<é@x>", "<a\r\nX@x>", "", "<a\\b@x>"])
+def test_unsafe_message_ids_are_never_searched(bad_id: str) -> None:
+    with _reader() as reader:
+        assert reader.find_by_message_id(bad_id) is None
+        assert reader.draft_exists(bad_id) is False
+
+
+def test_draft_subject_loses_control_characters() -> None:
+    with _reader() as reader:
+        reader.append_draft(
+            to="ana@example.org",
+            subject="Hi\r\nBcc: x@evil.example",
+            body="b",
+            in_reply_to=None,
+        )
+        raw = reader.conn.appended[0][2]  # type: ignore[attr-defined]
+
+    draft = email.message_from_bytes(raw, policy=email.policy.default)
+    assert draft["Bcc"] is None
+    assert draft["Subject"] == "Re: Hi Bcc: x@evil.example"

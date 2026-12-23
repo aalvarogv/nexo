@@ -50,6 +50,42 @@ def get_eval_scorer(agent_slug: str) -> EvalDecisionFn | None:
     return _decision_fns.get(agent_slug)
 
 
+def seed_eval_cases(
+    session: Session, agent_slug: str, cases: list[dict[str, Any]]
+) -> None:
+    """Keeps `agent_slug`'s stored cases in step with the ones in code,
+    by name: new ones are added, changed ones updated, and ones no longer
+    in code removed (with their results). Cases are code, not owner data
+    — the same rule as the built-in agents' own rows.
+    """
+    stored = {
+        case.name: case
+        for case in session.exec(
+            select(EvalCase).where(col(EvalCase.agent_slug) == agent_slug)
+        ).all()
+    }
+    wanted = {case["name"]: case for case in cases}
+    for name, case in wanted.items():
+        existing = stored.get(name)
+        if existing is None:
+            session.add(
+                EvalCase(
+                    agent_slug=agent_slug,
+                    name=name,
+                    input=case["input"],
+                    expected=case["expected"],
+                )
+            )
+        elif existing.input != case["input"] or existing.expected != case["expected"]:
+            existing.input = case["input"]
+            existing.expected = case["expected"]
+            session.add(existing)
+    for name, existing in stored.items():
+        if name not in wanted:
+            session.delete(existing)
+    session.commit()
+
+
 def run_eval_suite(session: Session, agent_slug: str) -> list[EvalResult]:
     """Scores every case currently stored for `agent_slug` and stores one
     new EvalResult per case — never overwrites a past result, so accuracy

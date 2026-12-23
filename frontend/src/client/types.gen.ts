@@ -1012,6 +1012,74 @@ export type LocationConfig = {
 };
 
 /**
+ * MailIngestBatch
+ */
+export type MailIngestBatch = {
+    /**
+     * Messages
+     */
+    messages: Array<ProcessedMail>;
+};
+
+/**
+ * MailMessagePublic
+ */
+export type MailMessagePublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Extracted
+     */
+    extracted: {
+        [key: string]: unknown;
+    };
+    /**
+     * Llm Status
+     */
+    llm_status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * MailMessagesPublic
+ */
+export type MailMessagesPublic = {
+    /**
+     * Data
+     */
+    data: Array<MailMessagePublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Message
  */
 export type Message = {
@@ -1273,6 +1341,48 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ProcessedMail
+ */
+export type ProcessedMail = {
+    /**
+     * Provider Message Id
+     */
+    provider_message_id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+    /**
+     * Llm Status
+     */
+    llm_status: 'not_needed' | 'done' | 'failed' | 'skipped';
 };
 
 /**
@@ -2308,6 +2418,99 @@ export type habitsCheckInHabitResponses = {
 };
 
 export type habitsCheckInHabitResponse = habitsCheckInHabitResponses[keyof habitsCheckInHabitResponses];
+
+export type agentsReadMailData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/pat/mail';
+};
+
+export type agentsReadMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailError = agentsReadMailErrors[keyof agentsReadMailErrors];
+
+export type agentsReadMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagesPublic;
+};
+
+export type agentsReadMailResponse = agentsReadMailResponses[keyof agentsReadMailResponses];
+
+export type agentsReadMailMessageData = {
+    body?: never;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/mail/{mail_id}';
+};
+
+export type agentsReadMailMessageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailMessageError = agentsReadMailMessageErrors[keyof agentsReadMailMessageErrors];
+
+export type agentsReadMailMessageResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagePublic;
+};
+
+export type agentsReadMailMessageResponse = agentsReadMailMessageResponses[keyof agentsReadMailMessageResponses];
+
+export type agentsIngestMailData = {
+    body: MailIngestBatch;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/ingest';
+};
+
+export type agentsIngestMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsIngestMailError = agentsIngestMailErrors[keyof agentsIngestMailErrors];
+
+export type agentsIngestMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunPublic;
+};
+
+export type agentsIngestMailResponse = agentsIngestMailResponses[keyof agentsIngestMailResponses];
 
 export type agentsReadDepartmentsData = {
     body?: never;

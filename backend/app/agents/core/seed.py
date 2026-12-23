@@ -1,6 +1,8 @@
 from sqlmodel import Session, select
 
+from app.agents.core.evals import seed_eval_cases
 from app.agents.models import Agent, Department
+from app.agents.pat.eval_cases import PAT_EVAL_CASES
 
 # Built-in agents are code, not owner data: this seeds the department and
 # agent rows they need to exist, idempotently, alongside the first
@@ -125,3 +127,41 @@ def seed_builtin_agents(session: Session) -> None:
         )
         session.add(baymax)
         session.commit()
+
+    communication_department = session.exec(
+        select(Department).where(Department.name == "Communication")
+    ).first()
+    if not communication_department:
+        communication_department = Department(name="Communication", colour="violet")
+        session.add(communication_department)
+        session.commit()
+        session.refresh(communication_department)
+
+    pat = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    if not pat:
+        pat = Agent(
+            department_id=communication_department.id,
+            slug="pat",
+            name="Pat",
+            description=(
+                "Reads new mail, classifies and summarises it, and extracts dates "
+                "and tasks."
+            ),
+            # Morning, after the owner's PC is usually on (in worker mode the
+            # scheduled run only does maintenance; see docs/agents/pat.md).
+            schedule={
+                "daily_at": "08:00",
+                "timezone": "Europe/Madrid",
+                "cooldown_minutes": 30,
+            },
+            # Retention: ADR 0015. `important_senders` is owner data, set from
+            # the agent's config in the UI, never in code.
+            config={"retention_days": 30, "important_senders": []},
+            mode="dry_run",
+            autonomy={"fetch_new_mail": 0, "store_mail": 1},
+            limits={"running_timeout_minutes": 10},
+        )
+        session.add(pat)
+        session.commit()
+
+    seed_eval_cases(session, "pat", PAT_EVAL_CASES)

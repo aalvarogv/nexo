@@ -1,0 +1,155 @@
+"""Turning analysed mail into stored rows, and deleting them on time.
+
+`ProcessedMail` is the one shape both mail sources produce — the mock
+path in-process, the local worker over the ingest endpoint — so the
+backend validates and stores worker results exactly like its own. It is
+also everything Neon ever holds about an e-mail (ADR 0015).
+"""
+
+from datetime import date, datetime, timedelta
+from typing import Literal, cast
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlmodel import Session, col, delete, select
+
+from app.agents.models import Agent, MailMessage
+from app.agents.pat import classify
+from app.agents.pat.provider import RawMailMessage
+
+DEFAULT_RETENTION_DAYS = 30
+# Upper bound for one ingest call: a day of mail for one person, with a
+# wide margin. A bigger batch is a bug (or abuse), not a busy inbox.
+MAX_INGEST_BATCH = 200
+
+Category = Literal[
+    "important", "admin", "promotions", "jobs", "scheduling", "travel", "other"
+]
+LlmStatus = Literal["not_needed", "done", "failed", "skipped"]
+
+
+class ProcessedMail(BaseModel):
+    # Unknown fields are an error, not ignored: a worker bug that started
+    # sending a body or subject must fail loudly, not be silently dropped.
+    model_config = ConfigDict(extra="forbid")
+
+    provider_message_id: str = Field(min_length=1, max_length=255)
+    sender: str = Field(min_length=1, max_length=255)
+    received_at: datetime
+    category: Category
+    confidence: float = Field(ge=0, le=1)
+    summary: str = Field(max_length=classify.SUMMARY_MAX_CHARS)
+    dates: list[date] = Field(default_factory=list, max_length=classify.MAX_DATES)
+    tasks: list[str] = Field(default_factory=list, max_length=classify.MAX_TASKS)
+    llm_status: LlmStatus
+
+    @field_validator("tasks")
+    @classmethod
+    def _task_length(cls, tasks: list[str]) -> list[str]:
+        return [t[: classify.TASK_MAX_CHARS] for t in tasks]
+
+    @field_validator("summary")
+    @classmethod
+    def _clean_summary(cls, summary: str) -> str:
+        # Same cleaning the worker already applies; repeated here because
+        # the backend never trusts what crosses the HTTP boundary.
+        return classify.clean_text(summary)
+
+
+class MailIngestBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    messages: list[ProcessedMail] = Field(max_length=MAX_INGEST_BATCH)
+
+
+def process_raw_message(
+    raw: RawMailMessage,
+    *,
+    important_senders: frozenset[str],
+    llm_status: LlmStatus,
+) -> ProcessedMail:
+    analysis = classify.analyse(
+        raw.sender, raw.subject, raw.body, raw.received_at, important_senders
+    )
+    return ProcessedMail(
+        provider_message_id=raw.provider_message_id,
+        sender=classify.sender_for_storage(raw.sender),
+        received_at=raw.received_at,
+        category=cast(Category, analysis.category),
+        confidence=analysis.confidence,
+        summary=analysis.summary,
+        dates=[date.fromisoformat(d) for d in analysis.dates],
+        tasks=analysis.tasks,
+        llm_status=llm_status,
+    )
+
+
+def important_senders_for(agent: Agent) -> frozenset[str]:
+    senders = agent.config.get("important_senders", [])
+    if not isinstance(senders, list):
+        return frozenset()
+    return frozenset(s.strip().lower() for s in senders if isinstance(s, str))
+
+
+def new_messages(
+    session: Session, messages: list[ProcessedMail]
+) -> list[ProcessedMail]:
+    """Drops the ones already stored (and duplicates within the batch)."""
+    ids = [m.provider_message_id for m in messages]
+    if not ids:
+        return []
+    existing = set(
+        session.exec(
+            select(MailMessage.provider_message_id).where(
+                col(MailMessage.provider_message_id).in_(ids)
+            )
+        ).all()
+    )
+    fresh: list[ProcessedMail] = []
+    seen: set[str] = set()
+    for message in messages:
+        if message.provider_message_id in existing | seen:
+            continue
+        seen.add(message.provider_message_id)
+        fresh.append(message)
+    return fresh
+
+
+def store_messages(session: Session, messages: list[ProcessedMail]) -> int:
+    """Caller has already filtered with `new_messages`. Doesn't commit:
+    runs inside the rules engine's gated callback, which owns that."""
+    for message in messages:
+        session.add(
+            MailMessage(
+                provider_message_id=message.provider_message_id,
+                sender=message.sender,
+                received_at=message.received_at,
+                category=message.category,
+                confidence=message.confidence,
+                summary=message.summary,
+                extracted={
+                    "dates": [d.isoformat() for d in message.dates],
+                    "tasks": message.tasks,
+                },
+                llm_status=message.llm_status,
+            )
+        )
+    session.flush()
+    return len(messages)
+
+
+def retention_days_for(agent: Agent) -> int:
+    value = agent.config.get("retention_days", DEFAULT_RETENTION_DAYS)
+    # A misconfigured value must not disable retention: fall back to the
+    # default instead of keeping mail forever (or deleting everything).
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        return DEFAULT_RETENTION_DAYS
+    return value
+
+
+def purge_old_mail(session: Session, agent: Agent, now: datetime) -> int:
+    cutoff = now - timedelta(days=retention_days_for(agent))
+    result = session.exec(
+        delete(MailMessage).where(col(MailMessage.received_at) < cutoff)
+    )
+    session.commit()
+    return int(result.rowcount or 0)

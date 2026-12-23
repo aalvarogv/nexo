@@ -1,0 +1,83 @@
+"""Pat's own endpoints: reading classified mail (owner) and ingesting the
+local worker's analysed batches (worker token). See docs/agents/pat.md."""
+
+import uuid
+from typing import Any, get_args
+
+from fastapi import APIRouter, HTTPException, Query
+from sqlmodel import col, func, select
+
+from app.agents.core.runner import (
+    AgentAlreadyRunningError,
+    AgentPausedError,
+)
+from app.agents.models import (
+    Agent,
+    AgentRunPublic,
+    MailMessage,
+    MailMessagePublic,
+    MailMessagesPublic,
+)
+from app.agents.pat.agent import run_pat_with_batch
+from app.agents.pat.store import Category, MailIngestBatch
+from app.api.deps import CurrentUser, SessionDep, WorkerTokenDep
+
+router = APIRouter(prefix="/agents/pat", tags=["agents"])
+
+_CATEGORIES = get_args(Category)
+
+
+@router.get("/mail", response_model=MailMessagesPublic)
+def read_mail(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    category: str | None = None,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> Any:
+    if category is not None and category not in _CATEGORIES:
+        raise HTTPException(status_code=422, detail="Unknown category")
+    filters = [col(MailMessage.category) == category] if category else []
+    count = session.exec(
+        select(func.count()).select_from(MailMessage).where(*filters)
+    ).one()
+    rows = session.exec(
+        select(MailMessage)
+        .where(*filters)
+        .order_by(col(MailMessage.received_at).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    data = [MailMessagePublic.model_validate(r) for r in rows]
+    return MailMessagesPublic(data=data, count=count)
+
+
+@router.get("/mail/{mail_id}", response_model=MailMessagePublic)
+def read_mail_message(
+    session: SessionDep, _current_user: CurrentUser, mail_id: uuid.UUID
+) -> Any:
+    message = session.get(MailMessage, mail_id)
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return message
+
+
+@router.post("/mail/ingest", response_model=AgentRunPublic)
+def ingest_mail(
+    session: SessionDep, _worker_token: WorkerTokenDep, batch: MailIngestBatch
+) -> Any:
+    """Called by the local mail worker (`worker/pat_mail_worker.py`) with
+    mail it has already analysed on the owner's machine — reduced fields
+    only, never a body (ADR 0015). Starts a normal Pat run that stores the
+    batch through the rules engine, so dry-run and autonomy still apply.
+    A busy or paused Pat answers 409/423 and the worker retries later.
+    """
+    agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Pat agent not configured")
+    try:
+        return run_pat_with_batch(session, agent, batch.messages)
+    except AgentPausedError as exc:
+        raise HTTPException(status_code=423, detail="Pat is paused") from exc
+    except AgentAlreadyRunningError as exc:
+        raise HTTPException(status_code=409, detail="Pat is already running") from exc

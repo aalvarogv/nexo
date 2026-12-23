@@ -4,12 +4,16 @@ from datetime import date, timedelta
 import pytest
 from sqlmodel import Session, delete, select
 
+from app.agents.core.github_activity import GithubActivityError, GithubEvent
 from app.agents.models import ContentSlot, PostSource
+from app.agents.mourinho import sources as sources_module
 from app.agents.mourinho.sources import (
     MIN_STREAK_FOR_A_POST,
+    github_candidates,
     habit_candidates,
     task_candidates,
 )
+from app.core.config import settings
 from app.models import Habit, HabitEntry, Task, User, get_datetime_utc
 
 
@@ -147,3 +151,78 @@ def test_a_habit_used_this_week_is_not_offered_again_until_next_week(
 
     assert habit_candidates(db, today) == []
     assert habit_candidates(db, next_week) != []
+
+
+class _FakeGithubSource:
+    def __init__(self, events: list[GithubEvent] | Exception) -> None:
+        self._events = events
+
+    def recent_events(self, username: str) -> list[GithubEvent]:
+        if isinstance(self._events, Exception):
+            raise self._events
+        return self._events
+
+
+def test_github_is_off_by_default(db: Session) -> None:
+    assert settings.GITHUB_ACTIVITY_USERNAME is None
+    assert github_candidates(db, get_datetime_utc().date()) == []
+
+
+def test_a_github_event_is_a_candidate_once_a_username_is_set(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "GITHUB_ACTIVITY_USERNAME", "octocat")
+    event = GithubEvent(
+        id="evt-1",
+        repo="octocat/nexo",
+        created_at=get_datetime_utc(),
+        summary="pushed to octocat/nexo",
+    )
+    monkeypatch.setattr(
+        sources_module, "configured_source", lambda: _FakeGithubSource([event])
+    )
+
+    candidates = github_candidates(db, get_datetime_utc().date())
+
+    assert [c.topic for c in candidates] == ["pushed to octocat/nexo"]
+    assert candidates[0].ref is None
+
+
+def test_a_github_event_already_used_is_not_offered_again(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    today = get_datetime_utc().date()
+    monkeypatch.setattr(settings, "GITHUB_ACTIVITY_USERNAME", "octocat")
+    event = GithubEvent(
+        id="evt-1", repo="octocat/nexo", created_at=get_datetime_utc(), summary="s"
+    )
+    monkeypatch.setattr(
+        sources_module, "configured_source", lambda: _FakeGithubSource([event])
+    )
+    slot = ContentSlot(
+        week_start=today,
+        day=today,
+        time="08:30",
+        topic="t",
+        format="win",
+        source="github_event",
+    )
+    db.add(slot)
+    db.commit()
+    db.add(PostSource(source_type="github_event", source_id="evt-1", slot_id=slot.id))
+    db.commit()
+
+    assert github_candidates(db, today) == []
+
+
+def test_a_github_failure_degrades_to_no_candidates(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "GITHUB_ACTIVITY_USERNAME", "octocat")
+    monkeypatch.setattr(
+        sources_module,
+        "configured_source",
+        lambda: _FakeGithubSource(GithubActivityError("boom")),
+    )
+
+    assert github_candidates(db, get_datetime_utc().date()) == []

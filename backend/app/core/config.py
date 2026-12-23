@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     # without network.
     FLORENTINO_NEWS_SOURCE: Literal["mock", "gdelt"] = "gdelt"
 
+    # The owner's public GitHub username, whose public events feed Mourinho
+    # (and later Lisa). No token: GitHub's public events API is keyless and
+    # read-only. Empty disables it; the agent reads a synthetic mock instead.
+    GITHUB_ACTIVITY_USERNAME: str | None = None
+
     # Telegram notification channel (see docs/decisions/0005-telegram-notifications.md).
     # Optional: notifications still work in-app with either unset, they just
     # never get echoed to Telegram. Owner-only, single chat — not a bot

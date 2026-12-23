@@ -273,3 +273,63 @@ def test_seconds_remaining_is_server_computed_for_pending_only(db: Session) -> N
 
     decide_approval(db, approval, action, agent, run, decision="rejected")
     assert build_approval_public(db, approval).seconds_remaining is None
+
+
+# The refused commit detaches the savepoint; SQLAlchemy warns about that
+# on the full rollback that follows — expected in this scenario.
+@pytest.mark.filterwarnings("ignore:nested transaction already deassociated")
+def test_an_executor_committing_through_the_raw_connection_is_refused(
+    db: Session,
+) -> None:
+    target = create_test_agent(db)
+    original_name = target.name
+
+    @register_action_executor("test_tx_connection_commit", payload_model=_Marker)
+    def _execute(
+        session: Session, _agent: Agent, _run: AgentRun, action: ProposedAction
+    ) -> None:
+        victim = session.get(Agent, uuid.UUID((action.payload or {})["agent_id"]))
+        assert victim is not None
+        victim.name = "committed behind the session's back"
+        session.add(victim)
+        session.flush()
+        session.connection().commit()
+
+    agent, run, action, approval = _propose(
+        db, "test_tx_connection_commit", {"agent_id": str(target.id)}
+    )
+
+    # The refused commit invalidates the transaction, so the claim goes
+    # with it: the decision is refused rather than recorded.
+    with pytest.raises(ApprovalNotPendingError, match="claim was lost"):
+        decide_approval(db, approval, action, agent, run, decision="approved")
+
+    # Checked from a fresh session: nothing of the effect reached the
+    # database, and the approval can still be decided.
+    with Session(engine) as fresh:
+        stored_target = fresh.get(Agent, target.id)
+        stored_approval = fresh.get(Approval, approval.id)
+        assert stored_target is not None and stored_approval is not None
+        assert stored_target.name == original_name
+        assert stored_approval.status == "pending"
+
+
+def test_an_executor_that_rolls_back_loses_the_claim_and_overwrites_nothing(
+    db: Session,
+) -> None:
+    @register_action_executor("test_tx_rolls_back")
+    def _execute(session: Session, *_args: object) -> None:
+        session.rollback()
+
+    agent, run, action, approval = _propose(db, "test_tx_rolls_back", {})
+
+    with pytest.raises(ApprovalNotPendingError, match="claim was lost"):
+        decide_approval(db, approval, action, agent, run, decision="approved")
+
+    with Session(engine) as fresh:
+        stored = fresh.get(Approval, approval.id)
+        assert stored is not None
+        # The claim was rolled back with everything else: still pending,
+        # so it can be decided again — never a "failed" written over a
+        # state this request no longer owned.
+        assert stored.status == "pending"

@@ -910,6 +910,88 @@ export type HabitsWithProgressPublic = {
 };
 
 /**
+ * HealthIngestBatch
+ */
+export type HealthIngestBatch = {
+    /**
+     * Samples
+     */
+    samples: Array<HealthSampleIn>;
+};
+
+/**
+ * HealthIngestResult
+ */
+export type HealthIngestResult = {
+    /**
+     * Received
+     */
+    received: number;
+    /**
+     * Stored
+     */
+    stored: number;
+    /**
+     * Updated
+     */
+    updated: number;
+};
+
+/**
+ * HealthSampleIn
+ */
+export type HealthSampleIn = {
+    /**
+     * Metric
+     */
+    metric: 'steps' | 'active_energy_kcal' | 'exercise_minutes' | 'sleep_minutes' | 'resting_heart_rate' | 'hrv_ms';
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Value
+     */
+    value: number;
+};
+
+/**
+ * HealthSamplePublic
+ */
+export type HealthSamplePublic = {
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Received At
+     */
+    received_at: string;
+};
+
+/**
+ * HealthSamplesPublic
+ */
+export type HealthSamplesPublic = {
+    /**
+     * Data
+     */
+    data: Array<HealthSamplePublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * HourlyForecast
  */
 export type HourlyForecast = {
@@ -2308,6 +2390,61 @@ export type habitsCheckInHabitResponses = {
 };
 
 export type habitsCheckInHabitResponse = habitsCheckInHabitResponses[keyof habitsCheckInHabitResponses];
+
+export type healthIngestData = {
+    body: HealthIngestBatch;
+    path?: never;
+    query?: never;
+    url: '/api/v1/health/ingest';
+};
+
+export type healthIngestErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type healthIngestError = healthIngestErrors[keyof healthIngestErrors];
+
+export type healthIngestResponses = {
+    /**
+     * Successful Response
+     */
+    200: HealthIngestResult;
+};
+
+export type healthIngestResponse = healthIngestResponses[keyof healthIngestResponses];
+
+export type healthReadSamplesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+    };
+    url: '/api/v1/health/samples';
+};
+
+export type healthReadSamplesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type healthReadSamplesError = healthReadSamplesErrors[keyof healthReadSamplesErrors];
+
+export type healthReadSamplesResponses = {
+    /**
+     * Successful Response
+     */
+    200: HealthSamplesPublic;
+};
+
+export type healthReadSamplesResponse = healthReadSamplesResponses[keyof healthReadSamplesResponses];
 
 export type agentsReadDepartmentsData = {
     body?: never;

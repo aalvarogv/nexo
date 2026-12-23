@@ -60,3 +60,4 @@ Filling habit entries is one proposed action per run, covering every linked habi
 
 - **Real Garmin data:** see ADR 0007 for the options considered and why they're deferred.
 - **More linked metrics:** resting heart rate, body battery, or stress score, once a real provider exists to supply them meaningfully (the mock could grow these too, but there's no numeric habit type asking for them yet).
+- **Apple Health ingestion is already in place** (ADR 0017, `docs/integrations/apple-health-shortcut.md`). An iOS Shortcut posts daily totals to `POST /api/v1/health/ingest`, and they are stored in `health_sample`: steps, active energy, exercise minutes, sleep minutes, resting heart rate and HRV. Baymax doesn't read them yet. Baymax v2 (Block 12) will build its baselines and readiness signal on this table, through a provider that reads `health_sample` in place of the mocked Garmin one.

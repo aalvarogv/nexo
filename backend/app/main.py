@@ -76,7 +76,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 
 if settings.SENTRY_DSN and settings.FASTAPI_ENV != "development":
-    sentry_sdk.init(dsn=str(settings.SENTRY_DSN), enable_tracing=True)
+    # No request bodies or PII in error reports: some bodies carry private
+    # data (Apple Health totals, check-in answers, the CV).
+    sentry_sdk.init(
+        dsn=str(settings.SENTRY_DSN),
+        enable_tracing=True,
+        send_default_pii=False,
+        max_request_body_size="never",
+    )
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

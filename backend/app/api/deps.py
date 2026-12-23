@@ -19,6 +19,7 @@ reusable_oauth2 = OAuth2PasswordBearer(
 )
 scheduler_token_header = APIKeyHeader(name="X-Scheduler-Token", auto_error=False)
 worker_token_header = APIKeyHeader(name="X-Worker-Token", auto_error=False)
+health_token_header = APIKeyHeader(name="X-Health-Token", auto_error=False)
 
 
 def get_db() -> Generator[Session]:
@@ -52,6 +53,14 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def _token_matches(token: str | None, valid_token: str | None) -> bool:
+    """Constant-time check; bytes, so a non-ASCII header is a plain
+    mismatch (403) rather than compare_digest's TypeError (500)."""
+    if not valid_token or not token:
+        return False
+    return secrets.compare_digest(token.encode(), valid_token.encode())
+
+
 def verify_scheduler_token(
     token: Annotated[str | None, Depends(scheduler_token_header)],
 ) -> None:
@@ -61,7 +70,7 @@ def verify_scheduler_token(
     an unset `AGENT_SCHEDULER_TOKEN` must never fall back to "open" access.
     """
     valid_token = settings.AGENT_SCHEDULER_TOKEN
-    if not valid_token or not token or not secrets.compare_digest(token, valid_token):
+    if not _token_matches(token, valid_token):
         raise HTTPException(status_code=403, detail="Invalid scheduler token")
 
 
@@ -77,11 +86,26 @@ def verify_worker_token(
     a different credential to rotate independently.
     """
     valid_token = settings.AGENT_WORKER_TOKEN
-    if not valid_token or not token or not secrets.compare_digest(token, valid_token):
+    if not _token_matches(token, valid_token):
         raise HTTPException(status_code=403, detail="Invalid worker token")
 
 
 WorkerTokenDep = Annotated[None, Depends(verify_worker_token)]
+
+
+def verify_health_token(
+    token: Annotated[str | None, Depends(health_token_header)],
+) -> None:
+    """Machine-to-machine auth for the owner's iOS Shortcut posting Apple
+    Health totals. Its own token: it lives on a phone, so it is the one
+    most likely to leak, and it can only write health samples.
+    """
+    valid_token = settings.HEALTH_INGEST_TOKEN
+    if not _token_matches(token, valid_token):
+        raise HTTPException(status_code=403, detail="Invalid health token")
+
+
+HealthTokenDep = Annotated[None, Depends(verify_health_token)]
 
 
 def get_current_active_superuser(current_user: CurrentUser) -> User:

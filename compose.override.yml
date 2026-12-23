@@ -74,6 +74,39 @@ services:
       - "8025:8025"
       - "1025:1025"
 
+  # e2e only (profile "e2e", driven by scripts/e2e.sh): a backend of its
+  # own on a database recreated every run, so test data never lands in
+  # the development database the `backend` service uses.
+  backend-test:
+    image: backend:latest
+    profiles: ["e2e"]
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+      SECRET_KEY: ${SECRET_KEY:?Variable not set}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      # Set by scripts/e2e.sh after checking it ends in "_test". The
+      # fallback names a database that never exists, so a run that skips
+      # the script fails to connect instead of landing anywhere real.
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/${E2E_DATABASE_NAME:-e2e_database_not_set}
+      # Seed endpoints (app/api/routes/private.py) are mounted only here.
+      FASTAPI_ENV: "development"
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
+    command: ["fastapi", "run", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   playwright:
     build:
       context: .
@@ -81,14 +114,20 @@ services:
       args:
         - NODE_ENV=production
     ipc: host
+    profiles: ["e2e"]
     depends_on:
-      - backend
-      - mailpit
+      backend-test:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       - FIRST_SUPERUSER=${FIRST_SUPERUSER:?Variable not set}
       - FIRST_SUPERUSER_PASSWORD=${FIRST_SUPERUSER_PASSWORD:?Variable not set}
-      - PLAYWRIGHT_BASE_URL=http://backend:8000
-      - VITE_API_URL=http://backend:8000
+      - PLAYWRIGHT_BASE_URL=http://backend-test:8000
+      - VITE_API_URL=http://backend-test:8000
+      # Checked by tests/global-setup.ts: unset means the run bypassed
+      # scripts/e2e.sh, and it aborts.
+      - E2E_DATABASE_NAME=${E2E_DATABASE_NAME:-}
       - MAILPIT_HOST=http://mailpit:8025
       # For the reports when run locally
       - PLAYWRIGHT_HTML_HOST=0.0.0.0

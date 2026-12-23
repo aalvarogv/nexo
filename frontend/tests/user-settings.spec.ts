@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test"
-import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
+import { expect, type Page, test } from "@playwright/test"
 import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
@@ -221,36 +220,42 @@ test("User can switch between theme modes", async ({ page }) => {
   await expect(page.locator("html")).toHaveClass(/light/)
 })
 
-test("Selected mode is preserved across sessions", async ({ page }) => {
-  await page.goto("/settings")
+test.describe("Theme across sessions", () => {
+  // Its own user and a clean browser state: the shared superuser session
+  // (and whatever theme other tests left in it) made this order-dependent.
+  test.use({ storageState: { cookies: [], origins: [] } })
+  let email: string
+  let password: string
 
-  await page.getByTestId("theme-button").click()
-  if (
-    await page.evaluate(() =>
-      document.documentElement.classList.contains("dark"),
-    )
-  ) {
-    await page.getByTestId("light-mode").click()
+  test.beforeAll(async () => {
+    email = randomEmail()
+    password = randomPassword()
+    await createUser({ email, password })
+  })
+
+  async function chooseTheme(page: Page, mode: "light-mode" | "dark-mode") {
     await page.getByTestId("theme-button").click()
+    const option = page.getByTestId(mode)
+    // Wait for the menu to settle before clicking, so a re-render
+    // mid-animation can't swallow the click.
+    await expect(option).toBeVisible()
+    await option.click()
+    await expect(option).not.toBeVisible()
   }
 
-  const isLightMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("light"),
-  )
-  expect(isLightMode).toBe(true)
+  test("Selected mode is preserved across sessions", async ({ page }) => {
+    await logInUser(page, email, password)
+    await page.goto("/settings")
 
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("dark-mode").click()
-  let isDarkMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  expect(isDarkMode).toBe(true)
+    await chooseTheme(page, "light-mode")
+    await expect(page.locator("html")).toHaveClass(/light/)
 
-  await logOutUser(page)
-  await logInUser(page, firstSuperuser, firstSuperuserPassword)
+    await chooseTheme(page, "dark-mode")
+    await expect(page.locator("html")).toHaveClass(/dark/)
 
-  isDarkMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  expect(isDarkMode).toBe(true)
+    await logOutUser(page)
+    await logInUser(page, email, password)
+
+    await expect(page.locator("html")).toHaveClass(/dark/)
+  })
 })

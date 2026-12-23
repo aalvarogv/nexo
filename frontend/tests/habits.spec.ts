@@ -9,7 +9,9 @@ function randomHabitName(): string {
 
 test("Habits page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/habits")
-  await expect(page.getByRole("heading", { name: "Habits" })).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Habits", exact: true }),
+  ).toBeVisible()
   await expect(page.getByText("Track your daily habits")).toBeVisible()
 })
 

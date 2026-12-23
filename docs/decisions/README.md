@@ -15,3 +15,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0011 — The local worker: a standalone script, not a backend process](0011-local-worker.md)
 - [0012 — Centinela v2: a fixed playbook catalogue, and "stalled" redefined against the schedule](0012-centinela-playbooks.md)
 - [0013 — External watchdog: a GitHub Actions health check, not an agent](0013-external-watchdog.md)
+- [0014 — Test database isolation: a recreated database per run, guarded](0014-test-database-isolation.md)

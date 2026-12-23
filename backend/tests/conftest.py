@@ -4,15 +4,36 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete
+from pydantic import PostgresDsn
+from sqlalchemy import text
+from sqlmodel import Session
 
-from app.agents.models import Department
 from app.core.config import settings
-from app.core.db import engine, init_db
-from app.main import app
-from app.models import Task, User
-from tests.utils.user import authentication_token_from_email
-from tests.utils.utils import get_superuser_token_headers
+from tests.utils.test_database import (
+    UnsafeTestDatabaseError,
+    assert_safe_test_database,
+    derive_test_database_url,
+    recreate_database,
+)
+
+# The suite never touches the development database. Before anything
+# builds the app's engine (app.core.db, app.main — imported below), point
+# DATABASE_URL at a dedicated test database, refuse to go on unless it is
+# clearly a test one, and recreate it from scratch. Module level, not a
+# fixture: the engine is created at import time.
+_DEV_DATABASE_URL = str(settings.DATABASE_URL)
+_TEST_DATABASE_URL = derive_test_database_url(
+    _DEV_DATABASE_URL,
+    str(settings.TEST_DATABASE_URL) if settings.TEST_DATABASE_URL else None,
+)
+assert_safe_test_database(_DEV_DATABASE_URL, _TEST_DATABASE_URL)
+settings.DATABASE_URL = PostgresDsn(_TEST_DATABASE_URL)
+recreate_database(_TEST_DATABASE_URL)
+
+from app.core.db import engine, init_db  # noqa: E402
+from app.main import app  # noqa: E402
+from tests.utils.user import authentication_token_from_email  # noqa: E402
+from tests.utils.utils import get_superuser_token_headers  # noqa: E402
 
 # The `client` fixture below runs the app's lifespan (it uses `TestClient`
 # as a context manager), which would start a real background scheduler if
@@ -48,16 +69,17 @@ def _block_real_network_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(scope="session", autouse=True)
 def db() -> Generator[Session]:
     with Session(engine) as session:
+        # Belt and braces: whatever the URL said, check where we actually
+        # are before the first write.
+        current = session.exec(text("SELECT current_database()")).one()[0]  # type: ignore[call-overload]
+        if not current.endswith("_test"):
+            raise UnsafeTestDatabaseError(
+                f"connected to {current!r}, not a test database — aborting"
+            )
         init_db(session)
         yield session
-        # Deleting departments cascades to their agents, runs and steps.
-        statement = delete(Department)
-        session.execute(statement)
-        statement = delete(Task)
-        session.execute(statement)
-        statement = delete(User)
-        session.execute(statement)
-        session.commit()
+        # No cleanup: the next run drops and recreates the database, and
+        # leaving this run's rows in place helps debugging a failure.
 
 
 @pytest.fixture(scope="module")

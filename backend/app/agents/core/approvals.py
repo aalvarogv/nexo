@@ -173,23 +173,59 @@ def _executor_transaction(session: Session) -> Iterator[None]:
 
     The savepoint lets a failed executor's effect be undone on its own,
     without releasing the claim's row lock, so the failure is recorded in
-    the same transaction and no other decision can slip in between. The
-    `before_commit` listener turns the "executors must not commit" rule
-    from a convention into an error.
+    the same transaction and no other decision can slip in between.
+
+    Commits are refused on both paths an executor could take: the
+    Session's (`before_commit`) and the raw connection's (`commit`, for
+    `session.connection().commit()`). And after the executor returns, the
+    savepoint must still be the active transaction — if anything ended it
+    some other way (a rollback, a commit through another route), that's
+    an `ExecutorCommitError` too. A guard rail for in-repo code, not a
+    sandbox: a separate engine or session opened inside an executor is
+    out of its reach (and is ruled out by review).
     """
 
-    def refuse_commit(_session: Session) -> None:
+    connection_commit_refused = False
+
+    def refuse(*_args: object) -> None:
         raise ExecutorCommitError("an action executor must not commit")
 
+    def refuse_connection_commit(*_args: object) -> None:
+        nonlocal connection_commit_refused
+        connection_commit_refused = True
+        refuse()
+
     nested = session.begin_nested()
-    event.listen(session, "before_commit", refuse_commit)
+    connection = session.connection()
+    event.listen(session, "before_commit", refuse)
+    event.listen(connection, "commit", refuse_connection_commit)
+
+    def unlisten() -> None:
+        event.remove(session, "before_commit", refuse)
+        event.remove(connection, "commit", refuse_connection_commit)
+
     try:
         yield
     except BaseException:
-        event.remove(session, "before_commit", refuse_commit)
-        nested.rollback()
+        unlisten()
+        if connection_commit_refused:
+            # A refused connection-level commit leaves the transaction
+            # unusable (the savepoint is already detached from it): roll
+            # back all of it, claim included. Nothing was committed; the
+            # approval is back to pending, and recording the failure will
+            # find the claim gone and refuse the decision.
+            session.rollback()
+        else:
+            try:
+                nested.rollback()
+            except Exception:
+                session.rollback()
         raise
-    event.remove(session, "before_commit", refuse_commit)
+    unlisten()
+    if not (nested.is_active and session.in_nested_transaction()):
+        raise ExecutorCommitError(
+            "the executor ended its transaction (commit or rollback)"
+        )
     nested.commit()
 
 
@@ -254,17 +290,33 @@ def _record_failure(
     error: Exception,
     edited_payload: dict[str, Any] | None,
     now: datetime,
+    claimed_status: str,
 ) -> None:
     """Runs after the executor's savepoint was rolled back, still inside
     the transaction that claimed the approval (its row lock held), so no
     other decision can land between the failure and its record. Only a
     sanitised message is stored; the full error goes to the server logs.
+
+    Conditional on still holding this request's claim (`claimed_status`
+    set at `now`): if the executor managed to end the transaction anyway,
+    the claim is gone and someone else may have decided since — then
+    nothing is overwritten and the decision is refused instead.
     """
-    session.exec(
+    recorded = session.exec(
         update(Approval)
-        .where(col(Approval.id) == approval_id)
+        .where(
+            col(Approval.id) == approval_id,
+            col(Approval.status) == claimed_status,
+            col(Approval.resolved_at) == now,
+        )
         .values(status="failed", resolved_at=now, edited_payload=edited_payload)
-    )
+        .returning(col(Approval.id))
+    ).first()
+    if recorded is None:
+        session.rollback()
+        raise ApprovalNotPendingError(
+            "the decision's claim was lost while the action ran; reload and retry"
+        )
     values: dict[str, Any] = {
         "decision": "failed",
         "error": public_error_message(error),
@@ -312,6 +364,9 @@ def decide_approval(
 
     approval_id = approval.id
     proposed_action_id = proposed_action.id
+    # Read now: after a failed executor the ORM object may be expired, and
+    # the failure path must not need the database to log it.
+    action_type = proposed_action.action_type
     normalised: dict[str, Any] | None = None
     executor = None
     if decision == "approved":
@@ -355,10 +410,16 @@ def decide_approval(
             with _executor_transaction(session):
                 executor(session, agent, run, proposed_action)
         except Exception as error:
-            log_action_failure(proposed_action.action_type, error)
+            log_action_failure(action_type, error)
             try:
                 _record_failure(
-                    session, approval_id, proposed_action_id, error, normalised, now
+                    session,
+                    approval_id,
+                    proposed_action_id,
+                    error,
+                    normalised,
+                    now,
+                    claimed_status=decision,
                 )
             except Exception:
                 session.rollback()

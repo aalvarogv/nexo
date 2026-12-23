@@ -1,0 +1,121 @@
+# Agent spec — Pat
+
+| Field | Value |
+|---|---|
+| **Department** | Communication |
+| **Purpose** | Read the owner's new mail, classify it, write a short summary and extract dates and tasks, so the important things surface without opening the inbox |
+| **Role in the platform** | First agent whose input is private, unstructured text: validates deterministic-first extraction, the local-only model path and data minimisation (ADR 0015) |
+
+## 1. Behaviour
+
+### Triggers
+- **Schedule:** daily at **08:00, Europe/Madrid**, through the shared `POST /agents/trigger-due` sweep (ADR 0006).
+- **Worker:** `POST /agents/pat/mail/ingest`, called by the local mail worker with a batch it has already analysed. Starts a normal run with `trigger="worker"`.
+- **Manual:** "Run now" from the agent detail page.
+
+### Inputs
+Where mail comes from depends on the backend's `PAT_MAIL_SOURCE` (ADR 0015):
+
+| `PAT_MAIL_SOURCE` | Scheduled / manual run | Worker-triggered run |
+|---|---|---|
+| `mock` (default, tests, CI) | Reads `MockMailProvider` — a deterministic synthetic mailbox, new ids each day — and analyses it in-process, without a model (`llm_status = "skipped"`) | Stores the worker's batch |
+| `worker` | Maintenance only (retention purge) | Stores the worker's batch |
+
+The real source is Gmail over IMAP, read **only** by `worker/pat_mail_worker.py` on the owner's machine (see "Running the mail worker" below). The backend never holds the Gmail credential and never sees a mail body.
+
+The owner's **important senders** (`config.important_senders`, a list of addresses) are the only thing that makes mail "important" with high confidence — a mail claiming to be urgent never does.
+
+### Pipeline (deterministic first)
+`app/agents/pat/classify.py` — standard library only, shared byte-for-byte with the worker:
+
+1. **Classify** into `important · admin · promotions · jobs · scheduling · travel · other` from weighted signals: sender domain hints and bulk-sender patterns, subject keywords (×2), body keywords (capped at 2 so keyword stuffing can't win), unsubscribe lines, and the owner's important senders. Whole-word matching, English and Spanish. Ties or no signal → `other` with low confidence, never `important`.
+2. **Confidence** from the winning score and its margin over the runner-up (0.4 / 0.65 / 0.85 / 0.95). The threshold is **0.8**.
+3. **Extract dates** (ISO, `dd/mm[/yyyy]`, "18 de enero", "March 3rd", "mañana"/"tomorrow"), resolved against the day the mail arrived, and **tasks** (sentences with a request marker such as "please", "could you", "necesito que"), at most 5 and 3.
+4. **Summarise** deterministically: subject + first sentence, with links and addresses replaced, at most 280 characters.
+5. **Local model, only below the threshold, only on the worker:** the worker sends the mail to Ollama (`OLLAMA_MODEL`, default `gemma3:4b`) with a prompt that marks the body as data inside `<email>` tags and a strict JSON schema. The answer is validated (`parse_llm_result`); anything off-contract keeps the deterministic result with `llm_status = "failed"`. Dates always come from the rules — in the eval run the model invented dates that weren't in the text.
+
+### Steps (as logged in each run)
+1. Fetch new mail (mock mailbox, or "N message(s) from the local worker", or "nothing to fetch here" in worker mode).
+2. Classify and store (skipped when there's nothing to store).
+3. Purge old mail.
+
+### Actions and autonomy
+| Action | Level |
+|---|---|
+| `fetch_new_mail` | 0 — inform only |
+| `store_mail` | 1 — act silently (dry-run simulates it) |
+| Anything else | 4 — forbidden |
+
+There is **no send action** at all, not even a denied one. Deduplication is by `provider_message_id`, so re-runs and repeated worker batches never duplicate a row.
+
+### Notifications
+None in 7a.
+
+### Data and retention
+- Sensitivity: **private**. Neon stores only `mail_message`: sender address, received time, category, confidence, summary (≤280), extracted dates/tasks, `llm_status`, message-id. No subject, body, recipients or attachments. The ingest schema forbids extra fields, so a worker bug that started sending a body fails with 422 instead of being silently dropped.
+- **Retention:** `config.retention_days` (default **30**; an invalid value falls back to 30, never to "keep forever"). The "Purge old mail" step runs on **every** run, including dry-run and worker-mode maintenance runs — deleting expired private data is a platform guarantee, not an agent decision, so it is deliberately not gated by the rules engine.
+- New agents start in **dry-run**: the owner reviews the "Store N new message(s): …" breakdown in the run history before switching Pat to live.
+
+### Limits and failure handling
+- Ingest batches are capped at 200 messages; the worker sends 50 at a time.
+- A busy or paused Pat answers the worker with 409 / 423; the worker leaves the rest for its next cycle.
+- IMAP and model errors on the worker are reported by type only — never a body, subject or credential.
+
+## 2. Display in Nexo
+
+- **Agent detail page (`/agents/pat`):** the "Classified mail" list (ui-guidelines "Mail list") above the run history: category filter, one row per message with category badge, review badge where relevant, date badges and tasks.
+- **Agents overview:** under Communication (violet).
+
+## 3. Evals
+
+26 synthetic cases in `app/agents/pat/eval_cases.py` (seeded into `eval_case` from code at startup): every category, 4 deliberately ambiguous cases and 3 prompt-injection cases. Run the deterministic suite (shows on `/agents/stats`):
+
+```bash
+cd backend && uv run python -m app.agents.core.run_evals pat
+```
+
+Compare local models on the same cases (synthetic data only, nothing leaves the machine):
+
+```bash
+uv run worker/pat_mail_worker.py --eval gemma3:4b
+uv run worker/pat_mail_worker.py --eval qwen2.5:7b
+```
+
+Results on 2026-12-23 (CPU, Ollama): deterministic 24/26 (92%); deterministic + `gemma3:4b` 24/26; deterministic + `qwen2.5:7b` 24/26. Each model solved two of the four ambiguous cases (different ones) and all injection cases passed. `gemma3:4b` stays the default: same accuracy, smaller and faster.
+
+## 4. Running the mail worker
+
+On the owner's machine, with Ollama running and the model pulled (`ollama pull gemma3:4b`). The worker needs these variables **in its own environment only** (a shell profile or a local file you `source`, never `backend/.env`, never Render):
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `NEXO_BACKEND_URL` | yes | e.g. `https://<your-backend>.onrender.com` |
+| `AGENT_WORKER_TOKEN` | yes | same value as the backend's `AGENT_WORKER_TOKEN` |
+| `GMAIL_IMAP_USER` | yes | the Gmail address |
+| `GMAIL_IMAP_APP_PASSWORD` | yes | a Google **app password** (needs 2-Step Verification) |
+| `GMAIL_IMAP_HOST` | no | default `imap.gmail.com` |
+| `OLLAMA_MODEL` | no | default `gemma3:4b` |
+| `OLLAMA_TIMEOUT_SECONDS` | no | default 120 |
+| `PAT_LOOKBACK_DAYS` / `PAT_FETCH_LIMIT` / `PAT_POLL_MINUTES` | no | 2 / 50 / 30 |
+
+```bash
+uv run worker/pat_mail_worker.py          # one cycle
+uv run worker/pat_mail_worker.py --loop   # keep polling
+```
+
+On the backend set `PAT_MAIL_SOURCE=worker` so the scheduled run stops reading the mock mailbox. Revoking the app password in the Google account cuts the worker off immediately.
+
+## 5. Acceptance criteria
+
+- In dry-run, a run reads the mailbox and logs what it would store, and stores nothing.
+- In live mode, a run stores only the reduced fields; a second run the same day stores nothing new.
+- Mail older than the retention window is deleted on every run, whatever the mode.
+- A body that tells the model or the rules to reclassify it, reply or forward never changes the category and never creates an action.
+- The worker's ingest is rejected without the worker token, with a user token, with an unknown category, a long summary or any extra field.
+- No test touches a real IMAP server, Ollama or the network.
+
+## 6. Future improvements
+
+- Block 7b: draft replies (level 3, through the approvals inbox, written to Gmail by the worker) and routing targets as data.
+- Run the worker unattended (login item / systemd user unit).
+- An eval "Run" button in the UI instead of the CLI.

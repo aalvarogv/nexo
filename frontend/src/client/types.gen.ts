@@ -940,6 +940,26 @@ export type HourlyForecast = {
 };
 
 /**
+ * KnownMailQuery
+ */
+export type KnownMailQuery = {
+    /**
+     * Provider Message Ids
+     */
+    provider_message_ids: Array<string>;
+};
+
+/**
+ * KnownMailResult
+ */
+export type KnownMailResult = {
+    /**
+     * Known Ids
+     */
+    known_ids: Array<string>;
+};
+
+/**
  * LlmJobClaim
  */
 export type LlmJobClaim = {
@@ -1009,6 +1029,74 @@ export type LocationConfig = {
      * Timezone
      */
     timezone: string;
+};
+
+/**
+ * MailIngestBatch
+ */
+export type MailIngestBatch = {
+    /**
+     * Messages
+     */
+    messages: Array<ProcessedMail>;
+};
+
+/**
+ * MailMessagePublic
+ */
+export type MailMessagePublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Extracted
+     */
+    extracted: {
+        [key: string]: unknown;
+    };
+    /**
+     * Llm Status
+     */
+    llm_status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * MailMessagesPublic
+ */
+export type MailMessagesPublic = {
+    /**
+     * Data
+     */
+    data: Array<MailMessagePublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1124,6 +1212,16 @@ export type NotificationsPublic = {
 };
 
 /**
+ * PatWorkerConfig
+ */
+export type PatWorkerConfig = {
+    /**
+     * Important Senders
+     */
+    important_senders: Array<string>;
+};
+
+/**
  * PrivateAgentProposedActionCreate
  */
 export type PrivateAgentProposedActionCreate = {
@@ -1236,6 +1334,36 @@ export type PrivateApprovalCreate = {
 };
 
 /**
+ * PrivateMailCreate
+ */
+export type PrivateMailCreate = {
+    /**
+     * Category
+     */
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Confidence
+     */
+    confidence?: number;
+    /**
+     * Llm Status
+     */
+    llm_status?: 'not_needed' | 'done' | 'failed' | 'skipped';
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+};
+
+/**
  * PrivateNotificationCreate
  */
 export type PrivateNotificationCreate = {
@@ -1273,6 +1401,48 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ProcessedMail
+ */
+export type ProcessedMail = {
+    /**
+     * Provider Message Id
+     */
+    provider_message_id: string;
+    /**
+     * Sender
+     */
+    sender: string;
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Category
+     */
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Dates
+     */
+    dates?: Array<string>;
+    /**
+     * Tasks
+     */
+    tasks?: Array<string>;
+    /**
+     * Llm Status
+     */
+    llm_status: 'not_needed' | 'done' | 'failed' | 'skipped';
 };
 
 /**
@@ -2309,6 +2479,140 @@ export type habitsCheckInHabitResponses = {
 
 export type habitsCheckInHabitResponse = habitsCheckInHabitResponses[keyof habitsCheckInHabitResponses];
 
+export type agentsReadMailData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/pat/mail';
+};
+
+export type agentsReadMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailError = agentsReadMailErrors[keyof agentsReadMailErrors];
+
+export type agentsReadMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagesPublic;
+};
+
+export type agentsReadMailResponse = agentsReadMailResponses[keyof agentsReadMailResponses];
+
+export type agentsReadMailMessageData = {
+    body?: never;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/mail/{mail_id}';
+};
+
+export type agentsReadMailMessageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadMailMessageError = agentsReadMailMessageErrors[keyof agentsReadMailMessageErrors];
+
+export type agentsReadMailMessageResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagePublic;
+};
+
+export type agentsReadMailMessageResponse = agentsReadMailMessageResponses[keyof agentsReadMailMessageResponses];
+
+export type agentsIngestMailData = {
+    body: MailIngestBatch;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/ingest';
+};
+
+export type agentsIngestMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsIngestMailError = agentsIngestMailErrors[keyof agentsIngestMailErrors];
+
+export type agentsIngestMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentRunPublic;
+};
+
+export type agentsIngestMailResponse = agentsIngestMailResponses[keyof agentsIngestMailResponses];
+
+export type agentsReadKnownMailData = {
+    body: KnownMailQuery;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/known';
+};
+
+export type agentsReadKnownMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadKnownMailError = agentsReadKnownMailErrors[keyof agentsReadKnownMailErrors];
+
+export type agentsReadKnownMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: KnownMailResult;
+};
+
+export type agentsReadKnownMailResponse = agentsReadKnownMailResponses[keyof agentsReadKnownMailResponses];
+
+export type agentsReadWorkerConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/worker-config';
+};
+
+export type agentsReadWorkerConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatWorkerConfig;
+};
+
+export type agentsReadWorkerConfigResponse = agentsReadWorkerConfigResponses[keyof agentsReadWorkerConfigResponses];
+
 export type agentsReadDepartmentsData = {
     body?: never;
     path?: never;
@@ -2918,3 +3222,32 @@ export type privateSeedApprovalResponses = {
      */
     200: unknown;
 };
+
+export type privateSeedMailData = {
+    body: PrivateMailCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/pat/seed-mail';
+};
+
+export type privateSeedMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedMailError = privateSeedMailErrors[keyof privateSeedMailErrors];
+
+export type privateSeedMailResponses = {
+    /**
+     * Response Private-Seed Mail
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedMailResponse = privateSeedMailResponses[keyof privateSeedMailResponses];

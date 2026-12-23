@@ -6,7 +6,11 @@ from app.agents.core.seed import seed_builtin_agents
 from app.core.config import settings
 from app.models import User, UserCreate
 
-engine = create_engine(str(settings.DATABASE_URL), pool_pre_ping=True)
+# hide_parameters: SQL errors (and their logs) show the statement but never
+# its bound values — those can be mail addresses, CV text, tokens.
+engine = create_engine(
+    str(settings.DATABASE_URL), pool_pre_ping=True, hide_parameters=True
+)
 
 
 # make sure all SQLModel models are imported (app.models, app.agents.models)

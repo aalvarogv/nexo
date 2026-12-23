@@ -291,6 +291,33 @@ class Notification(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
 
+class MailMessage(SQLModel, table=True):
+    """One e-mail as Pat stores it — deliberately reduced. No subject, no
+    body, no recipients, no attachments: full bodies never leave the
+    owner's machine (docs/decisions/0015-pat-gmail-imap-local-worker.md).
+    Deleted after Pat's `config.retention_days` (30 by default).
+    """
+
+    __tablename__ = "mail_message"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # The provider's own id (the Message-ID header), for deduplication.
+    provider_message_id: str = Field(max_length=255, unique=True, index=True)
+    sender: str = Field(max_length=255)
+    received_at: datetime = Field(index=True)
+    # See app.agents.pat.classify.CATEGORIES.
+    category: str = Field(max_length=20, index=True)
+    confidence: float
+    summary: str = Field(max_length=280)
+    # {"dates": ["YYYY-MM-DD", ...], "tasks": ["...", ...]}
+    extracted: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    # not_needed (deterministic result was confident) | done (the local
+    # model reviewed it) | failed (it tried and failed: deterministic result
+    # kept) | skipped (no model available: mock mailbox)
+    llm_status: str = Field(max_length=20)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
 # Properties to return via the API
 
 
@@ -430,6 +457,23 @@ class LlmJobClaim(SQLModel):
 class LlmJobCompletion(SQLModel):
     result: dict[str, Any] | None = None
     error: str | None = None
+
+
+class MailMessagePublic(SQLModel):
+    id: uuid.UUID
+    sender: str
+    received_at: datetime
+    category: str
+    confidence: float
+    summary: str
+    extracted: dict[str, Any]
+    llm_status: str
+    created_at: datetime
+
+
+class MailMessagesPublic(SQLModel):
+    data: list[MailMessagePublic]
+    count: int
 
 
 class AgentRunWithSteps(AgentRunPublic):

@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 from typing import Any, Literal
 
@@ -12,9 +13,11 @@ from app.agents.models import (
     Agent,
     AgentRun,
     AgentRunStep,
+    MailMessage,
     Notification,
     ProposedAction,
 )
+from app.agents.pat.store import Category, LlmStatus
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
 from app.models import (
@@ -256,3 +259,31 @@ def seed_approval(
     )
 
     return {"ok": True, "approval_id": str(approval.id)}
+
+
+class PrivateMailCreate(BaseModel):
+    category: Category
+    summary: str = Field(max_length=280)
+    confidence: float = Field(default=0.9, ge=0, le=1)
+    llm_status: LlmStatus = "not_needed"
+    dates: list[str] = Field(default_factory=list)
+    tasks: list[str] = Field(default_factory=list)
+
+
+@router.post("/agents/pat/seed-mail")
+def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]:
+    """Synthetic mail for e-2-e tests (development only, like the rest of
+    this router). A unique id per call: tests run in parallel."""
+    message = MailMessage(
+        provider_message_id=f"<{uuid.uuid4()}@e2e.nexo>",
+        sender="sender@example.com",
+        received_at=get_datetime_utc(),
+        category=mail_in.category,
+        confidence=mail_in.confidence,
+        summary=mail_in.summary,
+        extracted={"dates": mail_in.dates, "tasks": mail_in.tasks},
+        llm_status=mail_in.llm_status,
+    )
+    session.add(message)
+    session.commit()
+    return {"id": str(message.id)}

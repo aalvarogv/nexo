@@ -31,18 +31,18 @@ Nexo is growing a small agents platform: single-purpose workers, grouped by depa
 
 Built in small, stacked blocks, each its own branch and pull request.
 
-**Done:** project setup and free-tier deployment (installable PWA); the "Today" screen, Tasks and Weather; the agents platform — core, rules engine with dry-run, Agents UI, stats, staleness detection, Telegram notifications; Habits with **Baymax**; agent platform v2 — level-3 approvals inbox, agent messaging, a provider-agnostic LLM layer with sensitivity routing (private data stays on a local model), a local worker, an evals framework, and **Centinela** v2.
+**Done:** project setup and free-tier deployment (installable PWA); the "Today" screen, Tasks and Weather; the agents platform — core, rules engine with dry-run, Agents UI, stats, staleness detection, Telegram notifications; Habits with **Baymax**; agent platform v2 — level-3 approvals inbox, agent messaging, a provider-agnostic LLM layer with sensitivity routing (private data stays on a local model), a local worker, an evals framework, and **Centinela** v2; platform hardening (LLM job leases, an isolated test database).
 
-**Next:**
+**Next**, in build order (block numbers are kept from the original plan, so the showcase now comes after Block 11):
 
 | Block | Scope |
 |---|---|
-| — | Platform hardening: LLM job leases, an isolated test database |
 | 7 | **Pat** (Communication): reads mail over IMAP, classifies, summarises and extracts dates/tasks, drafts replies for approval — never sends |
-| 8 | **Showcase**: a public, read-only demo instance with synthetic data only; screenshots, an architecture diagram and the "automation vs. agent" criteria here; a public page per agent (what it perceives, decides and may do, and its eval accuracy) |
 | 9 | **Florentino** (Organisation): job-application tracker — offer intake, CV matching, company briefs, preparation packs |
 | 10 | **Mourinho** (Business): LinkedIn content planning, drafts only |
+| — | **Apple Health ingestion**: an authenticated endpoint for an iOS Shortcut, so baseline data starts accumulating before Baymax v2 |
 | 11 | **Casio** (Agenda): iCloud Calendar read, meeting extraction, conflicts and free slots; **Meteo** v2: actionable daily brief, trip detection |
+| 8 | **Showcase**: a public, read-only demo instance with synthetic data only; screenshots, an architecture diagram and the "automation vs. agent" criteria here; a public page per agent (what it perceives, decides and may do, and its eval accuracy) |
 | 12 | **Baymax** v2 (Health): real Apple Health data, baselines, a readiness signal |
 | 13 | **Rocky** (Health): a weekly training plan from readiness and the forecast |
 | 14 | **Lisa** (Organisation): a weekly review narrative |

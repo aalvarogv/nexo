@@ -230,7 +230,8 @@ function ContentPlan() {
         </Button>
       </div>
     )
-  if (!query.data)
+  // No plan yet: the API answers null, which the client may surface as {}.
+  if (!query.data?.data)
     return (
       <p className="text-sm text-muted-foreground">
         No plan yet. Mourinho plans next week every Sunday evening (live mode

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 
 import type { MailMessagePublic } from "@/client"
@@ -52,9 +52,16 @@ export function reviewLabel(
   return "Low confidence · no model review"
 }
 
+// `extracted` is a free-form JSON column: narrow it instead of trusting it,
+// and drop duplicates so values can serve as keys.
+export function asStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((x): x is string => typeof x === "string"))]
+}
+
 function MailRow({ message }: { message: MailMessagePublic }) {
-  const dates = (message.extracted.dates as string[] | undefined) ?? []
-  const tasks = (message.extracted.tasks as string[] | undefined) ?? []
+  const dates = asStrings(message.extracted.dates)
+  const tasks = asStrings(message.extracted.tasks)
   const review = reviewLabel(message)
   return (
     <li
@@ -69,7 +76,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           {formatRelativeTime(message.received_at)}
         </span>
       </div>
-      <p className="text-sm">{message.summary}</p>
+      <p className="text-sm [overflow-wrap:anywhere]">{message.summary}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Badge
           variant="outline"
@@ -85,7 +92,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
         ))}
       </div>
       {tasks.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground">
+        <ul className="list-disc pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {tasks.map((task) => (
             <li key={task}>{task}</li>
           ))}
@@ -97,7 +104,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
 
 export function PatMailList() {
   const [category, setCategory] = useState<MailCategory | null>(null)
-  const { data, isPending, isError, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["agents", "pat", "mail", category],
     queryFn: async () =>
       (
@@ -105,6 +112,8 @@ export function PatMailList() {
           query: { category: category ?? undefined, limit: PAGE_SIZE },
         })
       ).data,
+    // Keep the current list on screen while another category loads.
+    placeholderData: keepPreviousData,
   })
 
   return (
@@ -115,7 +124,7 @@ export function PatMailList() {
       >
         Classified mail
       </h2>
-      <fieldset className="flex min-w-0 gap-2 overflow-x-auto border-0 p-0 pb-1">
+      <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto border-0 p-1">
         <legend className="sr-only">Filter by category</legend>
         {[null, ...MAIL_CATEGORIES].map((value) => (
           <Button
@@ -130,17 +139,22 @@ export function PatMailList() {
           </Button>
         ))}
       </fieldset>
-      {isPending ? (
+      {data === undefined && isError ? (
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span>Couldn't load mail.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : data === undefined ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
-        </div>
-      ) : isError ? (
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>Couldn't load mail.</span>
-          <Button size="sm" variant="outline" onClick={() => refetch()}>
-            Retry
-          </Button>
         </div>
       ) : data.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">

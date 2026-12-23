@@ -17,6 +17,7 @@ from app.agents.models import (
     Notification,
     ProposedAction,
 )
+from app.agents.pat.store import Category, LlmStatus
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
 from app.models import (
@@ -261,10 +262,10 @@ def seed_approval(
 
 
 class PrivateMailCreate(BaseModel):
-    category: str
-    summary: str
-    confidence: float = 0.9
-    llm_status: str = "not_needed"
+    category: Category
+    summary: str = Field(max_length=280)
+    confidence: float = Field(default=0.9, ge=0, le=1)
+    llm_status: LlmStatus = "not_needed"
     dates: list[str] = Field(default_factory=list)
     tasks: list[str] = Field(default_factory=list)
 

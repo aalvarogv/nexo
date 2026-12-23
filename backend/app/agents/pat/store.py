@@ -6,11 +6,11 @@ backend validates and stores worker results exactly like its own. It is
 also everything Neon ever holds about an e-mail (ADR 0015).
 """
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlmodel import Session, col, delete, select
+from sqlmodel import Session, col, delete, func, select
 
 from app.agents.models import Agent, MailMessage
 from app.agents.pat import classify
@@ -20,6 +20,10 @@ DEFAULT_RETENTION_DAYS = 30
 # Upper bound for one ingest call: a day of mail for one person, with a
 # wide margin. A bigger batch is a bug (or abuse), not a busy inbox.
 MAX_INGEST_BATCH = 200
+# Upper bound on mail stored per rolling 24 hours. A real inbox stays far
+# below it; a leaked worker token can't flood the owner's list with fake
+# "important" mail past it.
+MAX_DAILY_INGEST = 1000
 
 Category = Literal[
     "important", "admin", "promotions", "jobs", "scheduling", "travel", "other"
@@ -46,6 +50,16 @@ class ProcessedMail(BaseModel):
     @classmethod
     def _task_length(cls, tasks: list[str]) -> list[str]:
         return [t[: classify.TASK_MAX_CHARS] for t in tasks]
+
+    @field_validator("received_at")
+    @classmethod
+    def _not_in_the_future(cls, received_at: datetime) -> datetime:
+        # The Date header is sender-controlled: a date in the future would
+        # otherwise dodge the retention purge until that date.
+        now = datetime.now(UTC)
+        if received_at.tzinfo is None:
+            received_at = received_at.replace(tzinfo=UTC)
+        return min(received_at, now)
 
     @field_validator("summary")
     @classmethod
@@ -153,3 +167,13 @@ def purge_old_mail(session: Session, agent: Agent, now: datetime) -> int:
     )
     session.commit()
     return int(result.rowcount or 0)
+
+
+def stored_in_last_day(session: Session, now: datetime) -> int:
+    return int(
+        session.exec(
+            select(func.count())
+            .select_from(MailMessage)
+            .where(col(MailMessage.created_at) >= now - timedelta(days=1))
+        ).one()
+    )

@@ -1340,7 +1340,7 @@ export type PrivateMailCreate = {
     /**
      * Category
      */
-    category: string;
+    category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
     /**
      * Summary
      */
@@ -1352,7 +1352,7 @@ export type PrivateMailCreate = {
     /**
      * Llm Status
      */
-    llm_status?: string;
+    llm_status?: 'not_needed' | 'done' | 'failed' | 'skipped';
     /**
      * Dates
      */

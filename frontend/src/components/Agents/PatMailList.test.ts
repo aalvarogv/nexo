@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { categoryClass, reviewLabel } from "./PatMailList"
+import { asStrings, categoryClass, reviewLabel } from "./PatMailList"
 
 describe("reviewLabel", () => {
   test("flags nothing when the rules were confident", () => {
@@ -28,5 +28,12 @@ describe("reviewLabel", () => {
 describe("categoryClass", () => {
   test("falls back to the neutral colour for an unknown category", () => {
     expect(categoryClass("unexpected")).toBe(categoryClass("other"))
+  })
+})
+
+describe("asStrings", () => {
+  test("keeps unique strings and drops anything else", () => {
+    expect(asStrings(["a", 1, "a", null, "b"])).toEqual(["a", "b"])
+    expect(asStrings("a")).toEqual([])
   })
 })

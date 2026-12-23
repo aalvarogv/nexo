@@ -2,10 +2,10 @@
 local worker's analysed batches (worker token). See docs/agents/pat.md."""
 
 import uuid
-from typing import Any, get_args
+from typing import Annotated, Any, get_args
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import col, func, select
 
 from app.agents.core.runner import (
@@ -21,12 +21,15 @@ from app.agents.models import (
 )
 from app.agents.pat.agent import run_pat_with_batch
 from app.agents.pat.store import (
+    MAX_DAILY_INGEST,
     MAX_INGEST_BATCH,
     Category,
     MailIngestBatch,
     important_senders_for,
+    stored_in_last_day,
 )
 from app.api.deps import CurrentUser, SessionDep, WorkerTokenDep
+from app.models import get_datetime_utc
 
 router = APIRouter(prefix="/agents/pat", tags=["agents"])
 
@@ -81,6 +84,9 @@ def ingest_mail(
     agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
     if agent is None:
         raise HTTPException(status_code=404, detail="Pat agent not configured")
+    now = get_datetime_utc()
+    if stored_in_last_day(session, now) + len(batch.messages) > MAX_DAILY_INGEST:
+        raise HTTPException(status_code=429, detail="Daily ingest limit reached")
     try:
         return run_pat_with_batch(session, agent, batch.messages)
     except AgentPausedError as exc:
@@ -92,7 +98,9 @@ def ingest_mail(
 class KnownMailQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider_message_ids: list[str] = Field(max_length=MAX_INGEST_BATCH)
+    provider_message_ids: list[Annotated[str, StringConstraints(max_length=255)]] = (
+        Field(max_length=MAX_INGEST_BATCH)
+    )
 
 
 class KnownMailResult(BaseModel):

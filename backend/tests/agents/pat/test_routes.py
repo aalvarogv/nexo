@@ -229,3 +229,34 @@ def test_worker_config_returns_the_important_senders(
     agent.config = {**agent.config, "important_senders": []}
     db.add(agent)
     db.commit()
+
+
+def test_ingest_past_the_daily_cap_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.agents.pat import routes
+
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    monkeypatch.setattr(routes, "MAX_DAILY_INGEST", 0)
+
+    response = client.post(
+        f"{URL}/ingest",
+        json=_payload("<cap@x>"),
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 429
+
+
+def test_known_mail_rejects_oversized_ids(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/known",
+        json={"provider_message_ids": ["x" * 300]},
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.status_code == 422

@@ -138,6 +138,13 @@ _PERSONAL_QUESTION = re.compile(r"\?\s*$", re.MULTILINE)
 _URL = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _WHITESPACE = re.compile(r"\s+")
+# One-time codes, account and card numbers, phone numbers: digit runs of
+# five or more, or groups of four separated by spaces/dashes. Four-digit
+# runs (years, times) and dates are left alone.
+_LONG_NUMBER = re.compile(r"\b(?:\d{4}[ -]){2,}\d{1,4}\b|\+?\b\d{5,}\b")
+# The prompt's own data delimiters, neutralised wherever mail text could
+# carry them (so `</email>` in a body can't close the data block).
+_PROMPT_TAG = re.compile(r"</?\s*email\s*>", re.IGNORECASE)
 
 _MONTHS = {
     "january": 1,
@@ -194,7 +201,9 @@ class MailAnalysis:
 
 def _sender_address(sender: str) -> str:
     match = _EMAIL.search(sender)
-    return (match.group(0) if match else sender).lower()
+    # No address found: never fall back to the raw header (it may be a
+    # display name and nothing else).
+    return match.group(0).lower() if match else "unknown"
 
 
 def _keyword_pattern(keyword: str) -> re.Pattern[str]:
@@ -322,10 +331,12 @@ def extract_dates(text: str, reference: date) -> list[str]:
 
 
 def clean_text(text: str) -> str:
-    """Strips URLs and e-mail addresses and collapses whitespace: what's
-    left in a summary or task is never a link to click or an address."""
+    """Strips URLs, e-mail addresses and long numbers and collapses
+    whitespace: what's left in a summary or task is never a link to click,
+    an address, a one-time code or an account number."""
     text = _URL.sub("[link]", text)
     text = _EMAIL.sub("[address]", text)
+    text = _LONG_NUMBER.sub("[number]", text)
     return _WHITESPACE.sub(" ", text).strip()
 
 
@@ -421,10 +432,13 @@ LLM_BODY_MAX_CHARS = 4000
 
 
 def build_llm_prompt(sender: str, subject: str, body: str, today: date) -> str:
+    def neutral(text: str) -> str:
+        return _PROMPT_TAG.sub("[tag]", text)
+
     return LLM_PROMPT_TEMPLATE.format(
         sender=_sender_address(sender),
-        subject=subject[:300],
-        body=body[:LLM_BODY_MAX_CHARS],
+        subject=neutral(subject[:300]),
+        body=neutral(body[:LLM_BODY_MAX_CHARS]),
         today=today.isoformat(),
     )
 

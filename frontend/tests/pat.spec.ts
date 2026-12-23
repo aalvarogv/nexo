@@ -6,15 +6,17 @@ async function seedMail(
   data: Record<string, unknown>,
 ): Promise<string> {
   const summary = `${data.summary} ${crypto.randomUUID().slice(0, 8)}`
-  await page.request.post("/api/v1/private/agents/pat/seed-mail", {
-    data: { ...data, summary },
-  })
+  const response = await page.request.post(
+    "/api/v1/private/agents/pat/seed-mail",
+    { data: { ...data, summary } },
+  )
+  expect(response.ok()).toBeTruthy()
   return summary
 }
 
 async function openPat(page: Page): Promise<void> {
   await page.goto("/agents")
-  await page.getByRole("link", { name: /Pat/ }).click()
+  await page.getByRole("link", { name: /^Pat\b/ }).click()
   await expect(page.getByRole("heading", { name: "Pat" })).toBeVisible()
 }
 
@@ -35,11 +37,14 @@ test("shows Pat's classified mail with category and review badges", async ({
   })
 
   await openPat(page)
+  // Filtered, so other tests' rows can't push these off the first page.
+  await page.getByRole("button", { name: "jobs", exact: true }).click()
 
   const jobsRow = page.getByTestId("mail-row").filter({ hasText: jobs })
   await expect(jobsRow.getByText("jobs", { exact: true })).toBeVisible()
   await expect(jobsRow.getByText("2027-01-20")).toBeVisible()
   await expect(jobsRow.getByText("Confirm your availability")).toBeVisible()
+  await page.getByRole("button", { name: "other", exact: true }).click()
   const unsureRow = page.getByTestId("mail-row").filter({ hasText: unsure })
   await expect(
     unsureRow.getByText("Low confidence · model failed"),
@@ -57,12 +62,11 @@ test("filters Pat's mail by category", async ({ page }) => {
   })
 
   await openPat(page)
-  await page.getByRole("button", { name: "travel" }).click()
+  await page.getByRole("button", { name: "travel", exact: true }).click()
 
-  await expect(page.getByRole("button", { name: "travel" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  await expect(
+    page.getByRole("button", { name: "travel", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByText(travel)).toBeVisible()
   await expect(page.getByText(promo)).toHaveCount(0)
 })

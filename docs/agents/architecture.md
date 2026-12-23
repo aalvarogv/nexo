@@ -193,10 +193,10 @@ Pat already computes and stores the receiver of each mail (`mail_message.routed_
 
 | Sender | Event | Receiver(s) | Built in |
 |---|---|---|---|
-| Pat | job email / job alert detected | Florentino | Block 7 (sender), Block 9 (receiver) |
+| Pat | job email / job alert detected | Florentino | Done (Block 9): `job_mail` event, sender + summary only |
 | Pat | meeting request detected | Casio | Block 7 (sender), Block 11 (receiver) |
 | Pat | booking / trip detected | Casio, Meteo | Block 7 (sender), Block 11 (receivers) |
-| Pat | company email about an application | Florentino (status update proposal) | Block 7 (sender), Block 9 (receiver) |
+| Pat | company email about an application | Florentino (status update proposal) | Done (Block 9): same `job_mail` event; Florentino matches the sender's domain to an application |
 | Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 11 (sender), Block 13 (receiver) |
 | Baymax | daily readiness signal (green / amber / red) | Rocky | Block 12 (sender), Block 13 (receiver) |
 | Florentino | target roles / content themes | Mourinho | Block 9 (sender), Block 10 (receiver) |

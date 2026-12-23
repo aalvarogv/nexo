@@ -459,6 +459,26 @@ export type AgentsTriggerDueResult = {
 };
 
 /**
+ * ApplicationStatsPublic
+ */
+export type ApplicationStatsPublic = {
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * By Status
+     */
+    by_status: {
+        [key: string]: number;
+    };
+    /**
+     * Response Rate
+     */
+    response_rate: number | null;
+};
+
+/**
  * ApprovalDecision
  */
 export type ApprovalDecision = {
@@ -615,6 +635,82 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CandidateDocumentPublic
+ *
+ * Metadata only: the CV text never goes back over the API.
+ */
+export type CandidateDocumentPublic = {
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Uploaded At
+     */
+    uploaded_at: string;
+    /**
+     * Characters
+     */
+    characters: number;
+};
+
+/**
+ * CompanyBriefPublic
+ */
+export type CompanyBriefPublic = {
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Facts
+     */
+    facts: Array<string>;
+    /**
+     * News
+     */
+    news: Array<CompanyNewsItemPublic>;
+    /**
+     * News Note
+     */
+    news_note: string | null;
+};
+
+/**
+ * CompanyNewsItemPublic
+ */
+export type CompanyNewsItemPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Point
+     */
+    point: string;
+    /**
+     * Headline
+     */
+    headline: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Source Domain
+     */
+    source_domain: string;
+    /**
+     * Published At
+     */
+    published_at: string;
+};
+
+/**
  * CurrentConditions
  */
 export type CurrentConditions = {
@@ -630,6 +726,20 @@ export type CurrentConditions = {
      * Weather Code
      */
     weather_code: number;
+};
+
+/**
+ * CvUpload
+ */
+export type CvUpload = {
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Content
+     */
+    content: string;
 };
 
 /**
@@ -965,6 +1075,256 @@ export type HourlyForecast = {
      * Weather Code
      */
     weather_code: number;
+};
+
+/**
+ * JobApplicationCreate
+ */
+export type JobApplicationCreate = {
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain?: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Link
+     */
+    link?: string | null;
+    /**
+     * Status
+     */
+    status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted';
+    /**
+     * Applied At
+     */
+    applied_at?: string | null;
+    /**
+     * Interview At
+     */
+    interview_at?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Offer Id
+     */
+    offer_id?: string | null;
+};
+
+/**
+ * JobApplicationPublic
+ */
+export type JobApplicationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Offer Id
+     */
+    offer_id: string | null;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Link
+     */
+    link: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Applied At
+     */
+    applied_at: string | null;
+    /**
+     * Last Contact At
+     */
+    last_contact_at: string | null;
+    /**
+     * Interview At
+     */
+    interview_at: string | null;
+    /**
+     * Notes
+     */
+    notes: string | null;
+    /**
+     * Prep Pack
+     */
+    prep_pack: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * JobApplicationUpdate
+ */
+export type JobApplicationUpdate = {
+    /**
+     * Company
+     */
+    company?: string | null;
+    /**
+     * Company Domain
+     */
+    company_domain?: string | null;
+    /**
+     * Role
+     */
+    role?: string | null;
+    /**
+     * Link
+     */
+    link?: string | null;
+    /**
+     * Status
+     */
+    status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted' | null;
+    /**
+     * Applied At
+     */
+    applied_at?: string | null;
+    /**
+     * Last Contact At
+     */
+    last_contact_at?: string | null;
+    /**
+     * Interview At
+     */
+    interview_at?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+};
+
+/**
+ * JobApplicationsPublic
+ */
+export type JobApplicationsPublic = {
+    /**
+     * Data
+     */
+    data: Array<JobApplicationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * JobOfferPublic
+ */
+export type JobOfferPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Company Domain
+     */
+    company_domain: string | null;
+    /**
+     * Location
+     */
+    location: string | null;
+    /**
+     * Remote
+     */
+    remote: boolean;
+    /**
+     * Url
+     */
+    url: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Posted At
+     */
+    posted_at: string | null;
+    /**
+     * Fit Score
+     */
+    fit_score: number;
+    /**
+     * Fit Explanation
+     */
+    fit_explanation: {
+        [key: string]: unknown;
+    };
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * JobOfferUpdate
+ */
+export type JobOfferUpdate = {
+    /**
+     * Status
+     */
+    status: 'new' | 'shortlisted' | 'discarded';
+};
+
+/**
+ * JobOffersPublic
+ */
+export type JobOffersPublic = {
+    /**
+     * Data
+     */
+    data: Array<JobOfferPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -1430,6 +1790,28 @@ export type PrivateNotificationCreate = {
 };
 
 /**
+ * PrivateOfferCreate
+ */
+export type PrivateOfferCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Fit Score
+     */
+    fit_score?: number;
+    /**
+     * News
+     */
+    news?: Array<'layoffs' | 'acquisition' | 'funding' | 'contract'>;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -1543,6 +1925,42 @@ export type ProposedActionPublic = {
      * Created At
      */
     created_at: string;
+};
+
+/**
+ * RequirementsProfile
+ *
+ * The owner's requirements, stored in Florentino's config.
+ */
+export type RequirementsProfile = {
+    /**
+     * Roles
+     */
+    roles?: Array<string>;
+    /**
+     * Locations
+     */
+    locations?: Array<string>;
+    /**
+     * Remote Ok
+     */
+    remote_ok?: boolean;
+    /**
+     * Keywords
+     */
+    keywords?: Array<string>;
+    /**
+     * Seniority
+     */
+    seniority?: 'intern' | 'junior' | 'mid' | 'senior';
+    /**
+     * Excluded Companies
+     */
+    excluded_companies?: Array<string>;
+    /**
+     * Min Score
+     */
+    min_score?: number;
 };
 
 /**
@@ -2713,6 +3131,437 @@ export type agentsReportDraftOutcomeResponses = {
 
 export type agentsReportDraftOutcomeResponse = agentsReportDraftOutcomeResponses[keyof agentsReportDraftOutcomeResponses];
 
+export type agentsReadOffersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'new' | 'shortlisted' | 'discarded' | 'tracked' | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/florentino/offers';
+};
+
+export type agentsReadOffersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadOffersError = agentsReadOffersErrors[keyof agentsReadOffersErrors];
+
+export type agentsReadOffersResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobOffersPublic;
+};
+
+export type agentsReadOffersResponse = agentsReadOffersResponses[keyof agentsReadOffersResponses];
+
+export type agentsUpdateOfferData = {
+    body: JobOfferUpdate;
+    path: {
+        /**
+         * Offer Id
+         */
+        offer_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/offers/{offer_id}';
+};
+
+export type agentsUpdateOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateOfferError = agentsUpdateOfferErrors[keyof agentsUpdateOfferErrors];
+
+export type agentsUpdateOfferResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobOfferPublic;
+};
+
+export type agentsUpdateOfferResponse = agentsUpdateOfferResponses[keyof agentsUpdateOfferResponses];
+
+export type agentsTrackOfferData = {
+    body?: never;
+    path: {
+        /**
+         * Offer Id
+         */
+        offer_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/offers/{offer_id}/track';
+};
+
+export type agentsTrackOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsTrackOfferError = agentsTrackOfferErrors[keyof agentsTrackOfferErrors];
+
+export type agentsTrackOfferResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsTrackOfferResponse = agentsTrackOfferResponses[keyof agentsTrackOfferResponses];
+
+export type agentsApplicationStatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/stats';
+};
+
+export type agentsApplicationStatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApplicationStatsPublic;
+};
+
+export type agentsApplicationStatsResponse = agentsApplicationStatsResponses[keyof agentsApplicationStatsResponses];
+
+export type agentsReadApplicationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'saved' | 'applied' | 'interview' | 'offer' | 'rejected' | 'ghosted' | null;
+        /**
+         * Company
+         */
+        company?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/florentino/applications';
+};
+
+export type agentsReadApplicationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadApplicationsError = agentsReadApplicationsErrors[keyof agentsReadApplicationsErrors];
+
+export type agentsReadApplicationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationsPublic;
+};
+
+export type agentsReadApplicationsResponse = agentsReadApplicationsResponses[keyof agentsReadApplicationsResponses];
+
+export type agentsCreateApplicationData = {
+    body: JobApplicationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/applications';
+};
+
+export type agentsCreateApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateApplicationError = agentsCreateApplicationErrors[keyof agentsCreateApplicationErrors];
+
+export type agentsCreateApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsCreateApplicationResponse = agentsCreateApplicationResponses[keyof agentsCreateApplicationResponses];
+
+export type agentsDeleteApplicationData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsDeleteApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteApplicationError = agentsDeleteApplicationErrors[keyof agentsDeleteApplicationErrors];
+
+export type agentsDeleteApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteApplicationResponse = agentsDeleteApplicationResponses[keyof agentsDeleteApplicationResponses];
+
+export type agentsReadApplicationData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsReadApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadApplicationError = agentsReadApplicationErrors[keyof agentsReadApplicationErrors];
+
+export type agentsReadApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsReadApplicationResponse = agentsReadApplicationResponses[keyof agentsReadApplicationResponses];
+
+export type agentsUpdateApplicationData = {
+    body: JobApplicationUpdate;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}';
+};
+
+export type agentsUpdateApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateApplicationError = agentsUpdateApplicationErrors[keyof agentsUpdateApplicationErrors];
+
+export type agentsUpdateApplicationResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsUpdateApplicationResponse = agentsUpdateApplicationResponses[keyof agentsUpdateApplicationResponses];
+
+export type agentsRefreshPrepPackData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/prep-pack';
+};
+
+export type agentsRefreshPrepPackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRefreshPrepPackError = agentsRefreshPrepPackErrors[keyof agentsRefreshPrepPackErrors];
+
+export type agentsRefreshPrepPackResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsRefreshPrepPackResponse = agentsRefreshPrepPackResponses[keyof agentsRefreshPrepPackResponses];
+
+export type agentsCompanyBriefData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/brief';
+};
+
+export type agentsCompanyBriefErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCompanyBriefError = agentsCompanyBriefErrors[keyof agentsCompanyBriefErrors];
+
+export type agentsCompanyBriefResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyBriefPublic;
+};
+
+export type agentsCompanyBriefResponse = agentsCompanyBriefResponses[keyof agentsCompanyBriefResponses];
+
+export type agentsReadProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/profile';
+};
+
+export type agentsReadProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequirementsProfile;
+};
+
+export type agentsReadProfileResponse = agentsReadProfileResponses[keyof agentsReadProfileResponses];
+
+export type agentsUpdateProfileData = {
+    body: RequirementsProfile;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/profile';
+};
+
+export type agentsUpdateProfileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateProfileError = agentsUpdateProfileErrors[keyof agentsUpdateProfileErrors];
+
+export type agentsUpdateProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: RequirementsProfile;
+};
+
+export type agentsUpdateProfileResponse = agentsUpdateProfileResponses[keyof agentsUpdateProfileResponses];
+
+export type agentsDeleteCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsDeleteCvResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteCvResponse = agentsDeleteCvResponses[keyof agentsDeleteCvResponses];
+
+export type agentsReadCvData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsReadCvResponses = {
+    /**
+     * Response Agents-Read Cv
+     *
+     * Successful Response
+     */
+    200: CandidateDocumentPublic | null;
+};
+
+export type agentsReadCvResponse = agentsReadCvResponses[keyof agentsReadCvResponses];
+
+export type agentsUploadCvData = {
+    body: CvUpload;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv';
+};
+
+export type agentsUploadCvErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUploadCvError = agentsUploadCvErrors[keyof agentsUploadCvErrors];
+
+export type agentsUploadCvResponses = {
+    /**
+     * Successful Response
+     */
+    200: CandidateDocumentPublic;
+};
+
+export type agentsUploadCvResponse = agentsUploadCvResponses[keyof agentsUploadCvResponses];
+
 export type agentsReadDepartmentsData = {
     body?: never;
     path?: never;
@@ -3351,3 +4200,32 @@ export type privateSeedMailResponses = {
 };
 
 export type privateSeedMailResponse = privateSeedMailResponses[keyof privateSeedMailResponses];
+
+export type privateSeedOfferData = {
+    body: PrivateOfferCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/florentino/seed-offer';
+};
+
+export type privateSeedOfferErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedOfferError = privateSeedOfferErrors[keyof privateSeedOfferErrors];
+
+export type privateSeedOfferResponses = {
+    /**
+     * Response Private-Seed Offer
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];

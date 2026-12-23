@@ -44,3 +44,6 @@ alls = "alls"
 extracto = "extracto"
 # English ordinal suffix ("2nd") in Pat's date regex.
 nd = "nd"
+# Spanish words in Florentino's synthetic company names and mail signals.
+sur = "sur"
+fase = "fase"

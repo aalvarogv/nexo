@@ -68,7 +68,7 @@ There are no posting, scheduling or LinkedIn API actions. LinkedIn isn't contact
 
 **Result: 24/24 (100%) deterministic.** The first run was 22/24. It caught that hashtags and engagement bait typed into an answer passed straight into the draft. Both are now stripped when the answer is cleaned. Run with `uv run python -m app.agents.core.run_evals mourinho`.
 
-This framework can't score the optional LLM rewrite (no DB, no network, no model). That's covered instead by ordinary pytest regression tests with the local-worker job completion mocked (`tests/agents/mourinho/test_llm_drafting.py`): a good rewrite replaces the template, and an invented number, an unparsable result or a failed job all fall back to it untouched.
+This framework can't score the optional LLM rewrite (no DB, no network, no model). That's covered instead by ordinary pytest regression tests with the local-worker job completion mocked (`tests/agents/mourinho/test_llm_drafting.py`): a good rewrite replaces the template, and an invented number, an unparsable result or a failed job all fall back to it untouched. Manually checked once against real Ollama too (2026-12-23, one synthetic task, not committed): both `gemma3:4b` (~9 s) and `qwen2.5:7b` (~15 s) wrote a coherent, grounded post, but both failed the first-line-length check — correctly rejected, template kept. A committed, repeatable eval script (mirroring Pat's `--eval`) is still a Future improvement.
 
 ## 4. Acceptance criteria
 - With no answers, tasks or habit streaks, a run still plans the week from themes. A week is never planned twice, and each answer, task or habit-week is used once.

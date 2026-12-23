@@ -20,6 +20,7 @@ from app.agents.models import (
     MailMessagesPublic,
 )
 from app.agents.pat.agent import run_pat_with_batch
+from app.agents.pat.drafts import approved_drafts, finish_draft
 from app.agents.pat.store import (
     MAX_DAILY_INGEST,
     MAX_INGEST_BATCH,
@@ -135,3 +136,46 @@ def read_worker_config(session: SessionDep, _worker_token: WorkerTokenDep) -> An
     if agent is None:
         raise HTTPException(status_code=404, detail="Pat agent not configured")
     return PatWorkerConfig(important_senders=sorted(important_senders_for(agent)))
+
+
+class ApprovedDraft(BaseModel):
+    mail_message_id: uuid.UUID
+    provider_message_id: str
+    draft_body: str
+
+
+class DraftOutcome(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    saved: bool
+
+
+@router.get("/drafts/approved", response_model=list[ApprovedDraft])
+def read_approved_drafts(session: SessionDep, _worker_token: WorkerTokenDep) -> Any:
+    """The worker's outbox: drafts the owner approved, for it to write to
+    Gmail's Drafts folder (it looks the original up by message-id)."""
+    return [
+        ApprovedDraft(
+            mail_message_id=m.id,
+            provider_message_id=m.provider_message_id,
+            draft_body=m.draft_body or "",
+        )
+        for m in approved_drafts(session)
+        if m.draft_body
+    ]
+
+
+@router.post("/drafts/{mail_id}/outcome", status_code=204)
+def report_draft_outcome(
+    session: SessionDep,
+    _worker_token: WorkerTokenDep,
+    mail_id: uuid.UUID,
+    outcome: DraftOutcome,
+) -> None:
+    """Saved or not, the draft text is wiped from the database now."""
+    message = session.get(MailMessage, mail_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if message.draft_status != "approved":
+        raise HTTPException(status_code=409, detail="Draft is not waiting to be saved")
+    finish_draft(session, message, "saved" if outcome.saved else "failed")

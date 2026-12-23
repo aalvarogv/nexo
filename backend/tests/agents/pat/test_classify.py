@@ -264,3 +264,16 @@ def test_mail_text_cannot_close_the_prompts_data_block() -> None:
     )
     assert prompt.count("</email>") == baseline.count("</email>")
     assert prompt.lower().count("<email>") == baseline.count("<email>")
+
+
+def test_model_drafts_lose_their_links_and_bad_shapes_are_refused() -> None:
+    assert (
+        classify.parse_draft_result({"reply": "See https://x.example"}) == "See [link]"
+    )
+    assert classify.parse_draft_result({"reply": "  "}) is None
+    assert classify.parse_draft_result({"text": "hi"}) is None
+
+
+def test_template_reply_follows_the_mail_language() -> None:
+    assert classify.template_reply("Hola, ¿podemos vernos?").startswith("Hola")
+    assert classify.template_reply("Hi, can we meet?").startswith("Hi")

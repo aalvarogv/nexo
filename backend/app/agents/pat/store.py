@@ -45,6 +45,9 @@ class ProcessedMail(BaseModel):
     dates: list[date] = Field(default_factory=list, max_length=classify.MAX_DATES)
     tasks: list[str] = Field(default_factory=list, max_length=classify.MAX_TASKS)
     llm_status: LlmStatus
+    # Block 7b: a draft reply written on the owner's machine (local model or
+    # template). Only ever held by a pending approval once stored.
+    draft_reply: str | None = Field(default=None, max_length=classify.DRAFT_MAX_CHARS)
 
     @field_validator("tasks")
     @classmethod
@@ -60,6 +63,12 @@ class ProcessedMail(BaseModel):
         if received_at.tzinfo is None:
             received_at = received_at.replace(tzinfo=UTC)
         return min(received_at, now)
+
+    @field_validator("draft_reply")
+    @classmethod
+    def _no_links_in_drafts(cls, draft: str | None) -> str | None:
+        # The worker already strips them; the backend doesn't take its word.
+        return classify.strip_links(draft) if draft is not None else None
 
     @field_validator("summary")
     @classmethod
@@ -94,6 +103,9 @@ def process_raw_message(
         dates=[date.fromisoformat(d) for d in analysis.dates],
         tasks=analysis.tasks,
         llm_status=llm_status,
+        draft_reply=classify.template_reply(raw.body)
+        if classify.wants_reply(raw.sender, analysis.category, raw.body, analysis.tasks)
+        else None,
     )
 
 
@@ -128,27 +140,35 @@ def new_messages(
     return fresh
 
 
-def store_messages(session: Session, messages: list[ProcessedMail]) -> int:
+def store_messages(
+    session: Session, messages: list[ProcessedMail]
+) -> list[tuple[MailMessage, str | None]]:
     """Caller has already filtered with `new_messages`. Doesn't commit:
-    runs inside the rules engine's gated callback, which owns that."""
+    runs inside the rules engine's gated callback, which owns that.
+    Returns each stored row with its draft text (never stored on the row
+    itself: the draft only lives in a pending approval)."""
+    stored: list[tuple[MailMessage, str | None]] = []
     for message in messages:
-        session.add(
-            MailMessage(
-                provider_message_id=message.provider_message_id,
-                sender=message.sender,
-                received_at=message.received_at,
-                category=message.category,
-                confidence=message.confidence,
-                summary=message.summary,
-                extracted={
-                    "dates": [d.isoformat() for d in message.dates],
-                    "tasks": message.tasks,
-                },
-                llm_status=message.llm_status,
-            )
+        row = MailMessage(
+            provider_message_id=message.provider_message_id,
+            sender=message.sender,
+            received_at=message.received_at,
+            category=message.category,
+            confidence=message.confidence,
+            summary=message.summary,
+            extracted={
+                "dates": [d.isoformat() for d in message.dates],
+                "tasks": message.tasks,
+            },
+            llm_status=message.llm_status,
+            # Computed here from the validated category, never taken
+            # from the worker.
+            routed_to=classify.route_for(message.category),
         )
+        session.add(row)
+        stored.append((row, message.draft_reply))
     session.flush()
-    return len(messages)
+    return stored
 
 
 def retention_days_for(agent: Agent) -> int:

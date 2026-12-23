@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { asStrings, categoryClass, reviewLabel } from "./PatMailList"
+import {
+  asStrings,
+  categoryClass,
+  draftLabel,
+  reviewLabel,
+  routeLabel,
+} from "./PatMailList"
 
 describe("reviewLabel", () => {
   test("flags nothing when the rules were confident", () => {
@@ -35,5 +41,14 @@ describe("asStrings", () => {
   test("keeps unique strings and drops anything else", () => {
     expect(asStrings(["a", 1, "a", null, "b"])).toEqual(["a", "b"])
     expect(asStrings("a")).toEqual([])
+  })
+})
+
+describe("routeLabel and draftLabel", () => {
+  test("name the target agent and the draft state", () => {
+    expect(routeLabel("casio")).toBe("For Casio")
+    expect(routeLabel(null)).toBe(null)
+    expect(draftLabel("saved")).toBe("Draft saved in Gmail")
+    expect(draftLabel(undefined)).toBe(null)
   })
 })

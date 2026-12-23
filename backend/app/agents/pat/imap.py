@@ -31,6 +31,19 @@ _TAG = re.compile(r"<[^>]+>")
 _LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?P<sep>"[^"]*"|NIL) (?P<name>.+)$')
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _searchable(value: str) -> bool:
+    """Only printable ASCII without quotes or backslashes goes into a
+    quoted IMAP search string (Message-IDs are sender-controlled)."""
+    return (
+        bool(value)
+        and len(value) <= 255
+        and all(32 <= ord(c) < 127 and c not in '"\\' for c in value)
+    )
+
+
 class ImapError(Exception):
     """Any IMAP failure, with the server's text but never the credential."""
 
@@ -185,6 +198,55 @@ class GmailImapReader:
                     messages.append(parse_message(item[1]))
         return messages
 
+    def find_by_message_id(self, message_id: str) -> ImapMessage | None:
+        """The original of a draft reply, looked up again so its subject
+        and reply-to address never had to leave this machine."""
+        status, data = self.conn.select("INBOX", readonly=True)
+        _check(status, "EXAMINE INBOX")
+        if not _searchable(message_id):
+            return None
+        status, data = self.conn.search(None, "HEADER", "Message-ID", f'"{message_id}"')
+        _check(status, "SEARCH")
+        ids = (data[0] or b"").split() if data else []
+        if not ids:
+            return None
+        # HEADER search is a substring match: only an exact Message-ID counts,
+        # or a sender could steer the reply onto a different mail.
+        for found_id in reversed(ids):
+            status, fetched = self.conn.fetch(found_id.decode(), "(BODY.PEEK[])")
+            _check(status, "FETCH")
+            for item in fetched:
+                if isinstance(item, tuple) and len(item) == 2:
+                    parsed = parse_message(item[1])
+                    if parsed.message_id == message_id:
+                        return parsed
+        return None
+
+    def draft_exists(self, in_reply_to: str) -> bool:
+        """Whether a draft replying to this message is already in Drafts, so
+        a retried cycle never writes the same draft twice."""
+        if not _searchable(in_reply_to):
+            return False
+        status, data = self.conn.select(self.drafts_folder(), readonly=True)
+        _check(status, "EXAMINE Drafts")
+        status, data = self.conn.search(
+            None, "HEADER", "In-Reply-To", f'"{in_reply_to}"'
+        )
+        _check(status, "SEARCH")
+        for found_id in (data[0] or b"").split() if data else []:
+            status, fetched = self.conn.fetch(
+                found_id.decode(), "(BODY.PEEK[HEADER.FIELDS (IN-REPLY-TO)])"
+            )
+            _check(status, "FETCH")
+            for item in fetched:
+                if isinstance(item, tuple) and len(item) == 2:
+                    header = email.message_from_bytes(
+                        item[1], policy=email.policy.default
+                    )
+                    if str(header.get("In-Reply-To", "")).strip() == in_reply_to:
+                        return True
+        return False
+
     def drafts_folder(self) -> str:
         """The folder flagged `\\Drafts` (RFC 6154 SPECIAL-USE), whatever
         its localised name is. Never guessed from the name."""
@@ -206,6 +268,8 @@ class GmailImapReader:
         draft = EmailMessage()
         draft["From"] = self._user
         draft["To"] = ", ".join(a for _, a in getaddresses([to]) if a)
+        # Sender-controlled header text: no control characters or folds.
+        subject = _CONTROL.sub(" ", subject).strip()[:250]
         draft["Subject"] = (
             subject if subject.lower().startswith("re:") else f"Re: {subject}"
         )

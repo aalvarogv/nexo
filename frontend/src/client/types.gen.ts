@@ -567,6 +567,24 @@ export type ApprovalsPublic = {
 };
 
 /**
+ * ApprovedDraft
+ */
+export type ApprovedDraft = {
+    /**
+     * Mail Message Id
+     */
+    mail_message_id: string;
+    /**
+     * Provider Message Id
+     */
+    provider_message_id: string;
+    /**
+     * Draft Body
+     */
+    draft_body: string;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -698,6 +716,16 @@ export type DepartmentsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * DraftOutcome
+ */
+export type DraftOutcome = {
+    /**
+     * Saved
+     */
+    saved: boolean;
 };
 
 /**
@@ -1080,6 +1108,18 @@ export type MailMessagePublic = {
      */
     llm_status: string;
     /**
+     * Routed To
+     */
+    routed_to: string | null;
+    /**
+     * Draft Status
+     */
+    draft_status: string | null;
+    /**
+     * Draft Approval Id
+     */
+    draft_approval_id: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -1361,6 +1401,14 @@ export type PrivateMailCreate = {
      * Tasks
      */
     tasks?: Array<string>;
+    /**
+     * Routed To
+     */
+    routed_to?: string | null;
+    /**
+     * Draft
+     */
+    draft?: string | null;
 };
 
 /**
@@ -1443,6 +1491,10 @@ export type ProcessedMail = {
      * Llm Status
      */
     llm_status: 'not_needed' | 'done' | 'failed' | 'skipped';
+    /**
+     * Draft Reply
+     */
+    draft_reply?: string | null;
 };
 
 /**
@@ -2612,6 +2664,54 @@ export type agentsReadWorkerConfigResponses = {
 };
 
 export type agentsReadWorkerConfigResponse = agentsReadWorkerConfigResponses[keyof agentsReadWorkerConfigResponses];
+
+export type agentsReadApprovedDraftsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/drafts/approved';
+};
+
+export type agentsReadApprovedDraftsResponses = {
+    /**
+     * Response Agents-Read Approved Drafts
+     *
+     * Successful Response
+     */
+    200: Array<ApprovedDraft>;
+};
+
+export type agentsReadApprovedDraftsResponse = agentsReadApprovedDraftsResponses[keyof agentsReadApprovedDraftsResponses];
+
+export type agentsReportDraftOutcomeData = {
+    body: DraftOutcome;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/drafts/{mail_id}/outcome';
+};
+
+export type agentsReportDraftOutcomeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReportDraftOutcomeError = agentsReportDraftOutcomeErrors[keyof agentsReportDraftOutcomeErrors];
+
+export type agentsReportDraftOutcomeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsReportDraftOutcomeResponse = agentsReportDraftOutcomeResponses[keyof agentsReportDraftOutcomeResponses];
 
 export type agentsReadDepartmentsData = {
     body?: never;

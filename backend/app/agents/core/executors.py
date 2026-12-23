@@ -32,13 +32,20 @@ from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.agents.core.llm import Sensitivity
-from app.agents.models import Agent, AgentRun, ProposedAction
+from app.agents.models import Agent, AgentRun, Approval, ProposedAction
 
 ActionExecutor = Callable[[Session, Agent, AgentRun, ProposedAction], None]
+# Runs whenever an approval of this action type reaches a final status
+# (approved, rejected, expired, failed), in the same transaction as that
+# status, after the executor if there was one. Like executors, it must
+# never commit. Used to drop data that may only exist while an approval is
+# pending (e.g. Pat's draft text, ADR 0015).
+ResolutionHook = Callable[[Session, ProposedAction, Approval], None]
 
 _executors: dict[str, ActionExecutor] = {}
 _payload_models: dict[str, type[BaseModel]] = {}
 _sensitivity: dict[str, Sensitivity] = {}
+_resolution_hooks: dict[str, ResolutionHook] = {}
 
 
 class DuplicateActionExecutorError(ValueError):
@@ -68,6 +75,22 @@ def register_action_executor(
         return fn
 
     return decorator
+
+
+def register_resolution_hook(
+    action_type: str,
+) -> Callable[[ResolutionHook], ResolutionHook]:
+    def decorator(fn: ResolutionHook) -> ResolutionHook:
+        if action_type in _resolution_hooks:
+            raise DuplicateActionExecutorError(f"{action_type} (resolution hook)")
+        _resolution_hooks[action_type] = fn
+        return fn
+
+    return decorator
+
+
+def get_resolution_hook(action_type: str) -> ResolutionHook | None:
+    return _resolution_hooks.get(action_type)
 
 
 def get_action_executor(action_type: str) -> ActionExecutor | None:

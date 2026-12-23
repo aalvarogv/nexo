@@ -17,6 +17,7 @@ from app.agents.models import (
     Notification,
     ProposedAction,
 )
+from app.agents.pat.agent import propose_draft as propose_pat_draft
 from app.agents.pat.store import Category, LlmStatus
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash
@@ -268,6 +269,9 @@ class PrivateMailCreate(BaseModel):
     llm_status: LlmStatus = "not_needed"
     dates: list[str] = Field(default_factory=list)
     tasks: list[str] = Field(default_factory=list)
+    routed_to: str | None = None
+    # Opens a real pending draft approval (Pat's own code path).
+    draft: str | None = Field(default=None, max_length=2000)
 
 
 @router.post("/agents/pat/seed-mail")
@@ -283,7 +287,14 @@ def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]
         summary=mail_in.summary,
         extracted={"dates": mail_in.dates, "tasks": mail_in.tasks},
         llm_status=mail_in.llm_status,
+        routed_to=mail_in.routed_to,
     )
     session.add(message)
     session.commit()
+    if mail_in.draft is not None:
+        pat = session.exec(select(Agent).where(Agent.slug == "pat")).one()
+        run = AgentRun(agent_id=pat.id, trigger="manual", status="succeeded")
+        session.add(run)
+        session.commit()
+        propose_pat_draft(session, pat, run, message, mail_in.draft)
     return {"id": str(message.id)}

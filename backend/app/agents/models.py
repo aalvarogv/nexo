@@ -315,6 +315,19 @@ class MailMessage(SQLModel, table=True):
     # model reviewed it) | failed (it tried and failed: deterministic result
     # kept) | skipped (no model available: mock mailbox)
     llm_status: str = Field(max_length=20)
+    # Block 7b. Which agent this mail is for (computed from the category by
+    # Pat's routing rules, stored as data only — nothing is published yet).
+    routed_to: str | None = Field(default=None, max_length=50)
+    # pending (approval open) | approved (waiting for the worker to write it
+    # to Gmail) | saved | rejected | expired | failed. None: no draft.
+    draft_status: str | None = Field(default=None, max_length=20)
+    # The approved draft text, only between approval and the worker writing
+    # it to Gmail; wiped as soon as it's saved or fails (ADR 0015).
+    draft_body: str | None = Field(default=None, sa_type=Text)
+    draft_approval_id: uuid.UUID | None = Field(
+        default=None, foreign_key="approval.id", nullable=True, ondelete="SET NULL"
+    )
+    draft_approved_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=get_datetime_utc)
 
 
@@ -468,6 +481,9 @@ class MailMessagePublic(SQLModel):
     summary: str
     extracted: dict[str, Any]
     llm_status: str
+    routed_to: str | None
+    draft_status: str | None
+    draft_approval_id: uuid.UUID | None
     created_at: datetime
 
 

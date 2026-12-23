@@ -73,7 +73,10 @@ def _env(name: str) -> str:
 
 
 def ask_local_model(
-    prompt: str, model: str = OLLAMA_MODEL
+    prompt: str,
+    model: str = OLLAMA_MODEL,
+    *,
+    schema: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """Returns (raw JSON, None) or (None, reason). The reason never
     includes the prompt — it holds the mail body."""
@@ -83,7 +86,7 @@ def ask_local_model(
             json={
                 "model": model,
                 "prompt": prompt,
-                "format": classify.LLM_RESPONSE_SCHEMA,
+                "format": schema or classify.LLM_RESPONSE_SCHEMA,
                 "stream": False,
                 "options": {"temperature": 0},
             },
@@ -130,6 +133,26 @@ def analyse_message(
     return reviewed, "done"
 
 
+def draft_for(
+    message: Any, analysis: Any, *, model: str | None = OLLAMA_MODEL
+) -> str | None:
+    """A draft reply, only for mail a real person sent asking something.
+    Written by the local model, or the fixed template if that fails."""
+    if not classify.wants_reply(
+        message.sender, analysis.category, message.body, analysis.tasks
+    ):
+        return None
+    if model is not None:
+        raw, _reason = ask_local_model(
+            classify.build_draft_prompt(message.sender, message.subject, message.body),
+            model,
+            schema=classify.DRAFT_RESPONSE_SCHEMA,
+        )
+        if (reply := classify.parse_draft_result(raw)) is not None:
+            return reply
+    return classify.template_reply(message.body)
+
+
 def to_ingest_item(message: Any, analysis: Any, llm_status: str) -> dict[str, Any]:
     """The only shape that ever leaves this machine (ADR 0015)."""
     return {
@@ -163,6 +186,18 @@ class Backend:
         response.raise_for_status()
         return set(response.json()["known_ids"])
 
+    def approved_drafts(self) -> list[dict[str, Any]]:
+        response = self._client.get("/drafts/approved")
+        response.raise_for_status()
+        return response.json()
+
+    def report_draft(self, mail_message_id: str, *, saved: bool) -> None:
+        response = self._client.post(
+            f"/drafts/{mail_message_id}/outcome", json={"saved": saved}
+        )
+        if response.status_code != 409:  # already finished: nothing to do
+            response.raise_for_status()
+
     def ingest(self, items: list[dict[str, Any]]) -> dict[str, Any] | None:
         """None when Pat is busy or paused (409/423): try next cycle."""
         response = self._client.post("/mail/ingest", json={"messages": items})
@@ -186,7 +221,10 @@ def run_cycle(backend: Backend, reader_factory: Any) -> dict[str, int]:
             message.sender, message.subject, message.body, message.received_at, senders
         )
         reviewed += status == "done"
-        items.append(to_ingest_item(message, analysis, status))
+        item = to_ingest_item(message, analysis, status)
+        if (draft := draft_for(message, analysis)) is not None:
+            item["draft_reply"] = draft
+        items.append(item)
         message.body = ""  # drop the text as soon as it's analysed
 
     stored = 0
@@ -202,6 +240,37 @@ def run_cycle(backend: Backend, reader_factory: Any) -> dict[str, int]:
         "reviewed": reviewed,
         "stored": stored,
     }
+
+
+def write_approved_drafts(backend: Any, reader_factory: Any) -> int:
+    """Writes each approved draft into Gmail's Drafts as a reply to its
+    original. Never sends. Returns how many were written."""
+    drafts = backend.approved_drafts()
+    if not drafts:
+        return 0
+    written = 0
+    with reader_factory() as reader:
+        for draft in drafts:
+            # One bad draft (a hostile Message-ID, an odd subject) must not
+            # stop the others or crash the worker on every cycle.
+            try:
+                original = reader.find_by_message_id(draft["provider_message_id"])
+                if original is None:
+                    backend.report_draft(draft["mail_message_id"], saved=False)
+                    continue
+                if not reader.draft_exists(original.message_id):
+                    reader.append_draft(
+                        to=original.reply_to,
+                        subject=original.subject,
+                        body=draft["draft_body"],
+                        in_reply_to=original.message_id,
+                    )
+                backend.report_draft(draft["mail_message_id"], saved=True)
+                written += 1
+            except (ValueError, UnicodeError, imap.ImapError) as error:
+                print(f"draft failed: {type(error).__name__}", file=sys.stderr)
+                backend.report_draft(draft["mail_message_id"], saved=False)
+    return written
 
 
 def run_eval(model: str) -> None:
@@ -248,9 +317,11 @@ def main(argv: list[str]) -> None:
     while True:
         try:
             counts = run_cycle(backend, reader_factory)
+            drafts = write_approved_drafts(backend, reader_factory)
             print(
                 f"read {counts['read']}, new {counts['new']}, "
-                f"model-reviewed {counts['reviewed']}, stored {counts['stored']}"
+                f"model-reviewed {counts['reviewed']}, stored {counts['stored']}, "
+                f"drafts written {drafts}"
             )
         except (imap.ImapError, httpx.HTTPError) as error:
             # Type and short text only: never a body or a credential.

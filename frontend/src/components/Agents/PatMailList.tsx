@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
 import type { MailMessagePublic } from "@/client"
@@ -59,10 +60,55 @@ export function asStrings(value: unknown): string[] {
   return [...new Set(value.filter((x): x is string => typeof x === "string"))]
 }
 
+// Routing targets are data only for now (docs/agents/pat.md): the badge
+// says who the mail is for, not that it was sent anywhere.
+const AGENT_NAMES: Record<string, string> = {
+  florentino: "Florentino",
+  casio: "Casio",
+}
+
+export function routeLabel(routedTo: string | null | undefined): string | null {
+  if (!routedTo) return null
+  return `For ${AGENT_NAMES[routedTo] ?? routedTo}`
+}
+
+const DRAFT_LABELS: Record<string, string> = {
+  pending: "Draft waiting for approval",
+  approved: "Draft approved · not in Gmail yet",
+  saved: "Draft saved in Gmail",
+  rejected: "Draft rejected",
+  expired: "Draft expired",
+  failed: "Draft not saved",
+}
+
+export function draftLabel(status: string | null | undefined): string | null {
+  if (!status) return null
+  return DRAFT_LABELS[status] ?? `Draft ${status}`
+}
+
+function DraftBadge({ message }: { message: MailMessagePublic }) {
+  const label = draftLabel(message.draft_status)
+  if (!label) return null
+  if (message.draft_status === "pending" && message.draft_approval_id) {
+    return (
+      <Link
+        to="/agents/approvals"
+        search={{ approval: message.draft_approval_id }}
+        aria-label={`${label} — review, mail from ${message.sender}`}
+        className="inline-flex min-h-11 items-center self-start text-xs font-medium underline underline-offset-4"
+      >
+        {label} — review
+      </Link>
+    )
+  }
+  return <Badge variant="secondary">{label}</Badge>
+}
+
 function MailRow({ message }: { message: MailMessagePublic }) {
   const dates = asStrings(message.extracted.dates)
   const tasks = asStrings(message.extracted.tasks)
   const review = reviewLabel(message)
+  const route = routeLabel(message.routed_to)
   return (
     <li
       className="flex flex-col gap-2 rounded-lg border p-3"
@@ -85,6 +131,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           {message.category}
         </Badge>
         {review && <Badge variant="secondary">{review}</Badge>}
+        {route && <Badge variant="outline">{route}</Badge>}
         {dates.map((date) => (
           <Badge key={date} variant="outline">
             {date}
@@ -98,6 +145,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           ))}
         </ul>
       )}
+      <DraftBadge message={message} />
     </li>
   )
 }

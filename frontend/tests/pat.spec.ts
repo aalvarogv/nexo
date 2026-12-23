@@ -70,3 +70,52 @@ test("filters Pat's mail by category", async ({ page }) => {
   await expect(page.getByText(travel)).toBeVisible()
   await expect(page.getByText(promo)).toHaveCount(0)
 })
+
+test("shows who a mail is for, without implying it was sent", async ({
+  page,
+}) => {
+  const scheduling = await seedMail(page, {
+    category: "scheduling",
+    summary: "Move Thursday's meeting",
+    routed_to: "casio",
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "scheduling", exact: true }).click()
+
+  const row = page.getByTestId("mail-row").filter({ hasText: scheduling })
+  await expect(row.getByText("For Casio")).toBeVisible()
+})
+
+test("a pending draft links to the inbox, and approving it saves it", async ({
+  page,
+}) => {
+  const summary = await seedMail(page, {
+    category: "important",
+    summary: "Asks for the updated figures",
+    draft: "Hi, I'll send them tomorrow.",
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "important", exact: true }).click()
+  const row = page.getByTestId("mail-row").filter({ hasText: summary })
+  await row.getByRole("link", { name: /Draft waiting for approval/ }).click()
+
+  await expect(page).toHaveURL(/\/agents\/approvals/)
+  const highlighted = page.locator('[aria-current="true"]')
+  await expect(highlighted.getByText(/Draft a reply to/)).toBeVisible()
+  const decided = page.waitForResponse(
+    (r) => r.url().includes("/decision") && r.request().method() === "POST",
+  )
+  await highlighted.getByRole("button", { name: "Approve" }).click()
+  expect((await decided).ok()).toBeTruthy()
+
+  await openPat(page)
+  await page.getByRole("button", { name: "important", exact: true }).click()
+  await expect(
+    page
+      .getByTestId("mail-row")
+      .filter({ hasText: summary })
+      .getByText("Draft saved in Gmail"),
+  ).toBeVisible()
+})

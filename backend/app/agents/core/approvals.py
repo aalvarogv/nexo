@@ -23,6 +23,7 @@ from app.agents.core.executors import (
     get_action_executor,
     get_payload_model,
     get_payload_schema,
+    get_resolution_hook,
     read_only_fields,
 )
 from app.agents.core.notifications import (
@@ -135,6 +136,24 @@ def expire_pending_approvals(session: Session, now: datetime | None = None) -> i
     return count
 
 
+def _run_resolution_hook(session: Session, approval_id: uuid.UUID) -> None:
+    """Calls the action type's resolution hook, if any, on fresh rows (the
+    status may just have been set by a Core `UPDATE`). Never commits."""
+    approval = session.get(Approval, approval_id)
+    if approval is None:
+        return
+    session.refresh(approval)
+    proposed_action = session.get(ProposedAction, approval.proposed_action_id)
+    if proposed_action is None:
+        return
+    session.refresh(proposed_action)
+    hook = get_resolution_hook(proposed_action.action_type)
+    if hook is not None:
+        hook(session, proposed_action, approval)
+        session.add(approval)
+        session.add(proposed_action)
+
+
 def _mark_expired(session: Session, approval_id: uuid.UUID, now: datetime) -> bool:
     """Conditional, like the decision claim: only a still-pending, lapsed
     approval is expired, so a decision committed in between is never
@@ -157,6 +176,7 @@ def _mark_expired(session: Session, approval_id: uuid.UUID, now: datetime) -> bo
         .where(col(ProposedAction.id) == expired[0])
         .values(decision="expired")
     )
+    _run_resolution_hook(session, approval_id)
     return True
 
 
@@ -328,6 +348,7 @@ def _record_failure(
         .where(col(ProposedAction.id) == proposed_action_id)
         .values(**values)
     )
+    _run_resolution_hook(session, approval_id)
     session.commit()
 
 
@@ -430,6 +451,8 @@ def decide_approval(
     proposed_action.decision = decision
     session.add(approval)
     session.add(proposed_action)
+    session.flush()
+    _run_resolution_hook(session, approval_id)
     session.commit()
     session.refresh(approval)
     return approval

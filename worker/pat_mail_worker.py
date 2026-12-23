@@ -1,0 +1,266 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["httpx"]
+# ///
+"""Pat's local mail worker: reads Gmail over IMAP on the owner's machine,
+analyses each message locally (deterministic rules, then Ollama for the
+low-confidence ones) and sends Nexo only the reduced result. See
+docs/decisions/0015-pat-gmail-imap-local-worker.md and docs/agents/pat.md
+("Running the mail worker").
+
+Full bodies never leave this process: they are not written to disk, not
+logged, and not sent to the backend. This script prints counts only.
+
+    NEXO_BACKEND_URL=... AGENT_WORKER_TOKEN=... \\
+    GMAIL_IMAP_USER=... GMAIL_IMAP_APP_PASSWORD=... \\
+    uv run worker/pat_mail_worker.py            # one cycle, then exit
+    uv run worker/pat_mail_worker.py --loop     # every PAT_POLL_MINUTES
+    uv run worker/pat_mail_worker.py --eval [model]   # compare local models
+
+Optional: GMAIL_IMAP_HOST (imap.gmail.com), PAT_LOOKBACK_DAYS (2),
+PAT_FETCH_LIMIT (50), PAT_POLL_MINUTES (30), OLLAMA_MODEL (gemma3:4b),
+OLLAMA_TIMEOUT_SECONDS (120).
+
+`classify.py`, `imap.py` and `eval_cases.py` are loaded by path from the
+backend's source tree: they are standard-library-only on purpose, so this
+script still doesn't import the backend package (ADR 0011).
+"""
+
+import importlib.util
+import json
+import os
+import sys
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import httpx
+
+PAT_SOURCE = Path(__file__).resolve().parents[1] / "backend" / "app" / "agents" / "pat"
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "120"))
+LOOKBACK_DAYS = int(os.environ.get("PAT_LOOKBACK_DAYS", "2"))
+FETCH_LIMIT = int(os.environ.get("PAT_FETCH_LIMIT", "50"))
+POLL_MINUTES = int(os.environ.get("PAT_POLL_MINUTES", "30"))
+INGEST_BATCH = 50
+
+
+def _load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        f"pat_{name}", PAT_SOURCE / f"{name}.py"
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name}.py from {PAT_SOURCE}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses need the module registered
+    spec.loader.exec_module(module)
+    return module
+
+
+classify = _load("classify")
+imap = _load("imap")
+
+
+def _env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        print(f"missing required environment variable: {name}", file=sys.stderr)
+        sys.exit(1)
+    return value
+
+
+def ask_local_model(
+    prompt: str, model: str = OLLAMA_MODEL
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Returns (raw JSON, None) or (None, reason). The reason never
+    includes the prompt — it holds the mail body."""
+    try:
+        response = httpx.post(
+            OLLAMA_URL,
+            json={
+                "model": model,
+                "prompt": prompt,
+                "format": classify.LLM_RESPONSE_SCHEMA,
+                "stream": False,
+                "options": {"temperature": 0},
+            },
+            timeout=OLLAMA_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+    except httpx.TimeoutException:
+        return None, "timeout"
+    except httpx.HTTPError as error:
+        return None, type(error).__name__
+    try:
+        return json.loads(response.json().get("response", "")), None
+    except ValueError:
+        return None, "invalid JSON"
+
+
+def analyse_message(
+    sender: str,
+    subject: str,
+    body: str,
+    received_at: datetime,
+    important_senders: frozenset[str],
+    *,
+    model: str | None = OLLAMA_MODEL,
+) -> tuple[Any, str]:
+    """Deterministic first; the local model only below the threshold.
+    Returns (MailAnalysis, llm_status)."""
+    analysis = classify.analyse(sender, subject, body, received_at, important_senders)
+    if analysis.confidence >= classify.CONFIDENCE_THRESHOLD or model is None:
+        return analysis, "not_needed" if model is not None else "skipped"
+    raw, _reason = ask_local_model(
+        classify.build_llm_prompt(sender, subject, body, received_at.date()), model
+    )
+    reviewed = classify.parse_llm_result(raw)
+    if reviewed is None:
+        # Off-contract or failed: keep the deterministic result, flagged.
+        return analysis, "failed"
+    # Dates come from the rules only: they are found verbatim in the text.
+    # In the eval run the model added dates that weren't there (e.g. the
+    # day the mail arrived), so its dates are not trusted.
+    reviewed.dates = analysis.dates
+    if not reviewed.tasks:
+        reviewed.tasks = analysis.tasks
+    return reviewed, "done"
+
+
+def to_ingest_item(message: Any, analysis: Any, llm_status: str) -> dict[str, Any]:
+    """The only shape that ever leaves this machine (ADR 0015)."""
+    return {
+        "provider_message_id": message.message_id,
+        "sender": classify.sender_for_storage(message.sender),
+        "received_at": message.received_at.isoformat(),
+        "category": analysis.category,
+        "confidence": round(analysis.confidence, 3),
+        "summary": analysis.summary[: classify.SUMMARY_MAX_CHARS],
+        "dates": analysis.dates,
+        "tasks": analysis.tasks,
+        "llm_status": llm_status,
+    }
+
+
+class Backend:
+    def __init__(self, url: str, token: str) -> None:
+        self._client = httpx.Client(
+            base_url=f"{url.rstrip('/')}/api/v1/agents/pat",
+            headers={"X-Worker-Token": token},
+            timeout=60,
+        )
+
+    def important_senders(self) -> frozenset[str]:
+        response = self._client.get("/worker-config")
+        response.raise_for_status()
+        return frozenset(response.json()["important_senders"])
+
+    def known_ids(self, ids: list[str]) -> set[str]:
+        response = self._client.post("/mail/known", json={"provider_message_ids": ids})
+        response.raise_for_status()
+        return set(response.json()["known_ids"])
+
+    def ingest(self, items: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """None when Pat is busy or paused (409/423): try next cycle."""
+        response = self._client.post("/mail/ingest", json={"messages": items})
+        if response.status_code in (409, 423):
+            return None
+        response.raise_for_status()
+        return response.json()
+
+
+def run_cycle(backend: Backend, reader_factory: Any) -> dict[str, int]:
+    since = (datetime.now(UTC) - timedelta(days=LOOKBACK_DAYS)).date()
+    with reader_factory() as reader:
+        messages = reader.fetch_since(since, FETCH_LIMIT)
+    known = backend.known_ids([m.message_id for m in messages]) if messages else set()
+    fresh = [m for m in messages if m.message_id not in known]
+    senders = backend.important_senders() if fresh else frozenset()
+
+    items, reviewed = [], 0
+    for message in fresh:
+        analysis, status = analyse_message(
+            message.sender, message.subject, message.body, message.received_at, senders
+        )
+        reviewed += status == "done"
+        items.append(to_ingest_item(message, analysis, status))
+        message.body = ""  # drop the text as soon as it's analysed
+
+    stored = 0
+    for start in range(0, len(items), INGEST_BATCH):
+        run = backend.ingest(items[start : start + INGEST_BATCH])
+        if run is None:
+            print("Pat is busy or paused; the rest waits for the next cycle")
+            break
+        stored += int((run.get("output") or {}).get("stored", 0))
+    return {
+        "read": len(messages),
+        "new": len(fresh),
+        "reviewed": reviewed,
+        "stored": stored,
+    }
+
+
+def run_eval(model: str) -> None:
+    """The eval set through the full local pipeline, deterministic-only vs
+    with `model`. Synthetic cases only; nothing is sent anywhere."""
+    cases = _load("eval_cases")
+    received = datetime.fromisoformat(cases.RECEIVED_AT)
+    totals = {"deterministic": 0, model: 0}
+    for case in cases.PAT_EVAL_CASES:
+        spec = case["input"]
+        senders = frozenset(spec.get("important_senders", []))
+        for label, use_model in (("deterministic", None), (model, model)):
+            analysis, _ = analyse_message(
+                spec["sender"],
+                spec["subject"],
+                spec["body"],
+                received,
+                senders,
+                model=use_model,
+            )
+            ok = {"category": analysis.category, "dates": analysis.dates} == case[
+                "expected"
+            ]
+            totals[label] += ok
+            if label == model and not ok:
+                print(f"  miss: {case['name']} -> {analysis.category} {analysis.dates}")
+    n = len(cases.PAT_EVAL_CASES)
+    for label, passed in totals.items():
+        print(f"{label}: {passed}/{n} ({passed / n:.0%})")
+
+
+def main(argv: list[str]) -> None:
+    if argv[:1] == ["--eval"]:
+        run_eval(argv[1] if len(argv) > 1 else OLLAMA_MODEL)
+        return
+
+    backend = Backend(_env("NEXO_BACKEND_URL"), _env("AGENT_WORKER_TOKEN"))
+    user, password = _env("GMAIL_IMAP_USER"), _env("GMAIL_IMAP_APP_PASSWORD")
+    host = os.environ.get("GMAIL_IMAP_HOST", imap.DEFAULT_HOST)
+
+    def reader_factory() -> Any:
+        return imap.GmailImapReader(user, password, host=host)
+
+    while True:
+        try:
+            counts = run_cycle(backend, reader_factory)
+            print(
+                f"read {counts['read']}, new {counts['new']}, "
+                f"model-reviewed {counts['reviewed']}, stored {counts['stored']}"
+            )
+        except (imap.ImapError, httpx.HTTPError) as error:
+            # Type and short text only: never a body or a credential.
+            print(f"cycle failed: {type(error).__name__}: {error}", file=sys.stderr)
+            if "--loop" not in argv:
+                sys.exit(1)
+        if "--loop" not in argv:
+            return
+        time.sleep(POLL_MINUTES * 60)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

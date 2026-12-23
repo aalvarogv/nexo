@@ -5,6 +5,7 @@ import uuid
 from typing import Any, get_args
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import col, func, select
 
 from app.agents.core.runner import (
@@ -19,7 +20,12 @@ from app.agents.models import (
     MailMessagesPublic,
 )
 from app.agents.pat.agent import run_pat_with_batch
-from app.agents.pat.store import Category, MailIngestBatch
+from app.agents.pat.store import (
+    MAX_INGEST_BATCH,
+    Category,
+    MailIngestBatch,
+    important_senders_for,
+)
 from app.api.deps import CurrentUser, SessionDep, WorkerTokenDep
 
 router = APIRouter(prefix="/agents/pat", tags=["agents"])
@@ -81,3 +87,43 @@ def ingest_mail(
         raise HTTPException(status_code=423, detail="Pat is paused") from exc
     except AgentAlreadyRunningError as exc:
         raise HTTPException(status_code=409, detail="Pat is already running") from exc
+
+
+class KnownMailQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_message_ids: list[str] = Field(max_length=MAX_INGEST_BATCH)
+
+
+class KnownMailResult(BaseModel):
+    known_ids: list[str]
+
+
+class PatWorkerConfig(BaseModel):
+    important_senders: list[str]
+
+
+@router.post("/mail/known", response_model=KnownMailResult)
+def read_known_mail(
+    session: SessionDep, _worker_token: WorkerTokenDep, query: KnownMailQuery
+) -> Any:
+    """Which of these ids are already stored, so the worker skips them
+    before spending local model time on them. Returns ids the worker
+    itself sent — nothing new crosses the boundary."""
+    if not query.provider_message_ids:
+        return KnownMailResult(known_ids=[])
+    known = session.exec(
+        select(MailMessage.provider_message_id).where(
+            col(MailMessage.provider_message_id).in_(query.provider_message_ids)
+        )
+    ).all()
+    return KnownMailResult(known_ids=list(known))
+
+
+@router.get("/worker-config", response_model=PatWorkerConfig)
+def read_worker_config(session: SessionDep, _worker_token: WorkerTokenDep) -> Any:
+    """The owner's Pat settings the worker's classification needs."""
+    agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Pat agent not configured")
+    return PatWorkerConfig(important_senders=sorted(important_senders_for(agent)))

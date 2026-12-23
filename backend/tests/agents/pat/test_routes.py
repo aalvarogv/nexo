@@ -185,3 +185,47 @@ def test_ingest_while_paused_answers_423(
     )
 
     assert response.status_code == 423
+
+
+def test_known_mail_returns_only_stored_ids(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, mailbox: list[MailMessage]
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+
+    response = client.post(
+        f"{URL}/known",
+        json={"provider_message_ids": [mailbox[0].provider_message_id, "<new@x>"]},
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.json() == {"known_ids": [mailbox[0].provider_message_id]}
+
+
+def test_worker_endpoints_require_the_worker_token(client: TestClient) -> None:
+    base = f"{settings.API_V1_STR}/agents/pat"
+
+    assert (
+        client.post(f"{URL}/known", json={"provider_message_ids": []}).status_code
+        == 403
+    )
+    assert client.get(f"{base}/worker-config").status_code == 403
+
+
+def test_worker_config_returns_the_important_senders(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
+    agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
+    agent.config = {**agent.config, "important_senders": [" Ana@Example.org "]}
+    db.add(agent)
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/pat/worker-config",
+        headers={"X-Worker-Token": "the-real-token"},
+    )
+
+    assert response.json() == {"important_senders": ["ana@example.org"]}
+    agent.config = {**agent.config, "important_senders": []}
+    db.add(agent)
+    db.commit()

@@ -940,6 +940,26 @@ export type HourlyForecast = {
 };
 
 /**
+ * KnownMailQuery
+ */
+export type KnownMailQuery = {
+    /**
+     * Provider Message Ids
+     */
+    provider_message_ids: Array<string>;
+};
+
+/**
+ * KnownMailResult
+ */
+export type KnownMailResult = {
+    /**
+     * Known Ids
+     */
+    known_ids: Array<string>;
+};
+
+/**
  * LlmJobClaim
  */
 export type LlmJobClaim = {
@@ -1189,6 +1209,16 @@ export type NotificationsPublic = {
      * Unread Count
      */
     unread_count: number;
+};
+
+/**
+ * PatWorkerConfig
+ */
+export type PatWorkerConfig = {
+    /**
+     * Important Senders
+     */
+    important_senders: Array<string>;
 };
 
 /**
@@ -2511,6 +2541,47 @@ export type agentsIngestMailResponses = {
 };
 
 export type agentsIngestMailResponse = agentsIngestMailResponses[keyof agentsIngestMailResponses];
+
+export type agentsReadKnownMailData = {
+    body: KnownMailQuery;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/known';
+};
+
+export type agentsReadKnownMailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadKnownMailError = agentsReadKnownMailErrors[keyof agentsReadKnownMailErrors];
+
+export type agentsReadKnownMailResponses = {
+    /**
+     * Successful Response
+     */
+    200: KnownMailResult;
+};
+
+export type agentsReadKnownMailResponse = agentsReadKnownMailResponses[keyof agentsReadKnownMailResponses];
+
+export type agentsReadWorkerConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/worker-config';
+};
+
+export type agentsReadWorkerConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatWorkerConfig;
+};
+
+export type agentsReadWorkerConfigResponse = agentsReadWorkerConfigResponses[keyof agentsReadWorkerConfigResponses];
 
 export type agentsReadDepartmentsData = {
     body?: never;

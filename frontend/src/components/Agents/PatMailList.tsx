@@ -94,7 +94,8 @@ function DraftBadge({ message }: { message: MailMessagePublic }) {
       <Link
         to="/agents/approvals"
         search={{ approval: message.draft_approval_id }}
-        className="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4"
+        aria-label={`${label} — review, mail from ${message.sender}`}
+        className="inline-flex min-h-11 items-center self-start text-xs font-medium underline underline-offset-4"
       >
         {label} — review
       </Link>
@@ -107,6 +108,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
   const dates = asStrings(message.extracted.dates)
   const tasks = asStrings(message.extracted.tasks)
   const review = reviewLabel(message)
+  const route = routeLabel(message.routed_to)
   return (
     <li
       className="flex flex-col gap-2 rounded-lg border p-3"
@@ -129,9 +131,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           {message.category}
         </Badge>
         {review && <Badge variant="secondary">{review}</Badge>}
-        {routeLabel(message.routed_to) && (
-          <Badge variant="outline">{routeLabel(message.routed_to)}</Badge>
-        )}
+        {route && <Badge variant="outline">{route}</Badge>}
         {dates.map((date) => (
           <Badge key={date} variant="outline">
             {date}
@@ -145,9 +145,7 @@ function MailRow({ message }: { message: MailMessagePublic }) {
           ))}
         </ul>
       )}
-      <div>
-        <DraftBadge message={message} />
-      </div>
+      <DraftBadge message={message} />
     </li>
   )
 }

@@ -104,7 +104,11 @@ test("a pending draft links to the inbox, and approving it saves it", async ({
   await expect(page).toHaveURL(/\/agents\/approvals/)
   const highlighted = page.locator('[aria-current="true"]')
   await expect(highlighted.getByText(/Draft a reply to/)).toBeVisible()
+  const decided = page.waitForResponse(
+    (r) => r.url().includes("/decision") && r.request().method() === "POST",
+  )
   await highlighted.getByRole("button", { name: "Approve" }).click()
+  expect((await decided).ok()).toBeTruthy()
 
   await openPat(page)
   await page.getByRole("button", { name: "important", exact: true }).click()

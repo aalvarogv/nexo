@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import col, func, select
 
+from app.agents.core.messaging import publish_message
 from app.agents.florentino.news import WINDOW_DAYS
 from app.agents.florentino.prep import build_prep_pack
 from app.agents.florentino.sources import web_url
@@ -327,6 +328,10 @@ def update_profile(session: SessionDep, body: RequirementsProfile) -> Any:
     agent.config = {**agent.config, "profile": body.model_dump()}
     session.add(agent)
     session.commit()
+    # Target roles shape Mourinho's content themes (architecture.md §13).
+    mourinho = session.exec(select(Agent).where(Agent.slug == "mourinho")).first()
+    if mourinho is not None:
+        publish_message(session, agent, mourinho, "target_roles", {"roles": body.roles})
     return body
 
 

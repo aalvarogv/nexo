@@ -655,6 +655,38 @@ export type CandidateDocumentPublic = {
 };
 
 /**
+ * CheckinAnswerCreate
+ */
+export type CheckinAnswerCreate = {
+    /**
+     * Answer
+     */
+    answer: string;
+};
+
+/**
+ * CheckinQuestionPublic
+ */
+export type CheckinQuestionPublic = {
+    /**
+     * Question Key
+     */
+    question_key: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Answer
+     */
+    answer: string | null;
+};
+
+/**
  * CompanyBriefPublic
  */
 export type CompanyBriefPublic = {
@@ -708,6 +740,116 @@ export type CompanyNewsItemPublic = {
      * Published At
      */
     published_at: string;
+};
+
+/**
+ * ContentPlanPublic
+ */
+export type ContentPlanPublic = {
+    /**
+     * Week Start
+     */
+    week_start: string;
+    /**
+     * Data
+     */
+    data: Array<ContentSlotPublic>;
+};
+
+/**
+ * ContentSlotPublic
+ */
+export type ContentSlotPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Week Start
+     */
+    week_start: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Time
+     */
+    time: string;
+    /**
+     * Theme
+     */
+    theme: string | null;
+    /**
+     * Topic
+     */
+    topic: string;
+    /**
+     * Format
+     */
+    format: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Draft
+     */
+    draft: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Published Url
+     */
+    published_url: string | null;
+    /**
+     * Impressions
+     */
+    impressions: number | null;
+    /**
+     * Reactions
+     */
+    reactions: number | null;
+    /**
+     * Comments
+     */
+    comments: number | null;
+    /**
+     * Issues
+     */
+    issues?: Array<string>;
+};
+
+/**
+ * ContentSlotUpdate
+ */
+export type ContentSlotUpdate = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Status
+     */
+    status?: 'planned' | 'drafted' | 'ready' | 'published' | 'skipped' | null;
+    /**
+     * Published Url
+     */
+    published_url?: string | null;
+    /**
+     * Impressions
+     */
+    impressions?: number | null;
+    /**
+     * Reactions
+     */
+    reactions?: number | null;
+    /**
+     * Comments
+     */
+    comments?: number | null;
 };
 
 /**
@@ -1328,6 +1470,28 @@ export type JobOffersPublic = {
 };
 
 /**
+ * KnowledgeTipPublic
+ */
+export type KnowledgeTipPublic = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tip
+     */
+    tip: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Url
+     */
+    source_url: string;
+};
+
+/**
  * KnownMailQuery
  */
 export type KnownMailQuery = {
@@ -1812,6 +1976,20 @@ export type PrivateOfferCreate = {
 };
 
 /**
+ * PrivateSlotCreate
+ */
+export type PrivateSlotCreate = {
+    /**
+     * Draft
+     */
+    draft: string;
+    /**
+     * Topic
+     */
+    topic?: string;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -1925,6 +2103,56 @@ export type ProposedActionPublic = {
      * Created At
      */
     created_at: string;
+};
+
+/**
+ * ReferencePostCreate
+ */
+export type ReferencePostCreate = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * ReferencePostPublic
+ */
+export type ReferencePostPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ReferencePostsPublic
+ */
+export type ReferencePostsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ReferencePostPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -3562,6 +3790,212 @@ export type agentsUploadCvResponses = {
 
 export type agentsUploadCvResponse = agentsUploadCvResponses[keyof agentsUploadCvResponses];
 
+export type agentsReadCheckinData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/checkin';
+};
+
+export type agentsReadCheckinResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckinQuestionPublic;
+};
+
+export type agentsReadCheckinResponse = agentsReadCheckinResponses[keyof agentsReadCheckinResponses];
+
+export type agentsAnswerCheckinData = {
+    body: CheckinAnswerCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/checkin';
+};
+
+export type agentsAnswerCheckinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsAnswerCheckinError = agentsAnswerCheckinErrors[keyof agentsAnswerCheckinErrors];
+
+export type agentsAnswerCheckinResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckinQuestionPublic;
+};
+
+export type agentsAnswerCheckinResponse = agentsAnswerCheckinResponses[keyof agentsAnswerCheckinResponses];
+
+export type agentsReadPlanData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Week Start
+         */
+        week_start?: string | null;
+    };
+    url: '/api/v1/agents/mourinho/plan';
+};
+
+export type agentsReadPlanErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadPlanError = agentsReadPlanErrors[keyof agentsReadPlanErrors];
+
+export type agentsReadPlanResponses = {
+    /**
+     * Response Agents-Read Plan
+     *
+     * Successful Response
+     */
+    200: ContentPlanPublic | null;
+};
+
+export type agentsReadPlanResponse = agentsReadPlanResponses[keyof agentsReadPlanResponses];
+
+export type agentsUpdateSlotData = {
+    body: ContentSlotUpdate;
+    path: {
+        /**
+         * Slot Id
+         */
+        slot_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/mourinho/slots/{slot_id}';
+};
+
+export type agentsUpdateSlotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateSlotError = agentsUpdateSlotErrors[keyof agentsUpdateSlotErrors];
+
+export type agentsUpdateSlotResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContentSlotPublic;
+};
+
+export type agentsUpdateSlotResponse = agentsUpdateSlotResponses[keyof agentsUpdateSlotResponses];
+
+export type agentsReadReferencesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/agents/mourinho/references';
+};
+
+export type agentsReadReferencesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsReadReferencesError = agentsReadReferencesErrors[keyof agentsReadReferencesErrors];
+
+export type agentsReadReferencesResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReferencePostsPublic;
+};
+
+export type agentsReadReferencesResponse = agentsReadReferencesResponses[keyof agentsReadReferencesResponses];
+
+export type agentsCreateReferenceData = {
+    body: ReferencePostCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/references';
+};
+
+export type agentsCreateReferenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateReferenceError = agentsCreateReferenceErrors[keyof agentsCreateReferenceErrors];
+
+export type agentsCreateReferenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReferencePostPublic;
+};
+
+export type agentsCreateReferenceResponse = agentsCreateReferenceResponses[keyof agentsCreateReferenceResponses];
+
+export type agentsDeleteReferenceData = {
+    body?: never;
+    path: {
+        /**
+         * Post Id
+         */
+        post_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/mourinho/references/{post_id}';
+};
+
+export type agentsDeleteReferenceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteReferenceError = agentsDeleteReferenceErrors[keyof agentsDeleteReferenceErrors];
+
+export type agentsDeleteReferenceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type agentsDeleteReferenceResponse = agentsDeleteReferenceResponses[keyof agentsDeleteReferenceResponses];
+
+export type agentsReadKnowledgeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/mourinho/knowledge';
+};
+
+export type agentsReadKnowledgeResponses = {
+    /**
+     * Response Agents-Read Knowledge
+     *
+     * Successful Response
+     */
+    200: Array<KnowledgeTipPublic>;
+};
+
+export type agentsReadKnowledgeResponse = agentsReadKnowledgeResponses[keyof agentsReadKnowledgeResponses];
+
 export type agentsReadDepartmentsData = {
     body?: never;
     path?: never;
@@ -4229,3 +4663,32 @@ export type privateSeedOfferResponses = {
 };
 
 export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];
+
+export type privateSeedSlotData = {
+    body: PrivateSlotCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/mourinho/seed-slot';
+};
+
+export type privateSeedSlotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedSlotError = privateSeedSlotErrors[keyof privateSeedSlotErrors];
+
+export type privateSeedSlotResponses = {
+    /**
+     * Response Private-Seed Slot
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedSlotResponse = privateSeedSlotResponses[keyof privateSeedSlotResponses];

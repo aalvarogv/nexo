@@ -1,10 +1,10 @@
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, Optional, get_args
 
 from pydantic import field_validator
-from sqlalchemy import JSON, Text
+from sqlalchemy import JSON, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.models import get_datetime_utc
@@ -419,6 +419,62 @@ class CandidateDocument(SQLModel, table=True):
     uploaded_at: datetime = Field(default_factory=get_datetime_utc)
 
 
+class CheckinAnswer(SQLModel, table=True):
+    """The owner's answer to Mourinho's question of the day. Private: it
+    only ever becomes a draft the owner edits and posts himself."""
+
+    __tablename__ = "checkin_answer"
+    __table_args__ = (UniqueConstraint("answered_on", "question_key"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    question_key: str = Field(max_length=30)
+    question: str = Field(max_length=255)
+    answer: str = Field(max_length=1000)
+    answered_on: date = Field(index=True)
+    # Set once a content slot was planned from it, so it's used only once.
+    used_in_slot_id: uuid.UUID | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class ContentSlot(SQLModel, table=True):
+    """One planned LinkedIn post: when, what, and Mourinho's draft. The
+    owner publishes by hand and may log the post's metrics afterwards."""
+
+    __tablename__ = "content_slot"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    week_start: date = Field(index=True)
+    day: date
+    time: str = Field(max_length=5)
+    theme: str | None = Field(default=None, max_length=100)
+    topic: str = Field(max_length=255)
+    format: str = Field(max_length=20)
+    # checkin | idea
+    source: str = Field(max_length=20)
+    source_ref: uuid.UUID | None = Field(default=None)
+    draft: str | None = Field(default=None, sa_type=Text)
+    # planned | drafted | ready | published | skipped
+    status: str = Field(default="planned", max_length=20, index=True)
+    published_url: str | None = Field(default=None, max_length=1000)
+    impressions: int | None = None
+    reactions: int | None = None
+    comments: int | None = None
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+    updated_at: datetime = Field(default_factory=get_datetime_utc)
+
+
+class ReferencePost(SQLModel, table=True):
+    """A post the owner pasted as a style reference. Kept as his note;
+    never copied into a draft."""
+
+    __tablename__ = "reference_post"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    text: str = Field(sa_type=Text)
+    note: str | None = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+
 # Properties to return via the API
 
 
@@ -817,3 +873,89 @@ class CandidateDocumentPublic(SQLModel):
     filename: str
     uploaded_at: datetime
     characters: int
+
+
+# Mourinho (Block 10). See docs/agents/mourinho.md.
+
+SlotStatus = Literal["planned", "drafted", "ready", "published", "skipped"]
+
+
+class CheckinQuestionPublic(SQLModel):
+    question_key: str
+    question: str
+    day: date
+    answer: str | None
+
+
+class CheckinAnswerCreate(SQLModel):
+    answer: str = Field(max_length=1000)
+
+    @field_validator("answer")
+    @classmethod
+    def _not_blank(cls, answer: str) -> str:
+        answer = answer.strip()
+        if not answer:
+            raise ValueError("answer can't be blank")
+        return answer
+
+
+class ContentSlotPublic(SQLModel):
+    id: uuid.UUID
+    week_start: date
+    day: date
+    time: str
+    theme: str | None
+    topic: str
+    format: str
+    source: str
+    draft: str | None
+    status: str
+    published_url: str | None
+    impressions: int | None
+    reactions: int | None
+    comments: int | None
+    # Knowledge-base checks the current draft fails (empty: it passes).
+    issues: list[str] = []
+
+
+class ContentPlanPublic(SQLModel):
+    week_start: date
+    data: list[ContentSlotPublic]
+
+
+class ContentSlotUpdate(SQLModel):
+    draft: str | None = Field(default=None, max_length=3000)
+    status: SlotStatus | None = None
+    published_url: str | None = Field(default=None, max_length=1000)
+    impressions: int | None = Field(default=None, ge=0, le=100_000_000)
+    reactions: int | None = Field(default=None, ge=0, le=100_000_000)
+    comments: int | None = Field(default=None, ge=0, le=100_000_000)
+
+    @field_validator("published_url")
+    @classmethod
+    def _url(cls, link: str | None) -> str | None:
+        return _check_link(link)
+
+
+class ReferencePostCreate(SQLModel):
+    text: str = Field(min_length=1, max_length=3000)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ReferencePostPublic(SQLModel):
+    id: uuid.UUID
+    text: str
+    note: str | None
+    created_at: datetime
+
+
+class ReferencePostsPublic(SQLModel):
+    data: list[ReferencePostPublic]
+    count: int
+
+
+class KnowledgeTipPublic(SQLModel):
+    key: str
+    tip: str
+    source: str
+    source_url: str

@@ -165,3 +165,23 @@ def test_the_profile_is_validated(
         "roles"
     ] == ["data analyst"]
     assert unknown.status_code == 422 and too_high.status_code == 422
+
+
+@pytest.mark.usefixtures("florentino")
+def test_saving_the_profile_sends_target_roles_to_mourinho(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    from app.agents.core.messaging import fetch_unconsumed_messages
+
+    mourinho = db.exec(select(Agent).where(Agent.slug == "mourinho")).one()
+    before = len(fetch_unconsumed_messages(db, mourinho, "target_roles"))
+
+    client.put(
+        f"{URL}/profile",
+        headers=superuser_token_headers,
+        json={"roles": ["Data Scientist"]},
+    )
+
+    messages = fetch_unconsumed_messages(db, mourinho, "target_roles")
+    assert len(messages) == before + 1
+    assert messages[-1].payload == {"roles": ["Data Scientist"]}

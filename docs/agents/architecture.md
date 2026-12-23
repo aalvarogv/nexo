@@ -199,7 +199,7 @@ Pat already computes and stores the receiver of each mail (`mail_message.routed_
 | Pat | company email about an application | Florentino (status update proposal) | Done (Block 9): same `job_mail` event; Florentino matches the sender's domain to an application |
 | Meteo | bad weather on day X (actionable event on the calendar) | Rocky | Block 11 (sender), Block 13 (receiver) |
 | Baymax | daily readiness signal (green / amber / red) | Rocky | Block 12 (sender), Block 13 (receiver) |
-| Florentino | target roles / content themes | Mourinho | Block 9 (sender), Block 10 (receiver) |
+| Florentino | target roles / content themes | Mourinho | Done (Block 10): `target_roles` event, sent when the owner saves Florentino's requirements |
 | Centinela | playbook action taken on another agent | the affected agent (via its own run, not a message) | Block 6 |
 
 Until Block 6 ships the messaging system, none of this runs — each row is a commitment for whichever block builds the sender, the receiver, or both.

@@ -110,6 +110,12 @@ Florentino's pipeline (`/applications`, `/applications/$applicationId`, and the 
 - **External links** (offers, news, apply): only `http(s)` URLs are rendered, always `target="_blank" rel="noopener noreferrer"` with a visually hidden "(opens in a new tab)".
 - **CV:** plain text only, pasted or loaded from a `.txt`/`.md` file in the browser; once saved, only its filename, size and date are shown — the text never comes back.
 
+### Check-in card
+Mourinho's question of the day on Today ("Check-in with Mourinho", superuser only): a card with a business-orange border, the question as text, then either a textarea labelled by the question with **Save answer** (and a one-line privacy note), or the saved answer with **Edit answer**. A new day remounts the form empty.
+
+### Content plan
+Mourinho's weekly plan (`/agents/mourinho`): one bordered card per slot. The card shows the weekday, date and time, an outline format badge in business orange, a secondary status badge and the topic. Below that is an editable draft textarea, then the failed knowledge-base checks as a small destructive-coloured list, or "Passes the knowledge-base checks.". The actions are buttons, all 44 px: **Save draft** (enabled only when changed), **Copy**, **Mark ready** and **Skip**. Publishing is a `details` disclosure ("I posted it — log the link and metrics") holding the post link and three numeric fields. The page states plainly that Mourinho never posts.
+
 ### Skeleton states
 Every component that loads data shows a skeleton with the same layout while loading. The deployed backend may take time to wake up, so loading states are a first-class part of the design, not an afterthought.
 

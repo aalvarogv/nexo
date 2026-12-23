@@ -976,6 +976,16 @@ export type LlmJobCompletion = {
 };
 
 /**
+ * LlmJobSettings
+ */
+export type LlmJobSettings = {
+    /**
+     * Lease Seconds
+     */
+    lease_seconds: number;
+};
+
+/**
  * LocationConfig
  */
 export type LocationConfig = {
@@ -2508,6 +2518,22 @@ export type agentsDecideApprovalNowResponses = {
 };
 
 export type agentsDecideApprovalNowResponse = agentsDecideApprovalNowResponses[keyof agentsDecideApprovalNowResponses];
+
+export type agentsReadLlmJobSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/llm-jobs/settings';
+};
+
+export type agentsReadLlmJobSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LlmJobSettings;
+};
+
+export type agentsReadLlmJobSettingsResponse = agentsReadLlmJobSettingsResponses[keyof agentsReadLlmJobSettingsResponses];
 
 export type agentsClaimLlmJobData = {
     body?: never;

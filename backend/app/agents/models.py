@@ -415,6 +415,12 @@ class ApprovalDecision(SQLModel):
 
 # What the local worker (worker/ollama_worker.py) gets back from a claim —
 # everything it needs to run the job and report back, nothing more.
+class LlmJobSettings(SQLModel):
+    # How long a claim lasts before the backend reclaims it; the worker's
+    # model timeout must stay below this (it checks at startup).
+    lease_seconds: int
+
+
 class LlmJobClaim(SQLModel):
     id: uuid.UUID
     prompt: str

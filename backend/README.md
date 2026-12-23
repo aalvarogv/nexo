@@ -68,6 +68,8 @@ $ uv run bash scripts/test.sh
 
 The tests run with Pytest. Modify existing tests or add new ones in `./backend/tests/`.
 
+They never touch the development database. Before the app is imported, `tests/conftest.py` drops and recreates a dedicated test database and migrates it to head. That database is `TEST_DATABASE_URL`, or by default `DATABASE_URL`'s database name with `_test` appended. The suite refuses to start if the name doesn't end in `_test` or matches `DATABASE_URL`. See [ADR 0014](../docs/decisions/0014-test-database-isolation.md). The end-to-end suite has its own entry point, `bash scripts/e2e.sh` (see `frontend/README.md`).
+
 If you use GitHub Actions, the tests will run automatically.
 
 ### Test a Running Stack

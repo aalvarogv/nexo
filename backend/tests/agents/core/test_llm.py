@@ -4,7 +4,14 @@ import pytest
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
-from app.agents.core.llm import claim_next_llm_job, complete_llm_job, request_completion
+from app.agents.core.llm import (
+    claim_next_llm_job,
+    complete_llm_job,
+    enqueue_llm_job,
+    get_llm_job_handler,
+    register_llm_job_handler,
+    request_completion,
+)
 from app.agents.models import Agent, AgentRun, LlmCall, LlmJob
 from app.agents.providers.base import StructuredResult
 from tests.utils.agent import create_test_agent
@@ -164,3 +171,45 @@ def test_complete_llm_job_marks_it_failed_with_an_error(db: Session) -> None:
     assert completed.status == "failed"
     assert completed.error == "ollama unreachable"
     assert completed.result is None
+
+
+def test_registering_the_same_purpose_twice_fails_fast() -> None:
+    with pytest.raises(ValueError, match="already registered"):
+
+        @register_llm_job_handler("_test_duplicate_purpose")
+        def _first(_session: Session, _job: LlmJob) -> None:
+            pass
+
+        @register_llm_job_handler("_test_duplicate_purpose")
+        def _second(_session: Session, _job: LlmJob) -> None:
+            pass
+
+
+def test_an_unregistered_purpose_has_no_handler() -> None:
+    assert get_llm_job_handler("_test_nothing_registered_this") is None
+    assert get_llm_job_handler(None) is None
+
+
+def test_completing_a_job_calls_its_purpose_handler(db: Session) -> None:
+    seen: list[LlmJob] = []
+
+    @register_llm_job_handler("_test_cover_letter_like")
+    def _apply(_session: Session, job: LlmJob) -> None:
+        seen.append(job)
+
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    job = enqueue_llm_job(
+        db,
+        agent,
+        run,
+        "prompt",
+        _Diagnosis,
+        purpose="_test_cover_letter_like",
+        context={"application_id": "abc"},
+    )
+
+    complete_llm_job(db, job, result={"action": "pause"})
+
+    assert len(seen) == 1
+    assert seen[0].context == {"application_id": "abc"}

@@ -3,6 +3,7 @@ from collections.abc import Generator
 import pytest
 from sqlmodel import Session, delete, select
 
+from app.agents.core.llm import claim_next_llm_job
 from app.agents.models import (
     Agent,
     AgentMessage,
@@ -12,6 +13,16 @@ from app.agents.models import (
     JobOffer,
 )
 from app.core.config import settings
+
+
+@pytest.fixture(autouse=True)
+def _drain_pending_llm_jobs(db: Session) -> None:
+    """`db` is session-scoped (tests/conftest.py): without this, a job
+    left pending by an earlier test would jump the queue ahead of the
+    one a facts/cover-letter test claims for itself."""
+    while claim_next_llm_job(db) is not None:
+        pass
+
 
 PROFILE = {
     "roles": ["data scientist", "data engineer", "bioinformatics"],

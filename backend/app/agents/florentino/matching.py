@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.agents.florentino.extraction import OfferRequirements
+
 # Seniority words in a title or description, mapped to a level. An offer
 # above the profile's level is filtered out, not just scored lower.
 _SENIORITY = (
@@ -99,11 +101,21 @@ def match_offer(
     description: str,
     profile: Profile,
     cv_text: str = "",
+    extracted: OfferRequirements | None = None,
 ) -> Match:
     """Filter first (any failed rule → passes=False, with the reason),
-    then score 0–100: role match 35, keywords 40 (share of the profile's
-    keywords found), CV overlap 25 (share of the offer's skill words the
-    CV also mentions)."""
+    then score 0-100, computed here either way — `extracted` only ever
+    changes which terms feed the score, never who computes it:
+
+    - Without it: role match 35, keywords 40 (share of the profile's
+      keywords found), CV overlap 25 (share of the offer's skill words,
+      from a fixed vocabulary, the CV also mentions).
+    - With it (`extraction.extract_requirements`, public data, hosted
+      provider): role 25, keywords 30, that same CV overlap 10, plus a
+      fourth term at 35 — share of the model's own `required_skills`
+      the CV mentions, which isn't limited to the fixed vocabulary.
+      `None` (the model was unavailable, or its answer didn't validate)
+      falls straight back to the first formula."""
     text = f"{title}\n{description}".lower()
     reasons: list[str] = []
     passes = True
@@ -123,6 +135,8 @@ def match_offer(
         reasons.append(f"location {location or 'unknown'} not in your list")
 
     level = offer_level(title, description)
+    if level is None and extracted is not None and extracted.seniority is not None:
+        level = _LEVELS[extracted.seniority]
     if level is not None and level > _LEVELS[profile.seniority] + 1:
         passes = False
         reasons.append("seniority above your profile")
@@ -137,9 +151,9 @@ def match_offer(
     missing = [k for k in profile.keywords if k not in matched]
     keyword_share = len(matched) / len(profile.keywords) if profile.keywords else 0.5
 
+    cv_lower = cv_text.lower()
     cv_share = 0.0
     if cv_text:
-        cv_lower = cv_text.lower()
         offer_terms = {
             w
             for w in _WORD.findall(description.lower())
@@ -150,7 +164,22 @@ def match_offer(
             cv_share = len(in_cv) / len(offer_terms)
             matched += sorted(t for t in in_cv if t not in [m.lower() for m in matched])
 
-    score = round(35 * role_hit + 40 * keyword_share + 25 * cv_share)
+    required = extracted.required_skills if extracted else []
+    extracted_share = 0.0
+    if cv_text and required:
+        in_cv = {s for s in required if _contains(cv_lower, s)}
+        extracted_share = len(in_cv) / len(required)
+        matched += sorted(
+            s for s in in_cv if s.lower() not in [m.lower() for m in matched]
+        )
+        missing += [s for s in required if s not in in_cv and s not in missing]
+
+    if required:
+        score = round(
+            25 * role_hit + 30 * keyword_share + 10 * cv_share + 35 * extracted_share
+        )
+    else:
+        score = round(35 * role_hit + 40 * keyword_share + 25 * cv_share)
     return Match(passes, max(0, min(100, score)), matched, missing, reasons)
 
 

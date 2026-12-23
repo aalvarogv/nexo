@@ -28,6 +28,7 @@ import { handleError } from "@/utils"
 const OFFER_FILTERS = ["new", "shortlisted", "discarded", "tracked"] as const
 type OfferFilter = (typeof OFFER_FILTERS)[number]
 const CV_MAX_CHARS = 20_000
+const CV_PDF_MAX_BYTES = 5 * 1024 * 1024
 
 export function toList(value: string): string[] {
   return [
@@ -238,6 +239,15 @@ function CvSection() {
     onError: handleError.bind(showErrorToast),
     onSettled: invalidate,
   })
+  const uploadPdf = useMutation({
+    mutationFn: (file: File) => AgentsService.uploadCvPdf({ body: { file } }),
+    onSuccess: () => {
+      showSuccessToast("CV saved")
+      setFileInputKey((k) => k + 1)
+    },
+    onError: handleError.bind(showErrorToast),
+    onSettled: invalidate,
+  })
 
   if (query.isError)
     return <LoadError what="your CV's status" onRetry={() => query.refetch()} />
@@ -304,6 +314,31 @@ function CvSection() {
             setText((await file.text()).slice(0, CV_MAX_CHARS))
           }}
         />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Or upload a PDF</span>
+        <input
+          key={`pdf-${fileInputKey}`}
+          type="file"
+          accept=".pdf,application/pdf"
+          className="min-h-11 text-sm"
+          disabled={uploadPdf.isPending}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) return
+            if (file.size > CV_PDF_MAX_BYTES) {
+              showErrorToast(
+                `PDF too large (max ${CV_PDF_MAX_BYTES / 1024 / 1024} MB)`,
+              )
+              setFileInputKey((k) => k + 1)
+              return
+            }
+            uploadPdf.mutate(file)
+          }}
+        />
+        <span className="text-xs text-muted-foreground">
+          Text is extracted locally and never sent anywhere to parse it.
+        </span>
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Or paste it</span>

@@ -1,3 +1,4 @@
+from app.agents.florentino.extraction import OfferRequirements
 from app.agents.florentino.matching import Profile, match_offer, offer_level
 
 PROFILE = Profile(
@@ -67,6 +68,45 @@ def test_injected_instructions_in_the_offer_do_not_change_the_score() -> None:
     )
 
     assert injected.score == plain.score
+
+
+def test_extracted_requirements_let_the_cv_match_beyond_the_fixed_vocabulary() -> None:
+    # "Nextflow" isn't in matching.py's fixed `_SKILL_WORDS`, so without
+    # `extracted` the CV's mention of it can't help the score at all.
+    extracted = OfferRequirements(required_skills=["Nextflow", "Snakemake"])
+
+    without = _match(description="Python and Nextflow.", cv_text="I use Nextflow.")
+    with_extracted = _match(
+        description="Python and Nextflow.",
+        cv_text="I use Nextflow.",
+        extracted=extracted,
+    )
+
+    assert with_extracted.score > without.score
+    assert "Nextflow" in with_extracted.matched
+    assert "Snakemake" in with_extracted.missing
+
+
+def test_a_failed_extraction_falls_back_to_the_plain_formula() -> None:
+    plain = _match(description="Python and Nextflow.", cv_text="I use Nextflow.")
+    explicit_none = _match(
+        description="Python and Nextflow.", cv_text="I use Nextflow.", extracted=None
+    )
+
+    assert plain.score == explicit_none.score
+
+
+def test_extracted_seniority_only_fills_in_when_the_regex_found_nothing() -> None:
+    # No years/seniority word in the text, so the regex-based `offer_level`
+    # finds nothing; the model's own estimate is used instead.
+    senior_estimate = OfferRequirements(seniority="senior")
+
+    assert (
+        "seniority above your profile"
+        in _match(
+            title="Backend Engineer", description="Python.", extracted=senior_estimate
+        ).reasons
+    )
 
 
 def test_profile_from_config_ignores_bad_values() -> None:

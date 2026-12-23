@@ -19,6 +19,13 @@ from app.agents.florentino.news import (
 NOW = datetime(2027, 1, 8, 9, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def _clear_gdelt_cache() -> None:
+    # The cache is class-level (it must survive across `GdeltNewsSource()`
+    # instances, see news.py) so it would otherwise leak between tests.
+    GdeltNewsSource._cache.clear()
+
+
 def _article(
     title: str, days: int = 5, url: str = "https://news.example/x", text: str = ""
 ) -> Article:
@@ -119,6 +126,47 @@ def test_gdelt_failure_raises_instead_of_returning_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(news.httpx, "get", _fake_get({}, status=503))
+    monkeypatch.setattr(news.time, "sleep", lambda _seconds: None)
 
     with pytest.raises(NewsSourceError):
         GdeltNewsSource().search("Acme")
+
+
+def test_gdelt_retries_a_429_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+    ok = _fake_get({"articles": []})
+
+    def flaky(url: str, **kwargs: Any) -> httpx.Response:
+        calls["n"] += 1
+        return (
+            httpx.Response(429, request=httpx.Request("GET", url))
+            if calls["n"] == 1
+            else ok(url, **kwargs)
+        )
+
+    monkeypatch.setattr(news.httpx, "get", flaky)
+    monkeypatch.setattr(news.time, "sleep", lambda _seconds: None)
+
+    articles = GdeltNewsSource().search("Acme")
+
+    assert articles == []
+    assert calls["n"] == 2
+
+
+def test_gdelt_results_are_cached_per_company(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+
+    def counting(url: str, **_kwargs: Any) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(
+            200, json={"articles": []}, request=httpx.Request("GET", url)
+        )
+
+    monkeypatch.setattr(news.httpx, "get", counting)
+
+    source = GdeltNewsSource()
+    source.search("Acme")
+    source.search("Acme")
+    source.search("Other Co")
+
+    assert calls["n"] == 2  # "Acme" only fetched once, cached on the second call

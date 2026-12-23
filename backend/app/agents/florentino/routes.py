@@ -3,20 +3,26 @@ requirements profile and CV, and company briefs. Superuser only: the CV
 and the application pipeline are the owner's private data."""
 
 import uuid
+from io import BytesIO
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from sqlmodel import col, func, select
 
 from app.agents.core.messaging import publish_message
+from app.agents.florentino.cover_letter import request_cover_letter
+from app.agents.florentino.facts import request_cv_facts
 from app.agents.florentino.news import WINDOW_DAYS
 from app.agents.florentino.prep import build_prep_pack
 from app.agents.florentino.sources import web_url
-from app.agents.florentino.store import CV_MAX_CHARS, news_for
+from app.agents.florentino.store import CV_MAX_CHARS, CV_PDF_MAX_BYTES, news_for
 from app.agents.models import (
     APPLICATION_STATUSES,
     Agent,
+    AgentRun,
     ApplicationStatsPublic,
     CandidateDocument,
     CandidateDocumentPublic,
@@ -33,6 +39,7 @@ from app.agents.models import (
     JobOfferUpdate,
 )
 from app.api.deps import SessionDep, get_current_active_superuser
+from app.core.config import settings
 from app.models import Message, get_datetime_utc
 
 router = APIRouter(
@@ -162,14 +169,41 @@ def _prep_pack(
     session: SessionDep, application: JobApplication, offer: JobOffer | None
 ) -> dict[str, Any]:
     explanation = offer.fit_explanation if offer else {}
-    return build_prep_pack(
+    matched = [m for m in explanation.get("matched", []) if isinstance(m, str)]
+    missing = [m for m in explanation.get("missing", []) if isinstance(m, str)]
+    pack = build_prep_pack(
         role=application.role,
         company=application.company,
         link=application.link,
-        matched=[m for m in explanation.get("matched", []) if isinstance(m, str)],
-        missing=[m for m in explanation.get("missing", []) if isinstance(m, str)],
+        matched=matched,
+        missing=missing,
         news_points=[n.point for n in news_for(session, application.company)],
     )
+    document = session.exec(
+        select(CandidateDocument).where(CandidateDocument.kind == "cv")
+    ).first()
+    facts = (
+        (document.facts or {}).get("facts", []) if document and document.facts else []
+    )
+    if facts:
+        agent = _florentino(session)
+        run = AgentRun(agent_id=agent.id, trigger="manual", status="succeeded")
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+        request_cover_letter(
+            session,
+            agent,
+            run,
+            application_id=application.id,
+            role=application.role,
+            company=application.company,
+            facts=facts,
+            matched=matched,
+            missing=missing,
+        )
+        pack["cover_letter_status"] = "pending"
+    return pack
 
 
 @router.get("/applications/stats", response_model=ApplicationStatsPublic)
@@ -307,6 +341,7 @@ def company_brief(session: SessionDep, application_id: uuid.UUID) -> Any:
         news_note=None
         if news
         else f"No relevant news found in the last {WINDOW_DAYS} days.",
+        news_source=settings.FLORENTINO_NEWS_SOURCE,
     )
 
 
@@ -349,19 +384,68 @@ def read_cv(session: SessionDep) -> Any:
     )
 
 
-@router.put("/cv", response_model=CandidateDocumentPublic)
-def upload_cv(session: SessionDep, body: CvUpload) -> Any:
-    """Plain text only (paste it, or a .txt/.md file read in the browser).
-    Replaces the previous CV; the text is never returned by the API."""
+def _save_cv(session: SessionDep, filename: str, content: str) -> CandidateDocument:
+    """Shared by the paste and PDF endpoints. The text is private: the CV
+    facts a cover letter may cite (facts.py) go stale the moment the CV
+    does, so they're cleared here and re-requested from the local worker
+    — never kept from a previous, possibly different, CV."""
     document = session.exec(
         select(CandidateDocument).where(CandidateDocument.kind == "cv")
-    ).first() or CandidateDocument(kind="cv", filename=body.filename, content="")
-    document.filename = body.filename
-    document.content = body.content
+    ).first() or CandidateDocument(kind="cv", filename=filename, content="")
+    document.filename = filename
+    document.content = content
+    document.facts = None
     document.uploaded_at = get_datetime_utc()
     session.add(document)
     session.commit()
     session.refresh(document)
+
+    agent = _florentino(session)
+    run = AgentRun(agent_id=agent.id, trigger="manual", status="succeeded")
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+    request_cv_facts(session, agent, run, content)
+    return document
+
+
+@router.put("/cv", response_model=CandidateDocumentPublic)
+def upload_cv(session: SessionDep, body: CvUpload) -> Any:
+    """Plain text only (paste it, or a .txt/.md file read in the browser).
+    Replaces the previous CV; the text is never returned by the API."""
+    document = _save_cv(session, body.filename, body.content)
+    return CandidateDocumentPublic(
+        filename=document.filename,
+        uploaded_at=document.uploaded_at,
+        characters=len(document.content),
+    )
+
+
+@router.put("/cv/pdf", response_model=CandidateDocumentPublic)
+def upload_cv_pdf(session: SessionDep, file: UploadFile) -> Any:
+    """A PDF CV: text extracted locally with `pypdf`, never sent to any
+    third-party service to parse. Same storage and retention as the
+    plain-text path; a scanned, image-only PDF has no text layer to
+    extract and is rejected rather than stored empty."""
+    if file.content_type != "application/pdf":
+        raise HTTPException(status_code=422, detail="Only a PDF file is accepted")
+    raw = file.file.read(CV_PDF_MAX_BYTES + 1)
+    if len(raw) > CV_PDF_MAX_BYTES:
+        raise HTTPException(
+            status_code=422, detail=f"PDF too large (max {CV_PDF_MAX_BYTES // 1024} KB)"
+        )
+    try:
+        reader = PdfReader(BytesIO(raw))
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    except PdfReadError as error:
+        raise HTTPException(status_code=422, detail="Couldn't read this PDF") from error
+    text = text.strip()[:CV_MAX_CHARS]
+    if not text:
+        raise HTTPException(
+            status_code=422,
+            detail="Couldn't extract text from this PDF (is it a scanned image?)",
+        )
+    document = _save_cv(session, file.filename or "cv.pdf", text)
     return CandidateDocumentPublic(
         filename=document.filename,
         uploaded_at=document.uploaded_at,

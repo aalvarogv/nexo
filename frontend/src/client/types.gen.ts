@@ -605,6 +605,16 @@ export type ApprovedDraft = {
 };
 
 /**
+ * Body_agents-upload_cv_pdf
+ */
+export type Body_agents_upload_cv_pdf = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -706,6 +716,10 @@ export type CompanyBriefPublic = {
      * News Note
      */
     news_note: string | null;
+    /**
+     * News Source
+     */
+    news_source: string;
 };
 
 /**
@@ -3938,6 +3952,31 @@ export type agentsUploadCvResponses = {
 };
 
 export type agentsUploadCvResponse = agentsUploadCvResponses[keyof agentsUploadCvResponses];
+
+export type agentsUploadCvPdfData = {
+    body: Body_agents_upload_cv_pdf;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/cv/pdf';
+};
+
+export type agentsUploadCvPdfErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUploadCvPdfError = agentsUploadCvPdfErrors[keyof agentsUploadCvPdfErrors];
+
+export type agentsUploadCvPdfResponses = {
+    /**
+     * Successful Response
+     */
+    200: CandidateDocumentPublic;
+};
+
+export type agentsUploadCvPdfResponse = agentsUploadCvPdfResponses[keyof agentsUploadCvPdfResponses];
 
 export type agentsReadCheckinData = {
     body?: never;

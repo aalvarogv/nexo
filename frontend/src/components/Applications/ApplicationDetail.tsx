@@ -23,10 +23,14 @@ import {
 
 type PrepPack = {
   cover_letter?: unknown
+  cover_letter_status?: unknown
   answers?: unknown
   apply_link?: unknown
   note?: unknown
 }
+
+const COVER_LETTER_STATUSES = ["pending", "ready", "fallback"] as const
+type CoverLetterStatus = (typeof COVER_LETTER_STATUSES)[number]
 
 // prep_pack is a free-form JSON column: narrow it instead of trusting it.
 export function readPrepPack(raw: unknown) {
@@ -40,9 +44,13 @@ export function readPrepPack(raw: unknown) {
           typeof (a as { answer?: unknown }).answer === "string",
       )
     : []
+  const status = COVER_LETTER_STATUSES.find(
+    (s) => s === pack.cover_letter_status,
+  )
   return {
     coverLetter:
       typeof pack.cover_letter === "string" ? pack.cover_letter : null,
+    coverLetterStatus: status as CoverLetterStatus | undefined,
     answers,
     applyLink:
       typeof pack.apply_link === "string"
@@ -75,6 +83,20 @@ function CompanyBrief({ applicationId }: { applicationId: string }) {
         ))}
       </ul>
       <h3 className="text-sm font-medium text-muted-foreground">Recent news</h3>
+      {data.news_source === "gdelt" && data.news.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Found via{" "}
+          <a
+            href="https://www.gdeltproject.org"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            the GDELT Project
+          </a>
+          .
+        </p>
+      )}
       {data.news.length === 0 ? (
         <p className="text-sm text-muted-foreground">{data.news_note}</p>
       ) : (
@@ -139,9 +161,17 @@ function PrepPackSection({
       )}
       {pack.coverLetter ? (
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium text-muted-foreground">
-            Cover letter
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-medium text-muted-foreground">
+              Cover letter
+            </h3>
+            {pack.coverLetterStatus === "pending" && (
+              <Badge variant="outline">Drafting a grounded version…</Badge>
+            )}
+            {pack.coverLetterStatus === "ready" && (
+              <Badge variant="outline">Grounded in your CV</Badge>
+            )}
+          </div>
           <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere]">
             {pack.coverLetter}
           </p>

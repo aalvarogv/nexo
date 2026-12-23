@@ -8,6 +8,7 @@ article, no point: "No relevant news found in the last 90 days".
 
 import hashlib
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,11 @@ from app.core.config import settings
 WINDOW_DAYS = 90
 MAX_POINTS = 5
 TIMEOUT_SECONDS = 15
+# GDELT needs no key, so this cache and the backoff below exist purely to
+# be a polite caller, not to work around a documented limit (ADR 0016).
+GDELT_CACHE_TTL_SECONDS = 6 * 3600
+GDELT_MAX_ATTEMPTS = 3
+GDELT_BACKOFF_SECONDS = (1.0, 3.0)
 
 # Checked in this order: the first category whose pattern matches wins.
 # Negative signals first, so a headline can't hide one behind a positive
@@ -231,12 +237,33 @@ class MockNewsSource:
 
 
 class GdeltNewsSource:
-    """GDELT DOC 2.0 article list (no key). Off unless
-    FLORENTINO_NEWS_SOURCE=gdelt — its terms are for the owner to confirm."""
+    """GDELT DOC 2.0 article list. Enabled by default (ADR 0016): no key,
+    and gdeltproject.org/about.html allows this use provided it's
+    attributed — `CompanyBriefPublic.news_source` lets the UI show that
+    credit and link next to any point this source produced.
+
+    Results are cached in-process for `GDELT_CACHE_TTL_SECONDS` per
+    company, and a 429 or 5xx gets a couple of short backoff retries
+    before giving up — GDELT needs no key and documents no rate limit,
+    so this is good manners, not a workaround for one."""
 
     URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 
+    # Class-level: one cache for the process, like the module-level
+    # pattern elsewhere in this file, but per-instance state would just
+    # be discarded every call since nothing holds a `GdeltNewsSource` on.
+    _cache: dict[str, tuple[float, list[Article]]] = {}
+
     def search(self, company: str) -> list[Article]:
+        key = company_key(company)
+        cached = self._cache.get(key)
+        if cached and time.monotonic() - cached[0] < GDELT_CACHE_TTL_SECONDS:
+            return cached[1]
+        articles = self._fetch(company)
+        self._cache[key] = (time.monotonic(), articles)
+        return articles
+
+    def _fetch(self, company: str) -> list[Article]:
         params: dict[str, Any] = {
             "query": f'"{company}"',
             "mode": "ArtList",
@@ -245,12 +272,26 @@ class GdeltNewsSource:
             "timespan": f"{WINDOW_DAYS}d",
             "sort": "DateDesc",
         }
-        try:
-            response = httpx.get(self.URL, params=params, timeout=TIMEOUT_SECONDS)
-            response.raise_for_status()
-            data = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise NewsSourceError(f"gdelt failed: {type(exc).__name__}") from None
+        last_error: Exception | None = None
+        for attempt in range(GDELT_MAX_ATTEMPTS):
+            try:
+                response = httpx.get(self.URL, params=params, timeout=TIMEOUT_SECONDS)
+                if (
+                    response.status_code == 429 or response.status_code >= 500
+                ) and attempt < GDELT_MAX_ATTEMPTS - 1:
+                    time.sleep(GDELT_BACKOFF_SECONDS[attempt])
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                break
+            except (httpx.HTTPError, ValueError) as exc:
+                last_error = exc
+                if attempt < GDELT_MAX_ATTEMPTS - 1:
+                    time.sleep(GDELT_BACKOFF_SECONDS[attempt])
+        else:
+            raise NewsSourceError(
+                f"gdelt failed: {type(last_error).__name__}"
+            ) from None
         articles = []
         for item in data.get("articles", []) if isinstance(data, dict) else []:
             try:

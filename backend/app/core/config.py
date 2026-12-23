@@ -63,8 +63,10 @@ class Settings(BaseSettings):
     ADZUNA_APP_ID: str | None = None
     ADZUNA_APP_KEY: str | None = None
     FLORENTINO_ADZUNA_WHERE: str | None = None
-    # "mock" or "gdelt" (no key; enable only after reading its terms).
-    FLORENTINO_NEWS_SOURCE: Literal["mock", "gdelt"] = "mock"
+    # "mock" or "gdelt" — GDELT needs no key and its terms (ADR 0016) allow
+    # this use, so it's the default; "mock" is for tests and local dev
+    # without network.
+    FLORENTINO_NEWS_SOURCE: Literal["mock", "gdelt"] = "gdelt"
 
     # Telegram notification channel (see docs/decisions/0005-telegram-notifications.md).
     # Optional: notifications still work in-app with either unset, they just

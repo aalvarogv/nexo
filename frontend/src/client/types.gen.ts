@@ -5,6 +5,42 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentHandoffPublic
+ *
+ * One (from, to, event type) pair of agent-to-agent messages, counted
+ * over a trailing window — individual AgentMessage rows stay internal
+ * (ADR 0009), only this grouped, read-only summary is exposed.
+ */
+export type AgentHandoffPublic = {
+    /**
+     * From Agent
+     */
+    from_agent: string;
+    /**
+     * To Agent
+     */
+    to_agent: string;
+    /**
+     * Event Type
+     */
+    event_type: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * AgentHandoffsPublic
+ */
+export type AgentHandoffsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AgentHandoffPublic>;
+};
+
+/**
  * AgentOverviewPublic
  */
 export type AgentOverviewPublic = {
@@ -4251,6 +4287,22 @@ export type agentsReadAgentsOverviewResponses = {
 };
 
 export type agentsReadAgentsOverviewResponse = agentsReadAgentsOverviewResponses[keyof agentsReadAgentsOverviewResponses];
+
+export type agentsReadAgentHandoffsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/handoffs';
+};
+
+export type agentsReadAgentHandoffsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentHandoffsPublic;
+};
+
+export type agentsReadAgentHandoffsResponse = agentsReadAgentHandoffsResponses[keyof agentsReadAgentHandoffsResponses];
 
 export type agentsReadNotificationsData = {
     body?: never;

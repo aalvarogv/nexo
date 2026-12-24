@@ -728,6 +728,21 @@ class AgentsOverviewPublic(SQLModel):
     count: int
 
 
+class AgentHandoffPublic(SQLModel):
+    """One (from, to, event type) pair of agent-to-agent messages, counted
+    over a trailing window — individual AgentMessage rows stay internal
+    (ADR 0009), only this grouped, read-only summary is exposed."""
+
+    from_agent: str
+    to_agent: str
+    event_type: str
+    count: int
+
+
+class AgentHandoffsPublic(SQLModel):
+    data: list[AgentHandoffPublic]
+
+
 class NotificationPublic(SQLModel):
     id: uuid.UUID
     agent_id: uuid.UUID

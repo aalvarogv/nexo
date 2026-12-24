@@ -20,6 +20,7 @@ function AgentAvatar({ name, section, size = "md", className }: AgentAvatarProps
   return (
     <span
       data-slot="agent-avatar"
+      aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full font-bold",
         SIZE_CLASSES[size],

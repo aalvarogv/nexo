@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.agents.core.messaging import publish_message
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.runner import StepLogger
 from app.agents.meteo import client as meteo_client
@@ -75,6 +76,32 @@ def test_read_agents_overview_includes_meteo_with_computed_fields(
     assert meteo["last_run_status"] == "succeeded"
     assert meteo["last_run_at"] is not None
     assert meteo["current_step"] is None
+
+
+def test_read_agent_handoffs(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    pat = create_test_agent(db)
+    florentino = create_test_agent(db)
+    publish_message(db, pat, florentino, "job_mail", {})
+    publish_message(db, pat, florentino, "job_mail", {})
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/handoffs", headers=superuser_token_headers
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    handoff = next(
+        h
+        for h in data
+        if h["from_agent"] == pat.name and h["to_agent"] == florentino.name
+    )
+    assert handoff == {
+        "from_agent": pat.name,
+        "to_agent": florentino.name,
+        "event_type": "job_mail",
+        "count": 2,
+    }
 
 
 def test_read_agent_not_found(

@@ -3,20 +3,12 @@ import { createFileRoute } from "@tanstack/react-router"
 import { ListChecks } from "lucide-react"
 import { Suspense } from "react"
 
-import { TasksService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import PendingTasks from "@/components/Pending/PendingTasks"
 import AddTask from "@/components/Tasks/AddTask"
 import { columns } from "@/components/Tasks/columns"
-
-function getTasksQueryOptions() {
-  return {
-    queryFn: async () =>
-      (await TasksService.readTasks({ query: { skip: 0, limit: 100 } })).data,
-    queryKey: ["tasks"],
-  }
-}
+import { getTasksQueryOptions } from "@/hooks/useTasks"
 
 export const Route = createFileRoute("/_layout/plan")({
   component: Tasks,

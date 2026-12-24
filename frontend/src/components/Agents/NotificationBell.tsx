@@ -13,19 +13,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  NOTIFICATIONS_QUERY_KEY,
+  notificationsQueryOptions,
+} from "@/hooks/useNotifications"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-
-const NOTIFICATIONS_QUERY_KEY = ["agents", "notifications"]
-
-function notificationsQueryOptions() {
-  return {
-    queryKey: NOTIFICATIONS_QUERY_KEY,
-    queryFn: async () =>
-      (await AgentsService.readNotifications({ query: { limit: 10 } })).data,
-    refetchInterval: 60_000,
-  }
-}
 
 export function NotificationBell({ className }: { className?: string }) {
   const queryClient = useQueryClient()

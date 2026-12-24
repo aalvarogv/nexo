@@ -1,158 +1,211 @@
-# UI Guidelines
+# Nexo UI guidelines
 
-This document defines how Nexo looks and behaves. Every screen and component should follow it. When a new pattern is needed, add it here first.
+This document is the single source of truth for Nexo's interface: information
+architecture, visual tokens, components, motion, accessibility and copy. Every
+screen follows it. Static reference screens for the current redesign (desktop
+at 1440 px, phone at 390 px) are kept privately outside the repository; where
+this document and a reference screen disagree, this document wins.
 
 ## 1. Principles
 
-1. **Every number has context.** Never show a bare value. Pair it with a target, a comparison or a trend: "5 of 8 tasks done · yesterday 6", not "5".
-2. **Proactive, not passive.** Nexo should surface what matters today without being asked: an event in two hours, a task overdue, a trip tomorrow.
-3. **Mobile first.** Primary use is an iPhone (installed as a PWA). Design for a 390 px wide screen, then scale up to tablet and desktop.
-4. **Glanceable.** The "Today" screen must answer "what do I need to know right now?" in under five seconds.
-5. **Calm.** Few colours used with intent, generous spacing, subtle motion. No visual noise.
+1. **Organised around the owner's life, not the system.** Sections are areas
+   of life (Plan, Inbox, Work, Health). Agents live inside the section they
+   serve; the Agents section is the control room, not the place to use them.
+2. **Outcomes before process.** A screen first says what happened or what is
+   needed ("2 replies drafted, waiting for you"), then how.
+3. **One focus per screen.** Each section has one hero card in its colour with
+   the single most important number of the moment.
+4. **Every number has context.** A value is always paired with a comparison,
+   target or reason ("5.8 h · 1.3 h below your baseline").
+5. **Decisions are never hidden.** Anything waiting for approval is reachable
+   in one tap from Today and from its section.
+6. **Calm.** Light surfaces, generous spacing, colour only where it carries
+   meaning.
 
-## 2. Visual system
+## 2. Information architecture
 
-### Theme
-- Dark theme by default; light theme supported. Theme follows the system setting and can be toggled.
-- Implement colours as design tokens (CSS variables via the shadcn/ui theme), never as hard-coded values in components.
+| Section | Purpose | Agents that live here | Main content |
+|---|---|---|---|
+| Today | What matters now | Summary of all | Day progress, decisions waiting, overnight agent activity, weather, readiness, today's plan, habits, capture |
+| Plan | Tasks, calendar, week | Casio | Week strip, natural-language add, tasks grouped by date, week in numbers, by section |
+| Inbox | Mail and replies | Pat | Drafts waiting, category filters, mail list with summaries and extracted items, mail detail with draft reply |
+| Work | Job search and personal brand | Florentino, Mourinho | Best match, company news, applications pipeline, new offers, LinkedIn plan and drafts |
+| Health | Body, habits, training | Baymax, Rocky | Readiness, sleep vs baseline, key metrics, weekly training plan, habits with streaks |
+| Agents | Control room | All | Health summary, run grid (last 14 runs), hand-offs between agents, agent detail drawer |
 
-### Colour by domain
-Each life area has one accent colour, used consistently for its cards, icons and charts:
+An agent may surface items in other sections (Pat's job emails appear in Work),
+but it has one home section.
 
-| Domain | Accent (suggested) |
-|---|---|
-| Agenda | Blue |
-| Tasks | Amber |
-| Mail | Violet |
-| Weather | Neutral / slate |
-| Habits | Green |
-| Money (later) | Teal |
-| Plans & goals (later) | Rose |
+### Navigation
 
-Accents are muted and warm on dark backgrounds; avoid saturated neon colours. Status colours (success, warning, danger) are separate from domain accents.
+- **Desktop:** top bar of white pills — logo (left), section navigation
+  (centre), user (right). The active section is a black pill with white text;
+  every section shows a 7 px dot in its colour. A narrow floating rail on the
+  left holds quick actions: add task, capture, approvals, settings.
+- **Phone:** floating bottom bar with Today, Plan, Inbox, Work, Health
+  (active = black pill). Agents is reached from an icon in the top-right corner,
+  which shows a red dot when something has failed. A floating black "+"
+  button above the bar opens capture.
+- **Command palette:** Ctrl/Cmd + K to jump to any section or create a task.
+- Agent detail is a drawer or page reached from the control room or the
+  agent's section; there is no sidebar.
 
-### Department colours
+## 3. Colour
 
-Agent **departments** (see `docs/agents/architecture.md`) are a different concept from colour domains above — a department groups agents by life area, a domain colours a UI element. Departments reuse domain colours so an agent's output matches the screen it feeds:
+### Neutrals
 
-| Department | Reuses domain | Colour |
+| Token | Value | Use |
 |---|---|---|
-| Communication | Mail | Violet |
-| Agenda | Agenda | Blue |
-| Organisation | Tasks | Amber |
-| Environment | Weather | Slate |
-| Health | Habits | Green |
-| Finance | Money | Teal |
-| Business | — | Orange (new token) |
-| System | — | Neutral grey (doesn't compete with the other accents) |
+| `canvas` | `#EEEDF1` | App background |
+| `surface` | `#FFFFFF` | Cards, pills, bars |
+| `surface-subtle` | `#F6F5F8` | Inner blocks inside cards |
+| `divider` | `#F0EFF3` | Row separators, neutral chips |
+| `ink` | `#1B1B1F` | Primary text, primary buttons, active nav |
+| `ink-2` | `#3A3A42` | Secondary text, inactive nav |
+| `muted` | `#62626C` | Meta text, captions (min. 4.5:1 on white) |
+| `done` | `#6E6D78` | Completed items (with line-through) |
+| `border-strong` | `#C4C3CC` | Unchecked checkboxes |
+| `brand` | `#D9381F` | Logo mark, notification dot |
 
-New departments need an entry in this table before they are used in the interface.
+### Section colours
 
-**Intensity by theme:** in dark theme, a `MetricCard` carries its domain colour as the card's own background — a muted solid fill with light text on top, no neutral card around it. In light theme the card stays neutral/white, and the domain colour shows as a left accent bar plus a tinted icon and value — restrained, not filled. The card itself is the colour block; don't nest it inside another neutral card.
+Each section has four values. `accent` is for dots, bars, checks and icons;
+`strong` is for text on `tint`; `tint` is for chips and selected rows; the
+hero gradient is for the section's hero card (white text on it passes 4.5:1).
 
-### Shape and spacing
-- Cards with large rounded corners (`rounded-2xl`), soft borders or subtle elevation, no heavy shadows.
-- Consistent spacing scale (Tailwind defaults). Cards breathe: ample internal padding.
+| Section | accent | strong | tint | Hero gradient (135°) |
+|---|---|---|---|---|
+| Today | `#D9381F` | `#A9221A` | `#FDEBE7` | `#D9381F → #A9221A` |
+| Plan | `#2F6FE0` | `#1748A8` | `#E8F0FE` | `#2F6FE0 → #1748A8` |
+| Inbox | `#7C5CFF` | `#5B3FD6` | `#EFEAFF` | `#6A4BF0 → #4A2FC0` |
+| Work | `#E07A12` | `#9A4A06` | `#FDF0E2` | `#B5530A → #7E3A06` |
+| Health | `#1F9A63` | `#136B47` | `#E3F5EC` | `#137F50 → #0C5536` |
+| Agents | `#C8285E` | `#9C1D4A` | `#FBE6EE` | `#C8285E → #8E1A45` |
+| Environment (weather) | `#0E97A8` | `#0B6B78` | `#E0F4F6` | — |
 
-### Typography hierarchy
-- **Metric value:** large and bold — the first thing the eye sees.
-- **Label:** small, uppercase or medium weight, above the value.
-- **Context line:** small, muted, below the value (comparison, target, date).
-- Greeting and section titles are the only other large text on screen.
+Hero cards add a soft radial highlight in a lighter version of the section
+colour (top right, about 50% opacity, fading to transparent).
 
-## 3. Core components
+Task and item tags use the colour of the life area they belong to (Work,
+Study, Health, Personal), not the agent that created them. Personal uses the
+neutral chip (`divider` / `ink-2`).
 
-### MetricCard
-Label, value and a context line. Optional: progress towards a target, trend arrow, domain accent. See "Intensity by theme" above for how the domain accent behaves per theme.
-> Example: `TASKS TODAY` · **5 / 8** · "Yesterday 6 · 2 overdue"
+### Status
 
-### ContextCard
-A highlighted card that appears only when relevant, generated from data (calendar, tasks, weather). Contains a title, a short explanation and an optional checklist.
-> Example: "Exam on Friday · 2 days left" with a preparation checklist.
+Status never relies on colour alone: every state also has its own shape.
 
-### TaskList
-Compact rows with checkbox, title, due-date chip (Today, Overdue, date) and domain tag. The domain tag only shows in lists that mix domains (e.g. "Today" when it combines tasks, events and mail); a single-domain list omits it. Inline "Add task" at the end. Completing a task gives immediate visual feedback.
+| State | Colour | Shape |
+|---|---|---|
+| Succeeded | `#1F9A63` | Filled square |
+| Running | `#2F6FE0` | Filled square; status dot pulses |
+| Failed | `#D9381F` | Square with a hollow centre |
+| Dry run | `#8A8994` | Dashed outline |
+| Not run | `#E4E3EA` | Filled light square |
 
-### WeatherCard
-Current temperature and condition, today's high/low and rain probability, compact three-day forecast.
+## 4. Typography
 
-### Day tabs
-A segmented control switching between **Today · Tomorrow · Day after** inside a detail view (e.g. the Weather view). Built on the existing `Tabs` component; the active tab uses the screen's domain accent, inactive tabs stay neutral.
+Font: **Inter** (400, 500, 600, 700). Numbers use tabular figures where they
+align in columns.
 
-### Hourly chart
-A combined line + bar chart for one day's hourly detail: a solid line in the screen's domain accent for the primary metric (e.g. temperature), a lighter or dashed line in the same accent for a secondary metric (e.g. feels-like), and a bar series in a neutral muted colour for a different unit (e.g. rain probability) on its own axis — never a second saturated accent, per "few colours used with intent" (§1). Shows a skeleton with the same layout while loading (see "Skeleton states").
+| Role | Desktop | Phone | Weight | Tracking |
+|---|---|---|---|---|
+| Hero number | 64–72 px | 48–56 px | 700 | −0.03em |
+| Page title (h1) | 40 px | 30 px | 700 | −0.02em |
+| Card title (h2) | 18 px | 17 px | 700 | 0 |
+| Metric number | 36–56 px | 40 px | 700 | −0.02em |
+| Body | 14–15 px | 14 px | 400–500 | 0 |
+| Meta, captions | 12–13 px | 12–13 px | 400–500 | 0 |
+| Chips, labels | 11–12 px | 11–12 px | 600 | 0 |
 
-### HabitList
-Compact rows, one per habit: name, a check-in control (checkbox for a boolean habit; a number input plus its unit for a numeric one, e.g. "7,200 / 8,000 steps"), and a 7-day strip (seven small dots/squares, oldest to newest, filled for a done day). A habit auto-filled by an agent (Baymax) shows a small sync icon next to its check-in control instead of hiding the control — the owner can still override a given day. Current and best streak (e.g. "🔥 5 · best 12") show under the name, omitted entirely for a habit with no streak yet rather than showing "0". Inline "Add habit" at the end, same placement as TaskList's inline add.
+Units sit next to the number in a smaller size and `muted` colour
+("5.8 h", "58 bpm").
 
-### AgentCard
-One agent's status at a glance, carrying its **department** colour the same way `MetricCard` carries a domain colour ("Intensity by theme" above applies the same way). Shows: status (idle, running, paused, error — a status badge, never colour alone), current step while running, last/next run, and one key metric. Cards group under a department heading; a department with no agents yet is omitted rather than shown empty.
+## 5. Shape and spacing
 
-### Notification bell
-A header icon with a small unread-count badge, opening a dropdown of recent notifications (title, body, relative time). Opening it does not silently mark everything read — each notification is marked read individually (tap/click), so the badge only clears for what was actually seen.
+- Radius: hero and cards 24 px (22 px on phone); inner blocks 16–18 px;
+  checkboxes and avatars round; buttons, chips, nav and inputs fully rounded
+  (999 px).
+- Card padding 22 px (16 px on phone); hero padding 24 px (18–20 px on phone).
+- Gaps between cards 18–20 px (12–14 px on phone).
+- Rows: minimum height 48 px, separated by a 1 px `divider` line.
+- No card borders and no resting shadows; depth comes from white on `canvas`.
+  Only floating elements (bottom bar, "+" button) and hovered cards have a
+  shadow.
 
-### Approvals inbox
-`/agents/approvals`: level-3 actions waiting on the owner, in **Pending** and **History** tabs. Each row shows the agent, action type, summary and when it was requested. A pending row shows **Approve**, **Reject** and, only when the action type has a payload schema, **Edit**.
-- **Expiry:** the countdown ("Expires in 2h 14m", exact time on hover) runs from the server's `seconds_remaining`, never from the device clock, on one shared ticker for the whole page (per second only under an hour). At zero it shows "Expiring…" and, after a short delay, refetches (at most three tries; the regular poll is the fallback); the server's answer moves the row to History. The buttons are never hidden on the client's say-so: a late decision gets the server's 409, shown as a toast.
-- **Editing:** a form generated from the action's payload schema is the default (text, number with min/max — a numeric keypad only when the field can't go negative, since iOS's has no minus key — select for an enum, checkbox for a boolean), one column on mobile and two from `sm`. Read-only fields (e.g. the target of an action) are shown disabled with "Can't be changed". Opening the editor moves focus to its first editable field; Cancel returns it to **Edit**; a failed submit (client- or server-side) focuses the first invalid field; after a decision, focus moves to the page heading as the row leaves the list. The tab follows the linked approval when it's resolved. Errors sit inline per field, with a single `role="alert"` summary on top for the count and for anything that doesn't map to a field; editing a field clears its stale server error. "Advanced: edit raw JSON" is a secondary link-style toggle, never the default. The only submit is **Approve with changes**; an untouched form is sent as a plain approval.
-- **History:** status badge (text, never colour alone: approved, rejected, expired, failed), the failure reason for a failed action, an "edited" badge when the owner changed the payload, and a collapsed "Show original and approved payload" disclosure ("Unknown" when the original predates the audit trail).
-- **Getting there:** every new approval creates a bell notification that opens the inbox on that row, in whichever tab it now lives, with a ring and a "from notification" badge. The **Agents** nav item (sidebar and mobile tab bar) carries a pending-count badge, announced as part of the link ("Agents, 1 pending approval"). An agent's detail page links to the inbox filtered to that agent; the filter is a chip whose clear control keeps a 44 × 44 px target.
+## 6. Components
 
-### Mail list
-Pat's classified mail (`/agents/pat`, `PatMailList`). One bordered row per message: sender address and relative time on top, the short summary, then a badge row — the **category** as an outline badge in the colour of the area it feeds (important → mail violet, admin → money teal, jobs → business orange, scheduling → agenda blue, travel → weather slate, promotions/other → neutral system grey), always with the category name as text; a secondary **review** badge only when it matters ("Reviewed by local model", "Low confidence · model failed", "Low confidence · no model review" — nothing when the rules were confident); one outline badge per extracted date; a neutral "For Casio" badge when the mail has a routing target (it says who it's for, never "sent"). Extracted tasks follow as a short bulleted list. Below them, the draft state: a pending draft is a link ("Draft waiting for approval — review", 44 px tall) to its row in the approvals inbox; any other state is a secondary badge ("Draft saved in Gmail", "Draft rejected", …). Above the list, a horizontally scrolling row of category filter buttons (`aria-pressed`, 44 px tall, inside a `fieldset` with a visually hidden legend). Summaries are plain text from the API, never HTML — the mail body itself never reaches the frontend (ADR 0015).
+- **Hero card:** section gradient, white text, a tag pill top left
+  ("Your day", "Readiness · Amber"), one large number with a short label, an
+  optional progress bar (white on 22% white), one white pill button with
+  section-coloured text.
+- **Card:** white, title (h2) and a right-aligned link or count chip.
+- **List row:** leading checkbox, avatar or time; title and meta; trailing tag
+  or action.
+- **Agent avatar:** circle with the agent's initial, section `tint` background
+  and `strong` text.
+- **Buttons:** primary = black pill; section action = accent pill (approve,
+  add); on hero = white pill; tertiary = text only. Minimum 44 × 44 px.
+- **Chips and tags:** pill, 11–12 px, `tint` background and `strong` text.
+- **Segmented control:** white pill container, active segment black.
+- **Approval card:** source agent and expiry, the proposed change in one
+  sentence, then Approve (accent), Edit (black), Reject (text). Expired items
+  show "Expired" and no actions.
+- **Draft reply:** text in a `surface-subtle` block, the language it is written
+  in, and a line saying what approving does ("Saves it to your Gmail drafts.
+  Pat never sends.").
+- **Week strip:** seven day pills with weekday, date and load; today is the
+  filled one.
+- **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
+  as 16 px squares (7 on phone), and the latest outcome in one sentence.
+- **Pipeline:** one column per stage on `surface-subtle`, white mini-cards
+  inside, with a warning line in `#B3261A` when action is overdue.
+- **Agent detail:** what the agent did for you (KPIs and results) first; the
+  owner's preferences next ("Your preferences: roles, locations, CV"); run
+  history behind "Show run history". Schedules, autonomy levels, cooldowns and
+  other technical settings appear only with Developer mode on (Settings).
 
-### Applications and offers
-Florentino's pipeline (`/applications`, `/applications/$applicationId`, and the **Offers / Your requirements / CV** sections of `/agents/florentino`).
-- **Status badges:** outline badge with the status as text, never colour alone — saved and ghosted neutral system grey, applied agenda blue, interview tasks amber, offer habits green, rejected business orange.
-- **Lists:** one bordered row per application (role, status badge, then company and "updated …"); the whole row is the link, at least 44 px tall. Above it, the same `fieldset` of filter buttons as the mail list (`aria-pressed`, 44 px) plus a labelled company search field, and a one-line summary ("N applications · 33% response rate").
-- **Offers:** a row shows the title, an outline score badge with its band as text ("75 · high fit"), a secondary status badge, the company/location/source line, then the explanation as plain text ("Matches: …", "Missing: …", and why a filter failed). Actions are buttons: **Track application** (primary), **Shortlist**, **Discard**. A tracked offer shows "In your applications" instead.
-- **Detail:** a status `select` and notes in one form with a single **Save changes**; then the **Company brief** (facts as a list, then news points — category badge, date, Florentino's sentence, and the headline and source as a link); with no news it says so ("No relevant news found in the last 90 days."), never a filler. Then the **Preparation pack**: cover letter as pre-wrapped text with **Copy cover letter**, the common questions as a `dl`, and "Apply on the company's site". Delete is a two-step button (**Delete application** → **Confirm delete**).
-- **External links** (offers, news, apply): only `http(s)` URLs are rendered, always `target="_blank" rel="noopener noreferrer"` with a visually hidden "(opens in a new tab)".
-- **CV:** plain text only, pasted or loaded from a `.txt`/`.md` file in the browser; once saved, only its filename, size and date are shown — the text never comes back.
+## 7. Motion
 
-### Check-in card
-Mourinho's question of the day on Today ("Check-in with Mourinho", superuser only): a card with a business-orange border, the question as text, then either a textarea labelled by the question with **Save answer** (and a one-line privacy note), or the saved answer with **Edit answer**. A new day remounts the form empty.
+- Hover: cards lift 3–4 px with a soft shadow, 200 ms ease.
+- Running agents: their status dot pulses.
+- Section changes: content fades and slides 8 px, 150–250 ms.
+- Countdowns update once per second from a single shared ticker.
+- Under `prefers-reduced-motion: reduce`, all of the above is disabled and
+  elements appear in their final state.
 
-### Content plan
-Mourinho's weekly plan (`/agents/mourinho`): one bordered card per slot. The card shows the weekday, date and time, an outline format badge in business orange, a secondary status badge and the topic. Below that is an editable draft textarea, then the failed knowledge-base checks as a small destructive-coloured list, or "Passes the knowledge-base checks.". The actions are buttons, all 44 px: **Save draft** (enabled only when changed), **Copy**, **Mark ready** and **Skip**. Publishing is a `details` disclosure ("I posted it — log the link and metrics") holding the post link and three numeric fields. The page states plainly that Mourinho never posts.
+## 8. Accessibility
 
-### Skeleton states
-Every component that loads data shows a skeleton with the same layout while loading. The deployed backend may take time to wake up, so loading states are a first-class part of the design, not an afterthought.
+- Text contrast at least 4.5:1 (3:1 for text 24 px and larger). The `muted`
+  and `done` tokens and the hero gradients are chosen to pass.
+- Touch targets at least 44 × 44 px.
+- Real `<button>`, `<a>`, `<input>` and `<label>` elements; icon-only buttons
+  have an `aria-label`.
+- Status and categories are never told apart by colour alone (shape, label or
+  icon as well).
+- Every screen works at 390 px.
 
-### Empty and error states
-Every list and card has a friendly empty state ("No events today") and a clear error state with a retry action.
+## 9. Language and copy
 
-## 4. Navigation and layout
-
-- **Mobile:** fixed bottom tab bar with three permanent destinations plus a **More** button that opens the full nav as a sheet (see ADR 0004 for why only three, and why More reuses the sidebar rather than being its own component). Large touch targets (minimum 44 × 44 px). Respect iPhone safe areas (`env(safe-area-inset-bottom)`).
-- **Desktop:** sidebar navigation; content in a responsive grid of cards.
-- One primary action per screen (e.g. "Add task"), easy to reach with the thumb on mobile.
-
-## 5. The "Today" screen
-
-Top to bottom:
-1. **Greeting** based on the time of day, with the date.
-2. **ContextCards** — only when something relevant exists (upcoming event, overdue tasks, special day).
-3. **Weather** card.
-4. **Pulse** — a row/grid of MetricCards (tasks done, next event, unread important mail, habit streak).
-5. **Today's focus** — the TaskList filtered to today and overdue items, with inline add.
-6. **Agenda preview** — the next events of the day.
-7. **Mail preview** — important unread messages.
-
-## 6. Motion
-
-- Subtle and purposeful: fade/slide on page transitions, animated count-up for metric values, smooth checkbox completion, animated theme toggle.
-- Durations between 150 and 300 ms; no bouncing or long animations.
-- Respect `prefers-reduced-motion`: disable non-essential animation when the user requests it.
-
-## 7. Accessibility
-
-- Text contrast meets WCAG AA in both themes.
-- Colour is never the only carrier of meaning (pair it with text or icons).
-- All interactive elements are keyboard accessible and have visible focus states.
-
-## 8. Future patterns
-
-- **Proactive ContextCards from the calendar:** trips (destination weather, packing checklist), exams and deadlines (countdown, preparation tasks). Start with simple deterministic rules; later, generated by Nexo's own agent.
-- **Weekly review ("Plans"):** progress ring for the week, completed vs planned tasks, habits summary, goals split into personal and professional.
-- **Weekly charts:** habits, tasks completed and, later, Vinted sales and finances.
+- **One language: English (en-GB)**, in the app and in the repository. All
+  dates, times and numbers are formatted through a single helper with a fixed
+  locale, never the browser's locale:
+  - Full date: "Thursday 24 December"; short: "Thu 24 Dec".
+  - Time: 24-hour ("18:30").
+  - Relative: "2 days ago", "Expires in 22 h".
+- Content that agents write **for someone outside Nexo** (email replies,
+  LinkedIn posts) is written in the recipient's language and labelled with it
+  ("Spanish · matches the email"). Everything shown inside Nexo is English,
+  including summaries of emails written in other languages.
+- **Sentence case** everywhere. No exclamation marks. No emoji.
+- **Lead with the fact.** "3 tasks due · 2 decisions waiting", not
+  "Welcome back!".
+- **Empty states give the next useful fact**, not encouragement:
+  "No tasks due today. Next: Dentist, Tue 16:00".
+- Name the source of agent-created items ("From Pat", "Rain risk, flagged by
+  Meteo").
+- Say what an action does before it happens ("Approving saves it to your
+  Gmail drafts").
+- Missing data in a draft is a visible placeholder in brackets:
+  `[ADD ONE CONCRETE RESULT]`.
+- Numbers: thousands separator (9,412), units with a space (5.8 h, 58 bpm),
+  percentages without a space (40%).

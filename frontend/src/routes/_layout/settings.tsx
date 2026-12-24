@@ -1,16 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { Appearance } from "@/components/Common/Appearance"
 import ChangePassword from "@/components/UserSettings/ChangePassword"
 import DeleteAccount from "@/components/UserSettings/DeleteAccount"
 import UserInformation from "@/components/UserSettings/UserInformation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
 
+// No "Appearance" tab for now: the new rd-* tokens have no dark palette
+// yet (light theme only), so there's nothing to switch to. Re-add once a
+// dark palette exists (Backlog).
 const tabsConfig = [
   { value: "my-profile", title: "My profile", component: UserInformation },
   { value: "password", title: "Password", component: ChangePassword },
-  { value: "appearance", title: "Appearance", component: Appearance },
   { value: "danger-zone", title: "Danger zone", component: DeleteAccount },
 ]
 

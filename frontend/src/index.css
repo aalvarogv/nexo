@@ -1,9 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: "Inter", system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -58,6 +63,47 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Redesign tokens (docs/design/ui-guidelines.md §3-5), prefixed `rd-`
+     so they never collide with the legacy shadcn tokens above while both
+     exist side by side — screens migrate to these one at a time (phases
+     4-7), and the legacy tokens are removed once none is left using them. */
+  --color-rd-canvas: var(--rd-canvas);
+  --color-rd-surface: var(--rd-surface);
+  --color-rd-surface-subtle: var(--rd-surface-subtle);
+  --color-rd-divider: var(--rd-divider);
+  --color-rd-ink: var(--rd-ink);
+  --color-rd-ink-2: var(--rd-ink-2);
+  --color-rd-muted: var(--rd-muted);
+  --color-rd-done: var(--rd-done);
+  --color-rd-border-strong: var(--rd-border-strong);
+  --color-rd-brand: var(--rd-brand);
+  --color-rd-today-accent: var(--rd-today-accent);
+  --color-rd-today-strong: var(--rd-today-strong);
+  --color-rd-today-tint: var(--rd-today-tint);
+  --color-rd-plan-accent: var(--rd-plan-accent);
+  --color-rd-plan-strong: var(--rd-plan-strong);
+  --color-rd-plan-tint: var(--rd-plan-tint);
+  --color-rd-inbox-accent: var(--rd-inbox-accent);
+  --color-rd-inbox-strong: var(--rd-inbox-strong);
+  --color-rd-inbox-tint: var(--rd-inbox-tint);
+  --color-rd-work-accent: var(--rd-work-accent);
+  --color-rd-work-strong: var(--rd-work-strong);
+  --color-rd-work-tint: var(--rd-work-tint);
+  --color-rd-health-accent: var(--rd-health-accent);
+  --color-rd-health-strong: var(--rd-health-strong);
+  --color-rd-health-tint: var(--rd-health-tint);
+  --color-rd-agents-accent: var(--rd-agents-accent);
+  --color-rd-agents-strong: var(--rd-agents-strong);
+  --color-rd-agents-tint: var(--rd-agents-tint);
+  --color-rd-environment-accent: var(--rd-environment-accent);
+  --color-rd-environment-strong: var(--rd-environment-strong);
+  --color-rd-environment-tint: var(--rd-environment-tint);
+  --color-rd-status-succeeded: var(--rd-status-succeeded);
+  --color-rd-status-running: var(--rd-status-running);
+  --color-rd-status-failed: var(--rd-status-failed);
+  --color-rd-status-dry-run: var(--rd-status-dry-run);
+  --color-rd-status-not-run: var(--rd-status-not-run);
 }
 
 :root {
@@ -102,6 +148,58 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Redesign tokens — light theme only for now (guidelines: "light theme
+     as default; keep the token structure ready for a dark theme later").
+     Values copied verbatim from docs/design/ui-guidelines.md §3. */
+  --rd-canvas: #eeedf1;
+  --rd-surface: #ffffff;
+  --rd-surface-subtle: #f6f5f8;
+  --rd-divider: #f0eff3;
+  --rd-ink: #1b1b1f;
+  --rd-ink-2: #3a3a42;
+  --rd-muted: #62626c;
+  --rd-done: #6e6d78;
+  --rd-border-strong: #c4c3cc;
+  --rd-brand: #d9381f;
+  --rd-today-accent: #d9381f;
+  --rd-today-strong: #a9221a;
+  --rd-today-tint: #fdebe7;
+  --rd-today-gradient-from: #d9381f;
+  --rd-today-gradient-to: #a9221a;
+  --rd-plan-accent: #2f6fe0;
+  --rd-plan-strong: #1748a8;
+  --rd-plan-tint: #e8f0fe;
+  --rd-plan-gradient-from: #2f6fe0;
+  --rd-plan-gradient-to: #1748a8;
+  --rd-inbox-accent: #7c5cff;
+  --rd-inbox-strong: #5b3fd6;
+  --rd-inbox-tint: #efeaff;
+  --rd-inbox-gradient-from: #6a4bf0;
+  --rd-inbox-gradient-to: #4a2fc0;
+  --rd-work-accent: #e07a12;
+  --rd-work-strong: #9a4a06;
+  --rd-work-tint: #fdf0e2;
+  --rd-work-gradient-from: #b5530a;
+  --rd-work-gradient-to: #7e3a06;
+  --rd-health-accent: #1f9a63;
+  --rd-health-strong: #136b47;
+  --rd-health-tint: #e3f5ec;
+  --rd-health-gradient-from: #137f50;
+  --rd-health-gradient-to: #0c5536;
+  --rd-agents-accent: #c8285e;
+  --rd-agents-strong: #9c1d4a;
+  --rd-agents-tint: #fbe6ee;
+  --rd-agents-gradient-from: #c8285e;
+  --rd-agents-gradient-to: #8e1a45;
+  --rd-environment-accent: #0e97a8;
+  --rd-environment-strong: #0b6b78;
+  --rd-environment-tint: #e0f4f6;
+  --rd-status-succeeded: #1f9a63;
+  --rd-status-running: #2f6fe0;
+  --rd-status-failed: #d9381f;
+  --rd-status-dry-run: #8a8994;
+  --rd-status-not-run: #e4e3ea;
 }
 
 .dark {
@@ -170,7 +268,23 @@
   }
 }
 
+@keyframes rd-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(47 111 224 / 55%);
+  }
+  100% {
+    box-shadow: 0 0 0 7px rgb(47 111 224 / 0%);
+  }
+}
+
+.rd-live {
+  animation: rd-pulse 1.6s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .rd-live {
+    animation: none;
+  }
   *,
   *::before,
   *::after {

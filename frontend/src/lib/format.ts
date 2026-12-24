@@ -14,13 +14,23 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 const relativeFormatter = new Intl.RelativeTimeFormat(LOCALE, {
   numeric: "auto",
 })
-const fullDateFormatter = new Intl.DateTimeFormat(LOCALE, {
+// Weekday and day/month are formatted separately and joined with a literal
+// space, rather than in one combined Intl.DateTimeFormat call: the ICU data
+// bundled with the JS runtime decides whether a combined weekday+date format
+// gets a comma ("Thu, 24 Dec") or not ("Thu 24 Dec"), and that has been seen
+// to differ between a dev machine and CI — keeping every field in its own
+// formatter avoids depending on that runtime-specific punctuation choice.
+const weekdayLongFormatter = new Intl.DateTimeFormat(LOCALE, {
   weekday: "long",
+})
+const weekdayShortFormatter = new Intl.DateTimeFormat(LOCALE, {
+  weekday: "short",
+})
+const dayMonthLongFormatter = new Intl.DateTimeFormat(LOCALE, {
   day: "numeric",
   month: "long",
 })
-const shortDateFormatter = new Intl.DateTimeFormat(LOCALE, {
-  weekday: "short",
+const dayMonthShortFormatter = new Intl.DateTimeFormat(LOCALE, {
   day: "numeric",
   month: "short",
 })
@@ -29,7 +39,6 @@ const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   minute: "2-digit",
   hour12: false,
 })
-const weekdayFormatter = new Intl.DateTimeFormat(LOCALE, { weekday: "long" })
 const dateWithYearFormatter = new Intl.DateTimeFormat(LOCALE, {
   day: "numeric",
   month: "short",
@@ -66,16 +75,14 @@ export function formatDuration(totalSeconds: number): string {
 
 /** "Thursday 24 December" */
 export function formatFullDate(date: Date | string): string {
-  return fullDateFormatter.format(
-    typeof date === "string" ? new Date(date) : date,
-  )
+  const d = typeof date === "string" ? new Date(date) : date
+  return `${weekdayLongFormatter.format(d)} ${dayMonthLongFormatter.format(d)}`
 }
 
 /** "Thu 24 Dec" */
 export function formatShortDate(date: Date | string): string {
-  return shortDateFormatter.format(
-    typeof date === "string" ? new Date(date) : date,
-  )
+  const d = typeof date === "string" ? new Date(date) : date
+  return `${weekdayShortFormatter.format(d)} ${dayMonthShortFormatter.format(d)}`
 }
 
 /** "18:30" (24-hour) */
@@ -90,7 +97,7 @@ export function formatNumber(value: number): string {
 
 /** "Thursday" */
 export function formatWeekday(date: Date | string): string {
-  return weekdayFormatter.format(
+  return weekdayLongFormatter.format(
     typeof date === "string" ? new Date(date) : date,
   )
 }

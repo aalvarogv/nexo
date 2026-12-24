@@ -26,6 +26,34 @@ def test_create_task(
     assert "owner_id" in content
 
 
+def test_create_task_with_due_date_and_time(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "due_date": "2026-12-24", "due_time": "18:30:00"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 200
+    content = response.json()
+    assert content["due_date"] == data["due_date"]
+    assert content["due_time"] == data["due_time"]
+
+
+def test_create_task_with_due_time_but_no_due_date_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "due_time": "18:30:00"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "due_time requires a due_date"
+
+
 def test_read_task(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
@@ -130,6 +158,58 @@ def test_update_task(
     assert content["is_completed"] is True
     assert content["id"] == str(task.id)
     assert content["owner_id"] == str(task.owner_id)
+
+
+def test_update_task_setting_due_time_without_an_existing_due_date_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+    assert task.due_date is None
+    response = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"due_time": "09:00:00"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "due_time requires a due_date"
+
+
+def test_update_task_setting_due_time_alone_when_due_date_already_exists(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+    client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"due_date": "2026-12-24"},
+    )
+    response = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"due_time": "09:00:00"},
+    )
+    assert response.status_code == 200
+    content = response.json()
+    assert content["due_date"] == "2026-12-24"
+    assert content["due_time"] == "09:00:00"
+
+
+def test_update_task_clearing_due_date_while_due_time_still_set_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+    client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"due_date": "2026-12-24", "due_time": "09:00:00"},
+    )
+    response = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"due_date": None},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "due_time requires a due_date"
 
 
 def test_completing_a_task_sets_completed_at_and_uncompleting_it_clears_it(

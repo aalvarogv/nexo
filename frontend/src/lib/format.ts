@@ -102,6 +102,13 @@ export function formatWeekday(date: Date | string): string {
   )
 }
 
+/** "Thu" */
+export function formatWeekdayShort(date: Date | string): string {
+  return weekdayShortFormatter.format(
+    typeof date === "string" ? new Date(date) : date,
+  )
+}
+
 /** "24 Dec 2026" */
 export function formatDateWithYear(date: Date | string): string {
   return dateWithYearFormatter.format(

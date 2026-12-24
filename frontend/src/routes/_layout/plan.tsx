@@ -3,15 +3,24 @@ import { createFileRoute } from "@tanstack/react-router"
 import { ListChecks } from "lucide-react"
 import { Suspense } from "react"
 
-import { DataTable } from "@/components/Common/DataTable"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import PendingTasks from "@/components/Pending/PendingTasks"
+import {
+  CompletedThisWeek,
+  TaskGroupSection,
+} from "@/components/Plan/TaskGroups"
+import { WeekHero } from "@/components/Plan/WeekHero"
 import AddTask from "@/components/Tasks/AddTask"
-import { columns } from "@/components/Tasks/columns"
 import { getTasksQueryOptions } from "@/hooks/useTasks"
+import {
+  completedThisWeek,
+  groupTasksByDueDate,
+  toLocalIsoDate,
+  weekHeroStats,
+} from "@/lib/planGroups"
 
 export const Route = createFileRoute("/_layout/plan")({
-  component: Tasks,
+  component: Plan,
   head: () => ({
     meta: [
       {
@@ -21,8 +30,9 @@ export const Route = createFileRoute("/_layout/plan")({
   }),
 })
 
-function TasksTableContent() {
+function PlanContent() {
   const { data: tasks } = useSuspenseQuery(getTasksQueryOptions())
+  const todayIso = toLocalIsoDate(new Date())
 
   if (tasks.data.length === 0) {
     return (
@@ -36,20 +46,27 @@ function TasksTableContent() {
     )
   }
 
-  return <DataTable columns={columns} data={tasks.data} />
-}
+  const groups = groupTasksByDueDate(tasks.data, todayIso)
+  const completed = completedThisWeek(tasks.data, todayIso)
+  const stats = weekHeroStats(tasks.data, todayIso)
 
-function TasksTable() {
   return (
-    <QueryErrorCard>
-      <Suspense fallback={<PendingTasks />}>
-        <TasksTableContent />
-      </Suspense>
-    </QueryErrorCard>
+    <div className="flex flex-col gap-5">
+      <WeekHero stats={stats} todayIso={todayIso} />
+      {groups.length === 0 && completed.length === 0 && (
+        <p className="text-center text-muted-foreground py-6">
+          Nothing due, and nothing completed in the last 7 days.
+        </p>
+      )}
+      {groups.map((group) => (
+        <TaskGroupSection key={group.label} group={group} />
+      ))}
+      <CompletedThisWeek tasks={completed} />
+    </div>
   )
 }
 
-function Tasks() {
+function Plan() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
@@ -59,7 +76,11 @@ function Tasks() {
         </div>
         <AddTask />
       </div>
-      <TasksTable />
+      <QueryErrorCard>
+        <Suspense fallback={<PendingTasks />}>
+          <PlanContent />
+        </Suspense>
+      </QueryErrorCard>
     </div>
   )
 }

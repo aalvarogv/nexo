@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, model_validator
@@ -70,11 +70,23 @@ class UsersPublic(SQLModel):
     count: int
 
 
+def validate_task_due_time(due_date: date | None, due_time: time | None) -> None:
+    """A time of day on an undated task is meaningless.
+
+    Called by every task-creating/updating path (crud.create_task, and both
+    task routes for the update case, which must check the merged state
+    against the stored row) so the invariant holds regardless of entry point.
+    """
+    if due_time is not None and due_date is None:
+        raise ValueError("due_time requires a due_date")
+
+
 # Shared properties
 class TaskBase(SQLModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=255)
     due_date: date | None = Field(default=None)
+    due_time: time | None = Field(default=None)
     is_completed: bool = False
 
 
@@ -88,6 +100,7 @@ class TaskUpdate(SQLModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=255)
     due_date: date | None = Field(default=None)
+    due_time: time | None = Field(default=None)
     is_completed: bool | None = None
 
 

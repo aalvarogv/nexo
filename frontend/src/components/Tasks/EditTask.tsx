@@ -34,6 +34,7 @@ const formSchema = z.object({
   title: z.string().min(1, { message: "Title is required" }),
   description: z.string().optional(),
   due_date: z.string().optional(),
+  due_time: z.string().optional(),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -56,6 +57,8 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
       title: task.title,
       description: task.description ?? undefined,
       due_date: task.due_date ?? undefined,
+      // HTML time inputs reject a ":ss" suffix at the default 60s step.
+      due_time: task.due_time?.slice(0, 5) ?? undefined,
     },
   })
 
@@ -63,7 +66,11 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
     mutationFn: (data: FormData) =>
       TasksService.updateTask({
         path: { id: task.id },
-        body: { ...data, due_date: data.due_date || null },
+        body: {
+          ...data,
+          due_date: data.due_date || null,
+          due_time: data.due_time || null,
+        },
       }),
     onSuccess: () => {
       showSuccessToast("Task updated successfully")
@@ -136,7 +143,36 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
                   <FormItem>
                     <FormLabel>Due date</FormLabel>
                     <FormControl>
-                      <Input type="date" {...field} />
+                      <Input
+                        type="date"
+                        {...field}
+                        onChange={(e) => {
+                          field.onChange(e)
+                          // Clearing the date disables the time field below,
+                          // but a disabled input doesn't clear its own value
+                          // — do it here so a stale due_time can't be
+                          // submitted alongside a cleared due_date.
+                          if (!e.target.value) form.setValue("due_time", "")
+                        }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="due_time"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Due time</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="time"
+                        disabled={!form.watch("due_date")}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

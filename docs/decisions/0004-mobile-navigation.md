@@ -1,6 +1,6 @@
 # ADR 0004 — Mobile navigation: bottom tab bar + More
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0018
 - **Date:** 2026-12-09
 
 ## Context

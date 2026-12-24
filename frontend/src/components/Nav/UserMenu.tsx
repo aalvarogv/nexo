@@ -1,5 +1,6 @@
 import { Link as RouterLink } from "@tanstack/react-router"
 import { LogOut, Settings, Users } from "lucide-react"
+import { FaGithub, FaLinkedinIn } from "react-icons/fa"
 
 import {
   DropdownMenu,
@@ -50,20 +51,44 @@ function UserMenu({ compact = false }: UserMenuProps) {
       <DropdownMenuContent align="end" sideOffset={8}>
         <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <RouterLink to="/settings">
-          <DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <RouterLink to="/settings">
             <Settings />
             Settings
-          </DropdownMenuItem>
-        </RouterLink>
+          </RouterLink>
+        </DropdownMenuItem>
         {user.is_superuser ? (
-          <RouterLink to="/admin">
-            <DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <RouterLink to="/admin">
               <Users />
               Admin
-            </DropdownMenuItem>
-          </RouterLink>
+            </RouterLink>
+          </DropdownMenuItem>
         ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <a
+            href="https://github.com/aalvarogv"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <FaGithub />
+            GitHub
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a
+            href="https://www.linkedin.com/in/aalvarogv"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <FaLinkedinIn />
+            LinkedIn
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => logout()}>
           <LogOut />
           Log out

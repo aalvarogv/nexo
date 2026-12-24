@@ -22,7 +22,7 @@ function HabitsTodayContent() {
       suffix={` / ${habits.data.length}`}
       context={
         bestCurrentStreak > 0
-          ? `🔥 ${bestCurrentStreak} day streak`
+          ? `${bestCurrentStreak} day streak`
           : habits.data.length === 0
             ? "No habits yet"
             : "No streak yet"

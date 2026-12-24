@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { formatRelativeTime } from "@/lib/relativeTime"
+import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const NOTIFICATIONS_QUERY_KEY = ["agents", "notifications"]

@@ -13,13 +13,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
+import { formatWeekday } from "@/lib/format"
 import { handleError } from "@/utils"
 
 const DRAFT_MAX_CHARS = 3000
 
 export function slotDayLabel(day: string, time: string): string {
   const date = new Date(`${day}T00:00:00`)
-  const weekday = date.toLocaleDateString(undefined, { weekday: "long" })
+  const weekday = formatWeekday(date)
   return `${weekday} ${day} · ${time}`
 }
 

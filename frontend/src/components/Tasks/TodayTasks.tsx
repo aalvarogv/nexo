@@ -80,7 +80,7 @@ function TodayTasksContent() {
         }
       />
       {dueTasks.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing due today. 🎉</p>
+        <p className="text-muted-foreground text-sm">Nothing due today.</p>
       ) : (
         <div className={cn("flex flex-col gap-3")}>
           {dueTasks.map((task) => (

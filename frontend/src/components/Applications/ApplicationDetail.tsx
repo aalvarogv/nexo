@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
+import { formatShortDate } from "@/lib/format"
 import { handleError } from "@/utils"
 import {
   APPLICATION_STATUSES,
@@ -106,7 +107,7 @@ function CompanyBrief({ applicationId }: { applicationId: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{item.category}</Badge>
                 <span className="text-muted-foreground">
-                  {new Date(item.published_at).toLocaleDateString()}
+                  {formatShortDate(item.published_at)}
                 </span>
               </div>
               <p className="mt-1">{item.point}</p>

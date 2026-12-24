@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatRelativeTime } from "@/lib/relativeTime"
+import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { AddApplication } from "./AddApplication"
 import {

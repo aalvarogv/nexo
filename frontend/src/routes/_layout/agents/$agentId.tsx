@@ -17,7 +17,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
-import { formatRelativeTime } from "@/lib/relativeTime"
+import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 

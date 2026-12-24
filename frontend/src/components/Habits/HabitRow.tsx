@@ -84,7 +84,7 @@ export function HabitRow({ habit }: HabitRowProps) {
       <div className="flex items-center justify-between pl-1">
         <span className="text-xs text-muted-foreground">
           {habit.best_streak > 0 &&
-            `🔥 ${habit.current_streak} · best ${habit.best_streak}`}
+            `${habit.current_streak} day streak · best ${habit.best_streak}`}
         </span>
         <WeekStrip days={habit.recent_days} />
       </div>

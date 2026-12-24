@@ -150,9 +150,8 @@ Units sit next to the number in a smaller size and `muted` colour
 - **Approval card:** source agent and expiry, the proposed change in one
   sentence, then Approve (accent), Edit (black), Reject (text). Expired items
   show "Expired" and no actions.
-- **Draft reply:** text in a `surface-subtle` block, the language it is written
-  in, and a line saying what approving does ("Saves it to your Gmail drafts.
-  Pat never sends.").
+- **Draft reply:** text in a `surface-subtle` block, and a line saying what
+  approving does ("Saves it to your Gmail drafts. Pat never sends.").
 - **Week strip:** seven day pills with weekday, date and load; today is the
   filled one.
 - **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
@@ -192,10 +191,10 @@ Units sit next to the number in a smaller size and `muted` colour
   - Full date: "Thursday 24 December"; short: "Thu 24 Dec".
   - Time: 24-hour ("18:30").
   - Relative: "2 days ago", "Expires in 22 h".
-- Content that agents write **for someone outside Nexo** (email replies,
-  LinkedIn posts) is written in the recipient's language and labelled with it
-  ("Spanish · matches the email"). Everything shown inside Nexo is English,
-  including summaries of emails written in other languages.
+- Nexo's own interface text is always English. Content that comes from
+  outside (email subjects, job offers, company news) and text that agents
+  write for someone outside Nexo (email replies, LinkedIn posts) may stay in
+  its original language; it is not translated or labelled.
 - **Sentence case** everywhere. No exclamation marks. No emoji.
 - **Lead with the fact.** "3 tasks due · 2 decisions waiting", not
   "Welcome back!".

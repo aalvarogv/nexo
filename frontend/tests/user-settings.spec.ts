@@ -3,7 +3,7 @@ import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
 
-const tabs = ["My profile", "Password", "Danger zone"]
+const tabs = ["My profile", "Password", "Appearance", "Danger zone"]
 
 test("My profile tab is active by default", async ({ page }) => {
   await page.goto("/settings")
@@ -201,13 +201,15 @@ test.describe("Change password validation", () => {
   })
 })
 
-test("Appearance button is visible in sidebar", async ({ page }) => {
+test("Appearance button is visible in settings", async ({ page }) => {
   await page.goto("/settings")
+  await page.getByRole("tab", { name: "Appearance" }).click()
   await expect(page.getByTestId("theme-button")).toBeVisible()
 })
 
 test("User can switch between theme modes", async ({ page }) => {
   await page.goto("/settings")
+  await page.getByRole("tab", { name: "Appearance" }).click()
 
   await page.getByTestId("theme-button").click()
   await page.getByTestId("dark-mode").click()
@@ -246,6 +248,7 @@ test.describe("Theme across sessions", () => {
   test("Selected mode is preserved across sessions", async ({ page }) => {
     await logInUser(page, email, password)
     await page.goto("/settings")
+    await page.getByRole("tab", { name: "Appearance" }).click()
 
     await chooseTheme(page, "light-mode")
     await expect(page.locator("html")).toHaveClass(/light/)

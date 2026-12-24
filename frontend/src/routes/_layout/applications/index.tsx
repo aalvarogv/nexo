@@ -1,22 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { ApplicationList } from "@/components/Applications/ApplicationList"
-
+// Applications moved to Work as part of the navigation redesign (docs/design/ui-guidelines.md).
 export const Route = createFileRoute("/_layout/applications/")({
-  component: Applications,
-  head: () => ({ meta: [{ title: "Applications - Nexo" }] }),
+  beforeLoad: () => {
+    throw redirect({ to: "/work" })
+  },
 })
-
-function Applications() {
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Applications</h1>
-        <p className="text-muted-foreground">
-          Your job applications, tracked with Florentino
-        </p>
-      </div>
-      <ApplicationList />
-    </div>
-  )
-}

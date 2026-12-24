@@ -464,7 +464,7 @@ function OfferRow({ offer }: { offer: JobOfferPublic }) {
         )}
         {offer.status === "tracked" && (
           <Link
-            to="/applications"
+            to="/work"
             className="inline-flex min-h-11 items-center text-sm underline"
           >
             In your applications

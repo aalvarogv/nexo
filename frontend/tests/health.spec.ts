@@ -7,10 +7,10 @@ function randomHabitName(): string {
   return `Habit ${Math.random().toString(36).slice(2, 10)}`
 }
 
-test("Habits page is accessible and shows correct title", async ({ page }) => {
-  await page.goto("/habits")
+test("Health page is accessible and shows correct title", async ({ page }) => {
+  await page.goto("/health")
   await expect(
-    page.getByRole("heading", { name: "Habits", exact: true }),
+    page.getByRole("heading", { name: "Health", exact: true }),
   ).toBeVisible()
   await expect(page.getByText("Track your daily habits")).toBeVisible()
 })
@@ -27,7 +27,7 @@ test.describe("Habits management", () => {
 
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
-    await page.goto("/habits")
+    await page.goto("/health")
   })
 
   test("Create a boolean habit and check it in", async ({ page }) => {
@@ -127,7 +127,7 @@ test.describe("Habits empty state", () => {
     await createUser({ email, password })
     await logInUser(page, email, password)
 
-    await page.goto("/habits")
+    await page.goto("/health")
 
     await expect(page.getByText("You don't have any habits yet")).toBeVisible()
     await expect(

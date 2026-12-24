@@ -42,7 +42,7 @@ function ApplicationRow({
   return (
     <li>
       <Link
-        to="/applications/$applicationId"
+        to="/work/$applicationId"
         params={{ applicationId: application.id }}
         className="flex min-h-11 flex-col gap-1 rounded-lg border p-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
         data-testid="application-row"

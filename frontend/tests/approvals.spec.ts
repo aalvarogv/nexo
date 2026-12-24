@@ -182,13 +182,11 @@ test("shows the pending-approvals count on the Agents nav item", async ({
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("shows the pending-approvals count on the Agents tab", async ({
-    page,
-  }) => {
+  test("shows a dot on the header's Agents icon", async ({ page }) => {
     await seedApproval(page)
 
     await page.goto("/")
-    await expect(page.getByTestId("tab-badge-Agents")).toBeVisible()
+    await expect(page.getByTestId("header-badge-Agents")).toBeVisible()
   })
 })
 

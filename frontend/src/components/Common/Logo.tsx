@@ -6,7 +6,7 @@ import badge from "/icons/icon-192.png"
 import mark from "/icons/nexo-mark.svg"
 
 interface LogoProps {
-  variant?: "full" | "icon" | "responsive"
+  variant?: "full" | "icon"
   className?: string
   asLink?: boolean
 }
@@ -38,13 +38,6 @@ export function Logo({
   const content =
     variant === "icon" ? (
       iconImg
-    ) : variant === "responsive" ? (
-      <span className="flex items-center gap-2">
-        {iconImg}
-        <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-          Nexo
-        </span>
-      </span>
     ) : (
       <span className="flex items-center gap-3">
         {iconImg}

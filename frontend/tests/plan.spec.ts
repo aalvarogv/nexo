@@ -8,16 +8,16 @@ import {
 } from "./utils/random"
 import { logInUser } from "./utils/user"
 
-test("Tasks page is accessible and shows correct title", async ({ page }) => {
-  await page.goto("/tasks")
+test("Plan page is accessible and shows correct title", async ({ page }) => {
+  await page.goto("/plan")
   await expect(
-    page.getByRole("heading", { name: "Tasks", exact: true }),
+    page.getByRole("heading", { name: "Plan", exact: true }),
   ).toBeVisible()
   await expect(page.getByText("Create and manage your tasks")).toBeVisible()
 })
 
 test("Add Task button is visible", async ({ page }) => {
-  await page.goto("/tasks")
+  await page.goto("/plan")
   await expect(page.getByRole("button", { name: "Add Task" })).toBeVisible()
 })
 
@@ -33,7 +33,7 @@ test.describe("Tasks management", () => {
 
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
-    await page.goto("/tasks")
+    await page.goto("/plan")
   })
 
   test("Create a new task successfully", async ({ page }) => {
@@ -139,7 +139,7 @@ test.describe("Tasks empty state", () => {
     await createUser({ email, password })
     await logInUser(page, email, password)
 
-    await page.goto("/tasks")
+    await page.goto("/plan")
 
     await expect(page.getByText("You don't have any tasks yet")).toBeVisible()
     await expect(page.getByText("Add a new task to get started")).toBeVisible()

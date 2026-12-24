@@ -38,7 +38,7 @@ test("tracking an offer creates an application with its prep pack and brief", as
     page.getByText("Application created, with its preparation pack"),
   ).toBeVisible()
 
-  await page.goto("/applications")
+  await page.goto("/work")
   await page.getByPlaceholder("Filter by company").fill(company)
   await page.getByTestId("application-row").filter({ hasText: title }).click()
 
@@ -68,7 +68,7 @@ test("a company without news says so instead of inventing any", async ({
   await expect(
     page.getByText("Application created, with its preparation pack"),
   ).toBeVisible()
-  await page.goto("/applications")
+  await page.goto("/work")
   await page.getByTestId("application-row").filter({ hasText: title }).click()
 
   await expect(
@@ -81,7 +81,7 @@ test("adds an application by hand, changes its status and filters by it", async 
 }) => {
   const company = `Panel Prueba ${crypto.randomUUID().slice(0, 8)}`
 
-  await page.goto("/applications")
+  await page.goto("/work")
   await page.getByRole("button", { name: "Add application" }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Company", { exact: true }).fill(company)

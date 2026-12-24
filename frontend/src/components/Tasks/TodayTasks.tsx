@@ -112,7 +112,7 @@ export function TodayTasks() {
   return (
     <div className="flex flex-col gap-2">
       <Link
-        to="/tasks"
+        to="/plan"
         className="text-sm font-medium text-muted-foreground hover:text-foreground"
       >
         Tasks due today

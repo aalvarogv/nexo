@@ -25,8 +25,9 @@ class PlannedPost:
     # Frozen at planning time: what quality_issues()'s "no invented number"
     # check (and a later LLM rewrite) are allowed to draw numbers from.
     source_text: str
-    # Set for task/habit_streak only: the post_source.source_id to record
-    # once stored, so the same task or the same week's streak isn't reused.
+    # Set for task/habit_streak/github_event only: the post_source.source_id
+    # to record once stored, so the same task, week's streak or GitHub
+    # event isn't reused.
     dedup_key: str | None = None
 
 
@@ -66,14 +67,19 @@ def plan_week(
     answers: list[tuple[Any, str, str]],
     task_candidates: list[Candidate] | None = None,
     habit_candidates: list[Candidate] | None = None,
+    github_candidates: list[Candidate] | None = None,
 ) -> list[PlannedPost]:
     """`answers` are (id, question_key, answer), oldest first — the
     richest, most personal source, so they fill slots first. Remaining
     slots draw from recently completed tasks, then habit streaks, then
-    a generic idea from a theme."""
+    GitHub activity, then a generic idea from a theme."""
     posts_per_week, time, themes = settings_from(config)
     planned: list[PlannedPost] = []
-    extra = [*(task_candidates or []), *(habit_candidates or [])]
+    extra = [
+        *(task_candidates or []),
+        *(habit_candidates or []),
+        *(github_candidates or []),
+    ]
     for index in range(posts_per_week):
         day = week_start + timedelta(days=_DAY_OFFSETS[index])
         theme = themes[index % len(themes)] if themes else None

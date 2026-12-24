@@ -17,7 +17,11 @@ from app.agents.core.runner import StepLogger
 from app.agents.models import Agent, AgentRun, CheckinAnswer, ContentSlot, PostSource
 from app.agents.mourinho.llm_drafting import request_draft
 from app.agents.mourinho.planning import PlannedPost, next_week_start, plan_week
-from app.agents.mourinho.sources import habit_candidates, task_candidates
+from app.agents.mourinho.sources import (
+    github_candidates,
+    habit_candidates,
+    task_candidates,
+)
 from app.models import get_datetime_utc
 
 READ_INPUTS = "read_inputs"
@@ -119,9 +123,10 @@ def run_mourinho(
         ).all()
         tasks = task_candidates(session, today)
         habits = habit_candidates(session, today)
+        github_events = github_candidates(session, today)
         step.detail = (
             f"{len(answers)} unused check-in answer(s), {len(tasks)} completed task(s), "
-            f"{len(habits)} habit streak(s)"
+            f"{len(habits)} habit streak(s), {len(github_events)} GitHub event(s)"
             + (
                 f"; target roles from Florentino: {', '.join(roles) or 'none'}"
                 if roles is not None
@@ -148,6 +153,7 @@ def run_mourinho(
                 [(a.id, a.question_key, a.answer) for a in answers],
                 task_candidates=tasks,
                 habit_candidates=habits,
+                github_candidates=github_events,
             )
             gate = propose_action(
                 session,

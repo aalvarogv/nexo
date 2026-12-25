@@ -14,9 +14,13 @@ Where things live:
 - **GitHub** — repo *Settings → Secrets and variables → Actions*: secrets
   for tokens, variables (`vars.*`) for non-secret values like
   `BACKEND_URL`. Used only by `.github/workflows/trigger-due.yml`.
-- **Worker local env** — environment variables you export in the shell
-  that runs `worker/ollama_worker.py` or `worker/pat_mail_worker.py` on
-  your own machine. Never set on Render, never in the repo.
+- **Worker local env** — a private env file on your own machine, never
+  the shell command line (it ends up in shell history):
+  `~/.config/nexo/worker.env`, `chmod 600`. Run a worker with
+  `uv run --env-file ~/.config/nexo/worker.env worker/<script>.py`.
+  Holds `NEXO_BACKEND_URL`, `AGENT_WORKER_TOKEN`, and — only once Pat's
+  worker is running too — `GMAIL_IMAP_USER`/`GMAIL_IMAP_APP_PASSWORD`.
+  Never set on Render, never in the repo.
 
 ## (a) Neon backup with a tested restore
 
@@ -61,18 +65,18 @@ tab but never useful to anyone without the rest of Nexo.
    `jobs.lever.co/<slug>`).
 
 **Verify:**
-- GitHub: trigger Mourinho's run (`Run now` on its agent page) and check
-  its content plan cites a real recent activity item instead of the
+- GitHub: trigger Mourinho's run (**Agents → Mourinho**, "Run now") and
+  check its content plan cites a real recent activity item instead of the
   mocked one.
-- Florentino: trigger its scheduled collection and check `/applications`
-  → **Offers** for postings from the boards you named, instead of only
-  the GDELT-backed/mock ones.
+- Florentino: trigger its scheduled collection and check **Agents →
+  Florentino → Offers** for postings from the boards you named, instead
+  of only the GDELT-backed/mock ones.
 
 **Undo:** clear the variable (empty string, same as `.env.example`'s
 default) and restart. Both providers fall back to their mock/off
 behaviour immediately — nothing to clean up in the database, since
 collected offers are just rows you can leave or delete from
-**Offers → Discard**.
+**Agents → Florentino → Offers → Discard**.
 
 ## (c) Gemini API key (free tier, never enable billing)
 
@@ -97,34 +101,43 @@ mentions matched/missing requirements beyond plain keyword overlap — that
 means the hosted call ran. Google AI Studio's own dashboard also shows
 recent request counts for the key.
 
-**Undo:** clear `GEMINI_API_KEY` (or set it back to `changethis`) and
-restart. Every hosted-provider call path already treats "the key is
-missing/invalid" as "skip the enrichment," never as an error — confirmed
-by the existing fallback behaviour above.
+**Undo:** remove `GEMINI_API_KEY` on Render and restart. Every
+hosted-provider call path already treats "the key is missing/invalid" as
+"skip the enrichment," never as an error — confirmed by the existing
+fallback behaviour above.
 
 ## (d) Local Ollama worker running
 
-**Where:** your own machine's environment, for the shell that runs the
-worker script. Needs `AGENT_WORKER_TOKEN` set identically on **both**
-Render and your machine (it's the shared secret between them).
+**Where:** `~/.config/nexo/worker.env` on your own machine (see "Where
+things live" above). `AGENT_WORKER_TOKEN` already exists on Render — the
+backend now refuses to start in production without it, ≥32 chars and not
+`changethis` (`app/core/config.py`'s
+`_agent_tokens_are_set_outside_development`) — so there is nothing new to
+generate here, only to copy.
 
-1. Generate a real token once, e.g. `openssl rand -hex 32`, and set it as
-   `AGENT_WORKER_TOKEN` on Render (≥32 chars, not `changethis` — the
-   backend now refuses to start in production otherwise, see
-   `app/core/config.py`'s `_agent_tokens_are_set_outside_development`).
+1. Use the same `AGENT_WORKER_TOKEN` already set on Render. If you
+   genuinely don't have it to hand, read it from Render's own
+   environment tab — don't generate a second one, since the worker and
+   the backend must agree on the same value.
 2. Install Ollama locally and pull a model, e.g. `ollama pull gemma3:4b`.
-3. Run the worker:
+3. Create `~/.config/nexo/worker.env` (`chmod 600 ~/.config/nexo/worker.env`)
+   with:
    ```
-   NEXO_BACKEND_URL=https://<your-render-url> AGENT_WORKER_TOKEN=<same token> \
-     uv run worker/ollama_worker.py
+   NEXO_BACKEND_URL=https://<your-render-url>
+   AGENT_WORKER_TOKEN=<the value from Render>
+   ```
+   Then run:
+   ```
+   uv run --env-file ~/.config/nexo/worker.env worker/ollama_worker.py
    ```
    (`docs/decisions/0011-local-worker.md`). Leave it running in a
    terminal — there's no background-service wiring yet.
 
 **Verify:** the terminal logs a claim/complete cycle once Florentino or
 Mourinho queues a private job (cover letter, LinkedIn draft rewrite).
-Centinela's own run output (`local_worker` in its report) should show
-`"offline": false` once the worker has picked up at least one job.
+Centinela's own run output (**Agents → Centinela**, `local_worker` in its
+report) should show `"offline": false` once the worker has picked up at
+least one job.
 
 **Undo:** stop the worker process (Ctrl-C). Nothing degrades beyond what
 already happens today: private jobs simply stay `pending` (their
@@ -145,17 +158,19 @@ whole-account access, not scope-limited), and `docs/agents/pat.md` §4
 2. On Render: set `PAT_MAIL_SOURCE=worker` (was `mock`) — this switches
    Pat's scheduled run to maintenance-only; real mail now arrives through
    the worker instead.
-3. On your machine, start the worker (needs the same `AGENT_WORKER_TOKEN`
-   as step (d), plus `NEXO_BACKEND_URL`):
+3. Add to the same `~/.config/nexo/worker.env` from step (d) (it already
+   has `NEXO_BACKEND_URL` and `AGENT_WORKER_TOKEN`):
    ```
-   GMAIL_IMAP_USER=<your gmail address> GMAIL_IMAP_APP_PASSWORD=<app password> \
-     NEXO_BACKEND_URL=https://<your-render-url> AGENT_WORKER_TOKEN=<same token> \
-     uv run worker/pat_mail_worker.py --loop
+   GMAIL_IMAP_USER=<your gmail address>
+   GMAIL_IMAP_APP_PASSWORD=<the app password>
+   ```
+   Then run:
+   ```
+   uv run --env-file ~/.config/nexo/worker.env worker/pat_mail_worker.py --loop
    ```
 
-**Verify:** Pat's agent page shows a run triggered `worker` with real
-subjects/categories (never bodies) appearing in `/agents/pat` or wherever
-Pat surfaces mail. The worker's own terminal logs each message it reads.
+**Verify:** real subjects/categories (never bodies) appear in **Inbox**.
+The worker's own terminal logs each message it reads.
 
 **Undo:**
 - Stop the worker process.

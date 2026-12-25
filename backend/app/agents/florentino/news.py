@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from app.agents.core.errors import SafeAgentError
 from app.core.config import settings
 
 WINDOW_DAYS = 90
@@ -86,7 +87,7 @@ _POINT_TEMPLATES = {
 }
 
 
-class NewsSourceError(Exception):
+class NewsSourceError(SafeAgentError):
     pass
 
 

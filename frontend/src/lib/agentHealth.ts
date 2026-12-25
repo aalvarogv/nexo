@@ -1,5 +1,14 @@
-import type { AgentOverviewPublic, AgentRunPublic } from "@/client"
+import type {
+  AgentOverviewPublic,
+  AgentRunPublic,
+  LocalWorkerStatusPublic,
+} from "@/client"
 import type { RunState } from "@/components/ui/status-cell"
+import {
+  dependsOnLocalWorker,
+  failureSummary,
+  workerWaitingMessage,
+} from "@/lib/agentErrorCatalogue"
 
 type AgentStatusFields = Pick<AgentOverviewPublic, "status" | "mode">
 
@@ -61,19 +70,27 @@ export function runHistoryStates(
 }
 
 /**
- * A real one-line outcome for an agent row: the most recent run's error
- * (if it failed) or summary, or what it's doing right now if mid-run.
- * Never fabricated narrative — only what the agent itself reported.
+ * A real one-line outcome for an agent row: a failed run's plain-English
+ * cause (the same catalogue text as its "Last failure" block), the local
+ * worker waiting on it, its summary, or what it's doing right now if
+ * mid-run. Never fabricated narrative — only what the agent itself
+ * reported.
  */
 export function agentOutcome(
-  agent: Pick<AgentOverviewPublic, "current_step">,
+  agent: Pick<AgentOverviewPublic, "current_step" | "slug">,
   mostRecentRun: AgentRunPublic | undefined,
+  workerStatus?: LocalWorkerStatusPublic | null,
 ): string | null {
   if (agent.current_step) return `Currently: ${agent.current_step}`
-  if (!mostRecentRun) return null
-  if (mostRecentRun.status === "failed" && mostRecentRun.error) {
-    return mostRecentRun.error
+  if (mostRecentRun?.status === "failed") return failureSummary(mostRecentRun)
+  if (
+    dependsOnLocalWorker(agent.slug) &&
+    workerStatus?.offline &&
+    workerStatus.pending_since
+  ) {
+    return workerWaitingMessage(workerStatus.pending_since)
   }
+  if (!mostRecentRun) return null
   return mostRecentRun.summary
 }
 

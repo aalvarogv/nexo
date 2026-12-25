@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router"
 
-import type { AgentOverviewPublic, AgentRunPublic } from "@/client"
+import type {
+  AgentOverviewPublic,
+  AgentRunPublic,
+  LocalWorkerStatusPublic,
+} from "@/client"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
 import { StatusCell, StatusDot } from "@/components/ui/status-cell"
 import {
@@ -17,11 +21,17 @@ interface AgentRowProps {
   agent: AgentOverviewPublic
   departmentName: string
   runs: AgentRunPublic[]
+  workerStatus?: LocalWorkerStatusPublic | null
 }
 
-export function AgentRow({ agent, departmentName, runs }: AgentRowProps) {
+export function AgentRow({
+  agent,
+  departmentName,
+  runs,
+  workerStatus,
+}: AgentRowProps) {
   const state = agentHealthState(agent)
-  const outcome = agentOutcome(agent, runs[0])
+  const outcome = agentOutcome(agent, runs[0], workerStatus)
   const history = runHistoryStates(runs, HISTORY_LENGTH)
 
   return (

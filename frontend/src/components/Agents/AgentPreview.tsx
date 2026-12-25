@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router"
 
-import type { AgentOverviewPublic, AgentRunPublic } from "@/client"
+import type {
+  AgentOverviewPublic,
+  AgentRunPublic,
+  LocalWorkerStatusPublic,
+} from "@/client"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
 import { SurfaceCard } from "@/components/ui/surface-card"
 import {
@@ -13,6 +17,7 @@ interface AgentPreviewProps {
   agent: AgentOverviewPublic
   departmentName: string
   mostRecentRun: AgentRunPublic | undefined
+  workerStatus?: LocalWorkerStatusPublic | null
 }
 
 /**
@@ -25,8 +30,9 @@ export function AgentPreview({
   agent,
   departmentName,
   mostRecentRun,
+  workerStatus,
 }: AgentPreviewProps) {
-  const outcome = agentOutcome(agent, mostRecentRun)
+  const outcome = agentOutcome(agent, mostRecentRun, workerStatus)
   // The health label already says "Dry run" for an idle agent in dry-run
   // mode, so a second "Dry run" mode pill right after it would just repeat
   // itself — only show the mode when it isn't already implied.

@@ -38,6 +38,7 @@ from app.agents.meteo.schemas import MeteoForecastPublic
 from app.agents.models import (
     Agent,
     AgentHandoffsPublic,
+    AgentOverviewPublic,
     AgentPublic,
     AgentRefreshResult,
     AgentRun,
@@ -298,14 +299,14 @@ def complete_llm_job_now(
     complete_llm_job(session, job, result=completion.result, error=completion.error)
 
 
-@router.get("/{agent_id}", response_model=AgentPublic)
+@router.get("/{agent_id}", response_model=AgentOverviewPublic)
 def read_agent(
     session: SessionDep, _current_user: CurrentUser, agent_id: uuid.UUID
 ) -> Any:
     agent = session.get(Agent, agent_id)
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
-    return agent
+    return build_overview(session, agent)
 
 
 @router.patch("/{agent_id}", response_model=AgentPublic)

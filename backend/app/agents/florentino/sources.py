@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from app.agents.core.errors import SafeAgentError
 from app.core.config import settings
 
 TIMEOUT_SECONDS = 15
@@ -25,7 +26,7 @@ MAX_OFFERS_PER_SOURCE = 200
 _SLUG = re.compile(r"^[a-z0-9_-]{1,60}$")
 
 
-class OfferSourceError(Exception):
+class OfferSourceError(SafeAgentError):
     """A source failed. The message names the source, never a credential."""
 
 

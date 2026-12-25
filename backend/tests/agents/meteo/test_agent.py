@@ -67,6 +67,10 @@ def test_run_meteo_fails_when_network_is_unavailable(
     assert run.status == "failed"
     assert run.error == "Open-Meteo request failed: boom"
     assert run.retryable is True
+    # A bare httpx.HTTPError (this test's stand-in) matches none of the
+    # catalogue's specific causes — unlike a real HTTPStatusError/
+    # TimeoutException/NetworkError, which test_runner.py covers.
+    assert run.error_type is None
 
     db.refresh(meteo_agent)
     assert meteo_agent.status == "error"

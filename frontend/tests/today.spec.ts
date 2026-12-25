@@ -1,4 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
+import { createUser } from "./utils/privateApi"
+import { randomEmail, randomPassword, randomTaskTitle } from "./utils/random"
+import { logInUser } from "./utils/user"
 
 // A fixed, realistic MeteoSnapshot so these tests render the WeatherCard
 // without ever calling the real Open-Meteo API (see ADR 0002).
@@ -93,4 +96,70 @@ test("shows a night greeting", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /^Good night,/ }),
   ).toBeVisible()
+})
+
+test("Capture renders but Sort into plan stays disabled", async ({ page }) => {
+  await page.goto("/")
+  await page.getByLabel(/Write anything/).fill("dentist Tue 16:00")
+  await expect(
+    page.getByRole("button", { name: "Sort into plan" }),
+  ).toBeDisabled()
+})
+
+// Tasks and habits are per-owner, so a fresh user guarantees a clean slate
+// — unlike approvals and notifications (no owner_id, shared across every
+// test user), which a dedicated Today test can't isolate this way; those
+// two cards' empty and populated states are only covered by the full
+// suite staying green plus the react-reviewer round, not a new test here.
+test.describe("hero, plan and habits cards", () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  let email: string
+  const password = randomPassword()
+
+  test.beforeAll(async () => {
+    email = randomEmail()
+    await createUser({ email, password })
+  })
+
+  test.beforeEach(async ({ page }) => {
+    await logInUser(page, email, password)
+  })
+
+  test("shows a factual empty state with nothing due and no habits", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await expect(
+      page.getByText("Nothing due today, and no habits set up yet."),
+    ).toBeVisible()
+    await expect(page.getByText("Nothing due today.")).toBeVisible()
+  })
+
+  test("shows today's progress once a task is due and a habit exists", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    const todayIso = new Date().toISOString().slice(0, 10)
+
+    await page.goto("/plan")
+    await page.getByRole("button", { name: "Add Task" }).click()
+    await page.getByLabel("Title").fill(title)
+    await page.getByLabel("Due date").fill(todayIso)
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Task created successfully")).toBeVisible()
+
+    await page.goto("/health")
+    await page.getByRole("button", { name: "Add habit" }).click()
+    await page.getByLabel("Name").fill("Drink water")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Habit created successfully")).toBeVisible()
+
+    await page.goto("/")
+    await expect(page.getByText("0%")).toBeVisible()
+    await expect(page.getByText("0 of 1 tasks · 0 of 1 habits")).toBeVisible()
+    // The title appears twice (the hero's "next:" line and the plan
+    // card's own row) — .first() just confirms it rendered at all.
+    await expect(page.getByText(title).first()).toBeVisible()
+    await expect(page.getByText("Drink water")).toBeVisible()
+  })
 })

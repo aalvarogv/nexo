@@ -20,7 +20,7 @@ function HeroCard({ section, kicker, meta, children, className }: HeroCardProps)
     <section
       data-slot="hero-card"
       className={cn(
-        "flex min-h-[270px] flex-col gap-[18px] rounded-3xl p-[26px] text-white",
+        "flex min-h-[270px] flex-col gap-[18px] rounded-[22px] p-[18px] text-white md:rounded-3xl md:p-[26px]",
         className,
       )}
       style={{ backgroundImage: sectionGradient(section) }}

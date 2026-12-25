@@ -25,6 +25,24 @@ class ActionPreconditionError(ValueError):
     """
 
 
+class RetryableFetchError(Exception):
+    """Raised by an agent's own fetch step for a transient failure — a
+    rate limit, timeout or network blip worth retrying once, later, not
+    evidence the agent itself is broken (see docs/agents/meteo.md "Limits
+    and failure handling"). `run_agent` (app.agents.core.runner) tags the
+    failed run as `retryable`, with `retry_after_seconds` when the
+    failure carried one (an HTTP `Retry-After` header) — `None` means "use
+    the schedule's own default delay" (`retry_minutes`, see
+    `app.agents.core.scheduler.is_due`). Centinela's playbook
+    (`app.agents.centinela.playbooks`) treats a `retryable` failure
+    differently from an ordinary one.
+    """
+
+    def __init__(self, message: str, *, retry_after_seconds: float | None = None):
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
 def public_error_message(error: BaseException) -> str:
     if isinstance(error, ActionPreconditionError):
         return str(error)[:MAX_ERROR_LENGTH]

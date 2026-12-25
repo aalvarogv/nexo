@@ -23,6 +23,13 @@ class AgentHealth:
     agent: Agent
     last_success_at: datetime | None
     stalled: bool
+    # When `agent` was last due, or `None` if there's nothing to expect
+    # (no schedule, or `stalled` is False because it isn't stalled at
+    # all) — exposed so a caller can apply its own, longer threshold on
+    # top of "stalled" for a specific purpose (Centinela's own
+    # `notify_after_minutes`, see docs/agents/centinela.md) without
+    # recomputing `most_recent_due_at` itself.
+    due_at: datetime | None = None
 
 
 def last_successful_schedule_run(session: Session, agent: Agent) -> AgentRun | None:
@@ -71,4 +78,6 @@ def check_agent_health(
     )
     stalled = not succeeded_since_due and now - due_at >= grace
 
-    return AgentHealth(agent=agent, last_success_at=last_success_at, stalled=stalled)
+    return AgentHealth(
+        agent=agent, last_success_at=last_success_at, stalled=stalled, due_at=due_at
+    )

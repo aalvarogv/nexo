@@ -2,21 +2,28 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, delete, select
 
 from app.agents.core.runner import run_agent
 from app.agents.meteo import client
-from app.agents.models import Agent, AgentRunStep
+from app.agents.models import Agent, AgentRun, AgentRunStep
 from tests.utils.open_meteo import RAW_FORECAST
 
 
 @pytest.fixture
 def meteo_agent(db: Session) -> Agent:
     # Seeded once per test session by init_db (app.agents.core.seed);
-    # reset its status so tests don't depend on run order.
+    # reset its status so tests don't depend on run order. Meteo's own
+    # schedule now opts "manual" into its cooldown too
+    # (`manual_respects_cooldown`, see docs/agents/meteo.md) — a leftover
+    # run from another test in this session-scoped, unrolled-back `db`
+    # (ADR 0014) would otherwise make a later manual run here raise
+    # `AgentCooldownError`, the same leak `tests/agents/test_api.py`'s own
+    # `_meteo_agent` already guards against.
     agent = db.exec(select(Agent).where(Agent.slug == "meteo")).one()
     agent.status = "idle"
     db.add(agent)
+    db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))
     db.commit()
     db.refresh(agent)
     return agent
@@ -54,14 +61,12 @@ def test_run_meteo_succeeds_and_stores_snapshot(
 def test_run_meteo_fails_when_network_is_unavailable(
     db: Session, meteo_agent: Agent
 ) -> None:
-    with (
-        patch.object(client, "_request", side_effect=httpx.HTTPError("boom")),
-        patch("app.agents.meteo.client.time.sleep"),
-    ):
+    with patch.object(client, "_request", side_effect=httpx.HTTPError("boom")):
         run = run_agent(db, meteo_agent, trigger="manual")
 
     assert run.status == "failed"
-    assert run.error == "boom"
+    assert run.error == "Open-Meteo request failed: boom"
+    assert run.retryable is True
 
     db.refresh(meteo_agent)
     assert meteo_agent.status == "error"

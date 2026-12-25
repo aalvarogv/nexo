@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -10,6 +10,7 @@ from app.agents.centinela.playbooks import (
     PlaybookAction,
     consecutive_failures,
     decide_playbook_action,
+    last_run_was_transient_failure,
     retrigger_proposed_today,
 )
 from app.agents.core.errors import ActionPreconditionError
@@ -97,6 +98,23 @@ def _execute_reenable(
     session.add(target)
 
 
+def _worth_notifying(scanned_agent: Agent, health: AgentHealth, now: datetime) -> bool:
+    """Whether a stalled agent belongs in "Notify stalled agents", not just
+    in the report's own `stalled` list (`health.stalled` already gates
+    both). An agent's own `config["notify_after_minutes"]` raises that bar
+    further — Meteo sets it to 12h, since a 429 or network blip is
+    transient, not evidence it's actually stuck (docs/agents/centinela.md,
+    docs/agents/meteo.md). Agents that don't set it notify as soon as
+    they're stalled, unchanged.
+    """
+    notify_after = scanned_agent.config.get("notify_after_minutes")
+    if notify_after is None:
+        return True
+    return health.due_at is not None and now - health.due_at >= timedelta(
+        minutes=notify_after
+    )
+
+
 def _build_scenario(
     session: Any,
     agent: Agent,
@@ -119,6 +137,7 @@ def _build_scenario(
         paused_by_centinela=paused_by_centinela,
         hours_since_paused=hours_since_paused,
         retriggered_today=retrigger_proposed_today(session, agent, scanned_agent, now),
+        transient_failure=last_run_was_transient_failure(session, scanned_agent),
     )
 
 
@@ -210,6 +229,7 @@ def run_centinela(
 
     checked: list[dict[str, Any]] = []
     stalled: list[dict[str, Any]] = []
+    notify_worthy: list[dict[str, Any]] = []
     playbook_actions: list[dict[str, Any]] = []
 
     for scanned_agent in agents:
@@ -229,6 +249,8 @@ def run_centinela(
         checked.append(entry)
         if health.stalled:
             stalled.append(entry)
+            if _worth_notifying(scanned_agent, health, now):
+                notify_worthy.append(entry)
 
         scenario = _build_scenario(session, agent, scanned_agent, health, now)
         action = decide_playbook_action(scenario)
@@ -287,9 +309,9 @@ def run_centinela(
         output = report_gate.execute(lambda: report)
         step.detail = f"{len(stalled)} of {len(checked)} scheduled agents stalled"
 
-    if stalled:
+    if notify_worthy:
         with step_logger.step("Notify stalled agents") as step:
-            names = ", ".join(entry["name"] for entry in stalled)
+            names = ", ".join(entry["name"] for entry in notify_worthy)
             notify_gate = propose_action(
                 session,
                 agent,
@@ -298,7 +320,7 @@ def run_centinela(
                 f"Gone quiet: {names}",
             )
             notify_gate.execute(lambda: None)
-            step.detail = f"Notified about {len(stalled)} stalled agent(s)"
+            step.detail = f"Notified about {len(notify_worthy)} stalled agent(s)"
 
     if (
         worker_health.offline

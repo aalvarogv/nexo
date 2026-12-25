@@ -34,6 +34,14 @@ class HealthScenario:
     paused_by_centinela: bool
     hours_since_paused: float | None
     retriggered_today: bool
+    # Whether the agent's most recent failed run was a transient error —
+    # a rate limit, timeout or network blip (`AgentRun.retryable`, see
+    # app.agents.core.errors.RetryableFetchError) — rather than evidence
+    # it's actually broken. Retriggering it won't help if the cause is
+    # still there, and re-triggering it is itself part of what can draw a
+    # 429 in the first place, so this is excluded from `retrigger_schedule`
+    # below; see docs/agents/meteo.md "Limits and failure handling".
+    transient_failure: bool = False
 
 
 def decide_playbook_action(scenario: HealthScenario) -> PlaybookAction:
@@ -48,7 +56,10 @@ def decide_playbook_action(scenario: HealthScenario) -> PlaybookAction:
     (`retriggered_today`): past that, a still-stalled agent falls
     through to `"none"` and relies on Centinela's own per-run "Notify
     stalled agents" step (always sent while `stalled` is true) rather
-    than retrying indefinitely.
+    than retrying indefinitely. It's also skipped for a `transient_failure`
+    — the agent's own schedule already retries once (`retry_minutes`),
+    so Centinela retriggering it too would just be another attempt
+    against the same rate limit or outage.
     """
     if scenario.status == "paused":
         if (
@@ -60,7 +71,11 @@ def decide_playbook_action(scenario: HealthScenario) -> PlaybookAction:
         return "none"
     if scenario.consecutive_failures >= CONSECUTIVE_FAILURES_THRESHOLD:
         return "circuit_breaker_pause"
-    if scenario.stalled and not scenario.retriggered_today:
+    if (
+        scenario.stalled
+        and not scenario.retriggered_today
+        and not scenario.transient_failure
+    ):
         return "retrigger_schedule"
     return "none"
 
@@ -83,6 +98,22 @@ def consecutive_failures(session: Session, agent: Agent) -> int:
             break
         count += 1
     return count
+
+
+def last_run_was_transient_failure(session: Session, agent: Agent) -> bool:
+    """Whether `agent`'s most recent finished run failed with a transient
+    error (`AgentRun.retryable`) — see `HealthScenario.transient_failure`.
+    """
+    last_run = session.exec(
+        select(AgentRun)
+        .where(
+            col(AgentRun.agent_id) == agent.id,
+            col(AgentRun.status).in_(("succeeded", "failed")),
+        )
+        .order_by(col(AgentRun.started_at).desc())
+        .limit(1)
+    ).first()
+    return last_run is not None and last_run.status == "failed" and last_run.retryable
 
 
 def retrigger_proposed_today(

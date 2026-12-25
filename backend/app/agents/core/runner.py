@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import update
 from sqlmodel import Session, col, select
 
+from app.agents.core.errors import RetryableFetchError
 from app.agents.core.registry import get_agent_handler
 from app.agents.models import Agent, AgentRun, AgentRunStep
 from app.models import get_datetime_utc
@@ -155,7 +156,19 @@ def run_agent(
 
     _reclaim_orphaned_run(session, agent, now)
 
-    if trigger in ("schedule", "event") and in_cooldown(session, agent, now):
+    # `manual` bypasses the cooldown by default (ADR 0003: "Run now"
+    # should never silently no-op for the owner) — except for an agent
+    # whose own schedule opts in with `manual_respects_cooldown` (Meteo,
+    # see docs/agents/meteo.md), because there the cooldown is protecting
+    # a shared external rate limit from the owner's own clicking, not
+    # just guarding against duplicate automatic triggers.
+    automatic_trigger = trigger in ("schedule", "event")
+    manual_respects_cooldown = trigger == "manual" and bool(
+        (agent.schedule or {}).get("manual_respects_cooldown")
+    )
+    if (automatic_trigger or manual_respects_cooldown) and in_cooldown(
+        session, agent, now
+    ):
         raise AgentCooldownError(f"agent '{agent.slug}' is in its post-run cooldown")
 
     if not _claim_agent(session, agent):
@@ -177,6 +190,9 @@ def run_agent(
         run.error = str(exc)[:255]
         run.finished_at = get_datetime_utc()
         agent.status = "error"
+        if isinstance(exc, RetryableFetchError):
+            run.retryable = True
+            run.retry_after_seconds = exc.retry_after_seconds
     else:
         run.status = "succeeded"
         run.summary = result.summary

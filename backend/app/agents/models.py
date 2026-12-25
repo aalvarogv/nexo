@@ -61,6 +61,14 @@ class AgentRun(SQLModel, table=True):
     error: str | None = Field(default=None, max_length=255)
     summary: str | None = Field(default=None, max_length=255)
     output: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    # Set only when the failure is `RetryableFetchError` (see
+    # app.agents.core.errors) — a transient condition (rate limit,
+    # timeout, network), not a bug. `retry_after_seconds` is the failed
+    # request's own `Retry-After` hint, when it had one; `is_due`
+    # (app.agents.core.scheduler) and Centinela's playbook
+    # (app.agents.centinela.playbooks) both read these.
+    retryable: bool = Field(default=False)
+    retry_after_seconds: float | None = Field(default=None)
 
     agent: Agent | None = Relationship(back_populates="runs")
     steps: list[AgentRunStep] = Relationship(

@@ -9,7 +9,7 @@ import { AxiosError } from "axios"
 import { StrictMode } from "react"
 import ReactDOM from "react-dom/client"
 import { client } from "./client/client.gen"
-import { ThemeProvider } from "./components/theme-provider"
+import { THEME_STORAGE_KEY, ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
@@ -44,12 +44,15 @@ declare module "@tanstack/react-router" {
   }
 }
 
+// The new rd-* design tokens have no dark palette yet (Backlog), so the theme
+// toggle is hidden and the app is light-only. With no toggle there is no way
+// to escape a "dark"/"system" value stored before this redesign, so any such
+// leftover preference is cleared here rather than honoured.
+localStorage.removeItem(THEME_STORAGE_KEY)
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {/* "light": the new rd-* design tokens have no dark palette yet (Backlog), and the
-        theme toggle is hidden until one exists, so there's no way to escape a dark
-        default once set. */}
-    <ThemeProvider defaultTheme="light" storageKey="vite-ui-theme">
+    <ThemeProvider defaultTheme="light" storageKey={THEME_STORAGE_KEY}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
         <Toaster richColors closeButton />

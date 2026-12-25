@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session, col, delete, select
 
 from app.agents.core.messaging import publish_message
 from app.agents.core.registry import AgentRunResult, register_agent
@@ -22,6 +22,14 @@ def _meteo_agent(db: Session) -> Agent:
     agent.status = "idle"
     agent.mode = "live"
     db.add(agent)
+    # `db` is session-scoped and shared across the whole test run (ADR
+    # 0014), so another file's own real run against this same "meteo" row
+    # (e.g. Centinela's retrigger tests, `tests/agents/centinela/test_agent.py`)
+    # would otherwise leak in here — in particular as a successful
+    # `trigger="schedule"` run, which made `test_trigger_due_runs_when_due`
+    # below order-dependent: `last_successful_schedule_run` found it and
+    # read today's real occurrence as already handled.
+    db.execute(delete(AgentRun).where(col(AgentRun.agent_id) == agent.id))
     db.commit()
     db.refresh(agent)
     return agent

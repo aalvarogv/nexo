@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
 import useCustomToast from "@/hooks/useCustomToast"
 import { getTasksQueryOptions } from "@/hooks/useTasks"
+import { toLocalIsoDate } from "@/lib/planGroups"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
@@ -61,7 +62,7 @@ function PlanRow({ task }: { task: TaskPublic }) {
 
 function PlanCardContent() {
   const { data: tasks } = useSuspenseQuery(getTasksQueryOptions())
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = toLocalIsoDate(new Date())
   const dueTasks = tasks.data
     .filter((task) => onTodaysPlan(task, todayIso))
     .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""))

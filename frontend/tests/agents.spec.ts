@@ -40,14 +40,15 @@ function seedMeteoNotification(page: Page): Promise<{ title: string }> {
     .then(() => ({ title }))
 }
 
-test("shows Meteo under Environment on the Agents overview page", async ({
+test("shows Meteo with its department on the Agents control room", async ({
   page,
 }) => {
   await seedMeteoRun(page)
 
   await page.goto("/agents")
-  await expect(page.getByRole("heading", { name: "Environment" })).toBeVisible()
-  await expect(page.getByRole("link", { name: /Meteo/ })).toBeVisible()
+  const meteoRow = page.getByTestId("agent-row").filter({ hasText: "Meteo" })
+  await expect(meteoRow).toBeVisible()
+  await expect(meteoRow.getByText("Environment")).toBeVisible()
 })
 
 test("opens an agent's detail page and shows its run history", async ({
@@ -56,7 +57,7 @@ test("opens an agent's detail page and shows its run history", async ({
   const { run_id } = await seedMeteoRun(page)
 
   await page.goto("/agents")
-  await page.getByRole("link", { name: /Meteo/ }).click()
+  await page.getByTestId("agent-row").filter({ hasText: "Meteo" }).click()
   await expect(page).toHaveURL(/\/agents\/.+/)
   await expect(page.getByRole("heading", { name: "Meteo" })).toBeVisible()
 

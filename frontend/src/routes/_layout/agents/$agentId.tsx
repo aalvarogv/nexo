@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useDeveloperMode } from "@/hooks/useDeveloperMode"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -51,6 +52,7 @@ function runDetailQueryOptions(runId: string) {
 }
 
 function RunStepsList({ run }: { run: AgentRunWithSteps }) {
+  const { enabled: developerMode } = useDeveloperMode()
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -95,7 +97,7 @@ function RunStepsList({ run }: { run: AgentRunWithSteps }) {
           </ul>
         </div>
       )}
-      {run.output && (
+      {developerMode && run.output && (
         <div>
           <h3 className="text-sm font-medium text-muted-foreground">Output</h3>
           <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
@@ -116,6 +118,7 @@ function AgentControls({ agentId }: { agentId: string }) {
   const queryClient = useQueryClient()
   const { data: agent } = useSuspenseQuery(agentQueryOptions(agentId))
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const { enabled: developerMode } = useDeveloperMode()
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["agents", agentId] })
@@ -180,16 +183,18 @@ function AgentControls({ agentId }: { agentId: string }) {
       >
         {agent.status === "paused" ? "Resume" : "Pause"}
       </LoadingButton>
-      <LoadingButton
-        size="sm"
-        variant="outline"
-        loading={toggleMode.isPending}
-        onClick={() =>
-          toggleMode.mutate(agent.mode === "live" ? "dry_run" : "live")
-        }
-      >
-        Switch to {agent.mode === "live" ? "dry run" : "live"}
-      </LoadingButton>
+      {developerMode && (
+        <LoadingButton
+          size="sm"
+          variant="outline"
+          loading={toggleMode.isPending}
+          onClick={() =>
+            toggleMode.mutate(agent.mode === "live" ? "dry_run" : "live")
+          }
+        >
+          Switch to {agent.mode === "live" ? "dry run" : "live"}
+        </LoadingButton>
+      )}
     </div>
   )
 }
@@ -211,6 +216,7 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
   const { data: agent } = useSuspenseQuery(agentQueryOptions(agentId))
   const { data: runs } = useSuspenseQuery(agentRunsQueryOptions(agentId))
   const [selectedRunId, setSelectedRunId] = useState(runs.data[0]?.id)
+  const { enabled: developerMode } = useDeveloperMode()
 
   return (
     <div className="flex flex-col gap-6">
@@ -296,20 +302,22 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
         </div>
       </div>
 
-      <div>
-        <h2 className="text-sm font-medium text-muted-foreground">Config</h2>
-        <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
-          {JSON.stringify(
-            {
-              schedule: agent.schedule,
-              config: agent.config,
-              autonomy: agent.autonomy,
-            },
-            null,
-            2,
-          )}
-        </pre>
-      </div>
+      {developerMode && (
+        <div>
+          <h2 className="text-sm font-medium text-muted-foreground">Config</h2>
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+            {JSON.stringify(
+              {
+                schedule: agent.schedule,
+                config: agent.config,
+                autonomy: agent.autonomy,
+              },
+              null,
+              2,
+            )}
+          </pre>
+        </div>
+      )}
     </div>
   )
 }

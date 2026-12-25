@@ -687,6 +687,15 @@ class MailMessagesPublic(SQLModel):
     count: int
 
 
+class MailStatsPublic(SQLModel):
+    """Counts for the Inbox screen's "by category" panel and hero subtext
+    — grouped aggregates only, never a second way to list messages."""
+
+    total: int
+    by_category: dict[str, int]
+    routed: dict[str, int]
+
+
 class AgentRunWithSteps(AgentRunPublic):
     steps: list[AgentRunStepPublic]
     proposed_actions: list[ProposedActionPublic]
@@ -726,6 +735,21 @@ class AgentOverviewPublic(AgentPublic):
 class AgentsOverviewPublic(SQLModel):
     data: list[AgentOverviewPublic]
     count: int
+
+
+class AgentHandoffPublic(SQLModel):
+    """One (from, to, event type) pair of agent-to-agent messages, counted
+    over a trailing window — individual AgentMessage rows stay internal
+    (ADR 0009), only this grouped, read-only summary is exposed."""
+
+    from_agent: str
+    to_agent: str
+    event_type: str
+    count: int
+
+
+class AgentHandoffsPublic(SQLModel):
+    data: list[AgentHandoffPublic]
 
 
 class NotificationPublic(SQLModel):

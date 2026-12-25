@@ -1,10 +1,18 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Suspense } from "react"
 
 import { AgentsService } from "@/client"
-import { AgentCard, AgentCardSkeleton } from "@/components/Agents/AgentCard"
+import { AgentPreview } from "@/components/Agents/AgentPreview"
+import { AgentRow } from "@/components/Agents/AgentRow"
+import { ControlRoomHero } from "@/components/Agents/ControlRoomHero"
+import { HandoffsRow } from "@/components/Agents/HandoffsRow"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
+import { Skeleton } from "@/components/ui/skeleton"
+import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
+import { isAgentHealthy } from "@/lib/agentHealth"
+
+const RUN_HISTORY_LIMIT = 7
 
 function agentsOverviewQueryOptions() {
   return {
@@ -20,49 +28,83 @@ function departmentsQueryOptions() {
   }
 }
 
-function AgentsOverviewContent() {
+function handoffsQueryOptions() {
+  return {
+    queryKey: ["agents", "handoffs"],
+    queryFn: async () => (await AgentsService.readAgentHandoffs()).data,
+  }
+}
+
+function agentRunsQueryOptions(agentId: string) {
+  return {
+    queryKey: ["agents", agentId, "runs", RUN_HISTORY_LIMIT],
+    queryFn: async () =>
+      (
+        await AgentsService.readAgentRuns({
+          path: { agent_id: agentId },
+          query: { limit: RUN_HISTORY_LIMIT },
+        })
+      ).data.data,
+  }
+}
+
+function ControlRoomContent() {
   const { data: overview } = useSuspenseQuery(agentsOverviewQueryOptions())
   const { data: departments } = useSuspenseQuery(departmentsQueryOptions())
+  const { data: handoffs } = useSuspenseQuery(handoffsQueryOptions())
+  const runsByAgent = useSuspenseQueries({
+    queries: overview.data.map((agent) => agentRunsQueryOptions(agent.id)),
+    combine: (results) => results.map((r) => r.data),
+  })
 
-  const agentsByDepartment = departments.data
-    .map((department) => ({
-      department,
-      agents: overview.data.filter((a) => a.department_id === department.id),
-    }))
-    .filter(({ agents }) => agents.length > 0)
-
-  if (agentsByDepartment.length === 0) {
+  if (overview.data.length === 0) {
     return <p className="text-muted-foreground">No agents yet.</p>
   }
 
+  const departmentName = (id: string) =>
+    departments.data.find((d) => d.id === id)?.name ?? "—"
+
+  // The agent most worth a quick look right now: a failed one first, else
+  // one that's actively running, else just the first in the list.
+  const previewAgent =
+    overview.data.find((a) => !isAgentHealthy(a)) ??
+    overview.data.find((a) => a.status === "running") ??
+    overview.data[0]
+  const previewIndex = overview.data.findIndex((a) => a.id === previewAgent.id)
+
   return (
-    <div className="flex flex-col gap-8">
-      {agentsByDepartment.map(({ department, agents }) => (
-        <div key={department.id} className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold tracking-tight">
-            {department.name}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {agents.map((agent) => (
-              <AgentCard
-                key={agent.id}
-                agent={agent}
-                departmentColour={department.colour}
-              />
-            ))}
-          </div>
+    <div className="flex flex-col gap-5">
+      <ControlRoomHero agents={overview.data} />
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <SurfaceCard className="flex-1 gap-0">
+          <SurfaceCardHeader title="Agents" />
+          {overview.data.map((agent, i) => (
+            <AgentRow
+              key={agent.id}
+              agent={agent}
+              departmentName={departmentName(agent.department_id)}
+              runs={runsByAgent[i]}
+            />
+          ))}
+          <HandoffsRow handoffs={handoffs.data} />
+        </SurfaceCard>
+        <div className="lg:w-[340px] lg:flex-none">
+          <AgentPreview
+            agent={previewAgent}
+            departmentName={departmentName(previewAgent.department_id)}
+            mostRecentRun={runsByAgent[previewIndex]?.[0]}
+          />
         </div>
-      ))}
+      </div>
     </div>
   )
 }
 
-function AgentsOverviewFallback() {
+function ControlRoomFallback() {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {["a", "b", "c"].map((key) => (
-        <AgentCardSkeleton key={key} />
-      ))}
+    <div className="flex flex-col gap-5">
+      <Skeleton className="min-h-[220px] rounded-3xl" />
+      <Skeleton className="h-96 rounded-3xl" />
     </div>
   )
 }
@@ -74,7 +116,7 @@ function AgentsOverview() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
           <p className="text-muted-foreground">
-            Your personal agents, grouped by department
+            Status, recent runs and hand-offs between your agents
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -93,8 +135,8 @@ function AgentsOverview() {
         </div>
       </div>
       <QueryErrorCard>
-        <Suspense fallback={<AgentsOverviewFallback />}>
-          <AgentsOverviewContent />
+        <Suspense fallback={<ControlRoomFallback />}>
+          <ControlRoomContent />
         </Suspense>
       </QueryErrorCard>
     </div>

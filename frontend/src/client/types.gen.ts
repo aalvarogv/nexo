@@ -5,6 +5,42 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentHandoffPublic
+ *
+ * One (from, to, event type) pair of agent-to-agent messages, counted
+ * over a trailing window — individual AgentMessage rows stay internal
+ * (ADR 0009), only this grouped, read-only summary is exposed.
+ */
+export type AgentHandoffPublic = {
+    /**
+     * From Agent
+     */
+    from_agent: string;
+    /**
+     * To Agent
+     */
+    to_agent: string;
+    /**
+     * Event Type
+     */
+    event_type: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * AgentHandoffsPublic
+ */
+export type AgentHandoffsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AgentHandoffPublic>;
+};
+
+/**
  * AgentOverviewPublic
  */
 export type AgentOverviewPublic = {
@@ -1768,6 +1804,31 @@ export type MailMessagesPublic = {
 };
 
 /**
+ * MailStatsPublic
+ *
+ * Counts for the Inbox screen's "by category" panel and hero subtext
+ * — grouped aggregates only, never a second way to list messages.
+ */
+export type MailStatsPublic = {
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * By Category
+     */
+    by_category: {
+        [key: string]: number;
+    };
+    /**
+     * Routed
+     */
+    routed: {
+        [key: string]: number;
+    };
+};
+
+/**
  * Message
  */
 export type Message = {
@@ -3398,6 +3459,22 @@ export type agentsReadMailResponses = {
 
 export type agentsReadMailResponse = agentsReadMailResponses[keyof agentsReadMailResponses];
 
+export type agentsReadMailStatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/stats';
+};
+
+export type agentsReadMailStatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailStatsPublic;
+};
+
+export type agentsReadMailStatsResponse = agentsReadMailStatsResponses[keyof agentsReadMailStatsResponses];
+
 export type agentsReadMailMessageData = {
     body?: never;
     path: {
@@ -4251,6 +4328,22 @@ export type agentsReadAgentsOverviewResponses = {
 };
 
 export type agentsReadAgentsOverviewResponse = agentsReadAgentsOverviewResponses[keyof agentsReadAgentsOverviewResponses];
+
+export type agentsReadAgentHandoffsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/handoffs';
+};
+
+export type agentsReadAgentHandoffsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentHandoffsPublic;
+};
+
+export type agentsReadAgentHandoffsResponse = agentsReadAgentHandoffsResponses[keyof agentsReadAgentHandoffsResponses];
 
 export type agentsReadNotificationsData = {
     body?: never;

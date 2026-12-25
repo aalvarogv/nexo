@@ -18,6 +18,7 @@ from app.agents.models import (
     MailMessage,
     MailMessagePublic,
     MailMessagesPublic,
+    MailStatsPublic,
 )
 from app.agents.pat.agent import run_pat_with_batch
 from app.agents.pat.drafts import approved_drafts, finish_draft
@@ -26,6 +27,7 @@ from app.agents.pat.store import (
     MAX_INGEST_BATCH,
     Category,
     MailIngestBatch,
+    build_mail_stats,
     important_senders_for,
     stored_in_last_day,
 )
@@ -60,6 +62,14 @@ def read_mail(
     ).all()
     data = [MailMessagePublic.model_validate(r) for r in rows]
     return MailMessagesPublic(data=data, count=count)
+
+
+@router.get("/mail/stats", response_model=MailStatsPublic)
+def read_mail_stats(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """Grouped counts for the Inbox screen's "by category" panel and hero
+    subtext — placed before /mail/{mail_id} so "stats" isn't read as an id.
+    """
+    return build_mail_stats(session)
 
 
 @router.get("/mail/{mail_id}", response_model=MailMessagePublic)

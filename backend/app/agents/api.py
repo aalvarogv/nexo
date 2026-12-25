@@ -15,6 +15,7 @@ from app.agents.core.approvals import (
     expire_pending_approvals,
     list_approvals,
 )
+from app.agents.core.handoffs import build_recent_handoffs
 from app.agents.core.llm import (
     LLM_JOB_LEASE_MINUTES,
     claim_next_llm_job,
@@ -35,6 +36,7 @@ from app.agents.core.stats import build_agent_stats, period_start
 from app.agents.meteo.schemas import MeteoForecastPublic
 from app.agents.models import (
     Agent,
+    AgentHandoffsPublic,
     AgentPublic,
     AgentRefreshResult,
     AgentRun,
@@ -97,6 +99,13 @@ def read_agents_overview(session: SessionDep, _current_user: CurrentUser) -> Any
     agents = session.exec(select(Agent).order_by(col(Agent.name))).all()
     data = [build_overview(session, agent) for agent in agents]
     return AgentsOverviewPublic(data=data, count=len(data))
+
+
+@router.get("/handoffs", response_model=AgentHandoffsPublic)
+def read_agent_handoffs(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """Agent-to-agent hand-offs in the last 24 hours, grouped and counted,
+    for the Agents control room."""
+    return AgentHandoffsPublic(data=build_recent_handoffs(session))
 
 
 # Registered before /{agent_id}: FastAPI matches path segments as plain

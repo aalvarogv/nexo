@@ -16,23 +16,20 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
 import { formatRelativeTime } from "@/lib/format"
+import {
+  asStrings,
+  draftLabel,
+  MAIL_CATEGORIES,
+  type MailCategory,
+  reviewLabel,
+  routeLabel,
+} from "@/lib/mailCategory"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
-// See docs/design/ui-guidelines.md "Mail list". Category colours reuse the
-// domain tokens of the area each category feeds; the badge always carries
-// the category name as text, never colour alone.
-export const MAIL_CATEGORIES = [
-  "important",
-  "admin",
-  "promotions",
-  "jobs",
-  "scheduling",
-  "travel",
-  "other",
-] as const
-
-type MailCategory = (typeof MAIL_CATEGORIES)[number]
+// Category colours reuse the domain tokens of the area each category
+// feeds; the badge always carries the category name as text, never
+// colour alone.
 
 const categoryClasses: Record<MailCategory, string> = {
   important: "border-domain-mail text-domain-mail",
@@ -44,55 +41,10 @@ const categoryClasses: Record<MailCategory, string> = {
   other: "border-domain-system text-domain-system",
 }
 
-const CONFIDENCE_THRESHOLD = 0.8
 const PAGE_SIZE = 50
 
 export function categoryClass(category: string): string {
   return categoryClasses[category as MailCategory] ?? categoryClasses.other
-}
-
-// What the owner needs to know about how a message was classified, or
-// null when the deterministic rules were confident (nothing to flag).
-export function reviewLabel(
-  message: Pick<MailMessagePublic, "llm_status" | "confidence">,
-): string | null {
-  if (message.llm_status === "done") return "Reviewed by local model"
-  if (message.confidence >= CONFIDENCE_THRESHOLD) return null
-  if (message.llm_status === "failed") return "Low confidence · model failed"
-  return "Low confidence · no model review"
-}
-
-// `extracted` is a free-form JSON column: narrow it instead of trusting it,
-// and drop duplicates so values can serve as keys.
-export function asStrings(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((x): x is string => typeof x === "string"))]
-}
-
-// Routing targets are data only for now (docs/agents/pat.md): the badge
-// says who the mail is for, not that it was sent anywhere.
-const AGENT_NAMES: Record<string, string> = {
-  florentino: "Florentino",
-  casio: "Casio",
-}
-
-export function routeLabel(routedTo: string | null | undefined): string | null {
-  if (!routedTo) return null
-  return `For ${AGENT_NAMES[routedTo] ?? routedTo}`
-}
-
-const DRAFT_LABELS: Record<string, string> = {
-  pending: "Draft waiting for approval",
-  approved: "Draft approved · not in Gmail yet",
-  saved: "Draft saved in Gmail",
-  rejected: "Draft rejected",
-  expired: "Draft expired",
-  failed: "Draft not saved",
-}
-
-export function draftLabel(status: string | null | undefined): string | null {
-  if (!status) return null
-  return DRAFT_LABELS[status] ?? `Draft ${status}`
 }
 
 function DraftBadge({ message }: { message: MailMessagePublic }) {

@@ -666,6 +666,14 @@ class LlmJobCompletion(SQLModel):
     error: str | None = None
 
 
+# What a screen whose content depends on a private LLM job (Florentino's
+# cover letter, Mourinho's content plan) shows instead of looking empty or
+# stuck — see app.agents.core.llm.check_local_worker_health.
+class LocalWorkerStatusPublic(SQLModel):
+    pending_since: datetime | None
+    offline: bool
+
+
 class MailMessagePublic(SQLModel):
     id: uuid.UUID
     sender: str

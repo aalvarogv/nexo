@@ -15,7 +15,7 @@ from app.agents.centinela.playbooks import (
 from app.agents.core.errors import ActionPreconditionError
 from app.agents.core.executors import register_action_executor
 from app.agents.core.health import AgentHealth, check_agent_health
-from app.agents.core.llm import request_completion
+from app.agents.core.llm import check_local_worker_health, request_completion
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.rules import propose_action
 from app.agents.core.runner import StepLogger, run_agent
@@ -31,6 +31,7 @@ NOTIFY_STALLED_AGENTS = "notify_stalled_agents"
 RETRIGGER_SCHEDULE = "retrigger_schedule"
 CIRCUIT_BREAKER_PAUSE = "circuit_breaker_pause"
 PROPOSE_REENABLE = "propose_reenable"
+NOTIFY_LOCAL_WORKER_OFFLINE = "notify_local_worker_offline"
 
 PAUSED_BY_CENTINELA_KEY = "paused_by_centinela"
 PAUSED_BY_CENTINELA_AT_KEY = "paused_by_centinela_at"
@@ -227,12 +228,28 @@ def run_centinela(
                 }
             )
 
+    with step_logger.step("Check local worker") as step:
+        worker_health = check_local_worker_health(session, now)
+        step.detail = (
+            f"Pending since {worker_health.pending_since.isoformat()}"
+            if worker_health.pending_since
+            else "Nothing pending"
+        )
+
     with step_logger.step("Save health report") as step:
         report = {
             "checked_at": now.isoformat(),
             "checked": checked,
             "stalled": stalled,
             "playbook_actions": playbook_actions,
+            "local_worker": {
+                "pending_since": (
+                    worker_health.pending_since.isoformat()
+                    if worker_health.pending_since
+                    else None
+                ),
+                "offline": worker_health.offline,
+            },
         }
         report_gate = propose_action(
             session,
@@ -256,6 +273,19 @@ def run_centinela(
             )
             notify_gate.execute(lambda: None)
             step.detail = f"Notified about {len(stalled)} stalled agent(s)"
+
+    if worker_health.offline and worker_health.pending_since:
+        with step_logger.step("Notify local worker offline") as step:
+            since = worker_health.pending_since.strftime("%H:%M UTC")
+            notify_gate = propose_action(
+                session,
+                agent,
+                run,
+                NOTIFY_LOCAL_WORKER_OFFLINE,
+                f"Local worker offline: a private job has waited since {since}",
+            )
+            notify_gate.execute(lambda: None)
+            step.detail = f"Notified: local worker offline since {since}"
 
     summary = (
         f"{len(stalled)} of {len(checked)} scheduled agents stalled"

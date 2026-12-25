@@ -90,7 +90,7 @@ There is no apply, submit or send action, not even a denied one. Tracking an off
 ## 2. Display in Nexo
 - **Agent page** (`/agents/florentino`): **Offers** (filter by new · shortlisted · discarded · tracked; Track / Shortlist / Discard), **Your requirements** (the profile form), **CV** (paste, load a `.txt`/`.md`, or upload a PDF — then only its size and date are shown).
 - **Applications** (`/applications`, in the sidebar and the mobile "More" menu): status filters, company search, count and response rate, "Add application".
-- **Application detail:** status and notes, company brief with news (credited to the GDELT Project when that's the source), preparation pack (cover letter with a "drafting…" or "grounded in your CV" badge while/after the local model enriches it).
+- **Application detail:** status and notes, company brief with news (credited to the GDELT Project when that's the source), preparation pack (cover letter with a "drafting…" or "grounded in your CV" badge while/after the local model enriches it — or, once the pending job has waited past Centinela's threshold, "Waiting for your local worker since HH:MM" instead, see `app.agents.core.llm.check_local_worker_health`).
 - Patterns: `docs/design/ui-guidelines.md` "Applications and offers".
 
 ## 3. Evals

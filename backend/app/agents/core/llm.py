@@ -10,6 +10,7 @@ docs/decisions/0010-llm-provider-strategy.md.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -160,6 +161,46 @@ def reclaim_stale_llm_jobs(session: Session, now: datetime) -> None:
         update(LlmJob)
         .where(*stale, col(LlmJob.attempts) < LLM_JOB_MAX_ATTEMPTS - 1)
         .values(status="pending", claimed_at=None, attempts=col(LlmJob.attempts) + 1)
+    )
+
+
+# How long a job may sit "pending" (never even claimed once) before the
+# local worker counts as offline, not just slow — see check_local_worker_health.
+LOCAL_WORKER_OFFLINE_THRESHOLD = timedelta(hours=6)
+
+
+@dataclass
+class LocalWorkerHealth:
+    # The oldest still-"pending" job's `created_at`, or `None` if the
+    # queue is empty — set regardless of `offline`, so a caller can show
+    # "oldest pending: Nh" before it actually crosses the threshold too.
+    pending_since: datetime | None
+    offline: bool
+
+
+def check_local_worker_health(
+    session: Session,
+    now: datetime | None = None,
+    *,
+    threshold: timedelta = LOCAL_WORKER_OFFLINE_THRESHOLD,
+) -> LocalWorkerHealth:
+    """Whether the local Ollama worker looks offline: the oldest "pending"
+    `LlmJob` has waited longer than `threshold` without ever being
+    claimed. A job stuck "claimed" is a different, already-handled case
+    (`reclaim_stale_llm_jobs`'s own much shorter lease) — this is about
+    the worker not polling at all, not one slow or crashed job.
+    """
+    now = now or get_datetime_utc()
+    oldest_pending = session.exec(
+        select(LlmJob)
+        .where(col(LlmJob.status) == "pending")
+        .order_by(col(LlmJob.created_at))
+    ).first()
+    if oldest_pending is None:
+        return LocalWorkerHealth(pending_since=None, offline=False)
+    return LocalWorkerHealth(
+        pending_since=oldest_pending.created_at,
+        offline=now - oldest_pending.created_at >= threshold,
     )
 
 

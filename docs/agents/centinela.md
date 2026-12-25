@@ -37,8 +37,10 @@ An optional LLM diagnosis (`config["llm_diagnosis_enabled"]`, off by default) ca
 ### Steps (as logged in each run)
 1. Scan agents (every agent in the system).
 2. Playbook: `<agent name>` — one step per agent a playbook action was proposed for.
-3. Save health report (which agents were checked, which are stalled, which playbook actions were proposed and their outcome).
-4. Notify stalled agents — only logged when at least one agent is stalled.
+3. Check local worker (whether the oldest pending private `LlmJob` has waited past the offline threshold — `app.agents.core.llm.check_local_worker_health`, default 6 hours).
+4. Save health report (which agents were checked, which are stalled, which playbook actions were proposed and their outcome, plus the local worker's status).
+5. Notify stalled agents — only logged when at least one agent is stalled.
+6. Notify local worker offline — only logged once the oldest pending job has waited past the threshold.
 
 ### Actions and autonomy
 | Action | Level |
@@ -49,6 +51,7 @@ An optional LLM diagnosis (`config["llm_diagnosis_enabled"]`, off by default) ca
 | Retrigger schedule | 2 — act and notify |
 | Circuit-breaker pause | 2 — act and notify |
 | Propose re-enable | 3 — approval required |
+| Notify local worker offline | 2 — act and notify |
 | Anything else (changing another agent's config or schedule directly) | 4 — forbidden |
 
 Beyond this catalogue, Centinela never modifies another agent. The report
@@ -58,6 +61,7 @@ executions and notifications are gated by mode.
 ### Notifications
 - One combined notification per run, only when at least one agent is stalled, naming the stalled agents — same as v1.
 - One additional notification per playbook action Centinela actually executes (retrigger, circuit-break), named for the action and the target agent.
+- One notification once the local worker looks offline (the oldest pending private job has waited past the threshold), naming since when — the same signal `GET /agents/llm-jobs/status` exposes to Florentino's own cover-letter screen (`docs/agents/florentino.md` "Display in Nexo"). Mourinho's optional LLM rewrite has no "pending" UI state yet (off by default, its deterministic draft always shows immediately), so it doesn't consume this endpoint today.
 - All delivered through the same per-agent notification policy as any other agent (immediate vs. digest, quiet hours — see `app/agents/core/notifications.py`).
 
 ### Data and models

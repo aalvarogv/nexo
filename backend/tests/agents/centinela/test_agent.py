@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+from pydantic import BaseModel
 from sqlmodel import Session, col, delete, select
 
 from app.agents.centinela import agent as centinela_module
@@ -13,12 +14,18 @@ from app.agents.centinela.agent import (
     PROPOSE_REENABLE,
     _execute_reenable,
 )
+from app.agents.core.llm import complete_llm_job, enqueue_llm_job
 from app.agents.core.runner import run_agent
 from app.agents.meteo import client as meteo_client
 from app.agents.models import Agent, AgentRun, Approval, Notification, ProposedAction
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
 from tests.utils.open_meteo import RAW_FORECAST
+
+
+class _JobPayload(BaseModel):
+    action: str
+
 
 # Far enough back that `most_recent_due_at` always finds a past occurrence
 # regardless of the daily_at below.
@@ -180,6 +187,70 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
     stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
     assert healthy_agent.slug in checked_slugs
     assert healthy_agent.slug not in stalled_slugs
+
+
+def test_run_centinela_flags_and_notifies_about_an_offline_local_worker(
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frozen_now = freeze_centinela_now(monkeypatch)
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    job_run = AgentRun(agent_id=centinela_agent.id, trigger="manual")
+    db.add(job_run)
+    db.commit()
+    db.refresh(job_run)
+    job = enqueue_llm_job(db, centinela_agent, job_run, "prompt", _JobPayload)
+    job.created_at = frozen_now - timedelta(hours=7)
+    db.add(job)
+    db.commit()
+
+    try:
+        run = run_agent(db, centinela_agent, trigger="manual")
+
+        assert run.status == "succeeded"
+        assert run.output is not None
+        assert run.output["local_worker"]["offline"] is True
+        assert run.output["local_worker"]["pending_since"] is not None
+
+        notifications = db.exec(
+            select(Notification).where(Notification.run_id == run.id)
+        ).all()
+        assert any("worker" in n.body.lower() for n in notifications)
+    finally:
+        # `db` is session-scoped: never leave this backdated job "pending"
+        # for a later test file's own local-worker check to trip over.
+        complete_llm_job(db, job, result={"action": "pause"})
+
+
+def test_run_centinela_does_not_flag_a_recently_queued_job_as_offline(
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze_centinela_now(monkeypatch)
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    job_run = AgentRun(agent_id=centinela_agent.id, trigger="manual")
+    db.add(job_run)
+    db.commit()
+    db.refresh(job_run)
+    job = enqueue_llm_job(db, centinela_agent, job_run, "prompt", _JobPayload)
+
+    try:
+        run = run_agent(db, centinela_agent, trigger="manual")
+
+        assert run.status == "succeeded"
+        assert run.output is not None
+        assert run.output["local_worker"]["offline"] is False
+
+        notifications = db.exec(
+            select(Notification).where(Notification.run_id == run.id)
+        ).all()
+        assert not any("worker" in n.body.lower() for n in notifications)
+    finally:
+        complete_llm_job(db, job, result={"action": "pause"})
 
 
 def test_run_centinela_retriggers_a_stalled_registered_agent(

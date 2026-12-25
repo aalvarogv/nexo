@@ -1,11 +1,14 @@
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from app.agents.core.llm import claim_next_llm_job, request_completion
+from app.agents.core.llm import claim_next_llm_job, complete_llm_job, request_completion
 from app.agents.models import AgentRun, LlmJob
 from app.core.config import settings
+from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
 
 
@@ -129,3 +132,39 @@ def test_complete_an_unknown_job_returns_404(
         json={"result": None, "error": "boom"},
     )
     assert response.status_code == 404
+
+
+def test_local_worker_status_is_online_with_nothing_pending(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/llm-jobs/status",
+        headers=superuser_token_headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["offline"] is False
+    assert body["pending_since"] is None
+
+
+def test_local_worker_status_flags_a_long_pending_job_as_offline(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    job = _queue_a_job(db, prompt="an old one")
+    job.created_at = get_datetime_utc() - timedelta(hours=7)
+    db.add(job)
+    db.commit()
+
+    try:
+        response = client.get(
+            f"{settings.API_V1_STR}/agents/llm-jobs/status",
+            headers=superuser_token_headers,
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["offline"] is True
+        assert body["pending_since"] is not None
+    finally:
+        complete_llm_job(db, job, result={"action": "x"})

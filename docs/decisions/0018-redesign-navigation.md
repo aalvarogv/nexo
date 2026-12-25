@@ -1,6 +1,7 @@
 # ADR 0018 — Redesign navigation: pill nav, quick-action rail, bottom bar
 
 - **Status:** Accepted
+  Amended by ADR 0020 (point 1, the desktop quick-action rail, removed)
 - **Date:** 2026-12-24
 
 ## Context

@@ -152,7 +152,7 @@ def test_local_worker_status_flags_a_long_pending_job_as_offline(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
     job = _queue_a_job(db, prompt="an old one")
-    job.created_at = get_datetime_utc() - timedelta(hours=7)
+    job.created_at = get_datetime_utc() - timedelta(hours=19)  # past the default 18h
     db.add(job)
     db.commit()
 

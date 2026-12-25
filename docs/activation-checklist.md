@@ -141,9 +141,12 @@ least one job.
 
 **Undo:** stop the worker process (Ctrl-C). Nothing degrades beyond what
 already happens today: private jobs simply stay `pending` (their
-deterministic template keeps showing) until Centinela's 6-hour threshold
-flags it as offline and the cover-letter screen shows "Waiting for your
-local worker since HH:MM" instead of "Drafting…".
+deterministic template keeps showing) until Centinela's threshold
+(`LOCAL_WORKER_OFFLINE_HOURS`, default 18h) flags it as offline and the
+cover-letter screen shows "Waiting for your local worker since HH:MM"
+instead of "Drafting…". The same threshold also covers Pat's approved
+drafts waiting to be written to Gmail (step (e)) — either kind of
+backlog, past 18h, counts as "offline".
 
 ## (e) Pat with the Gmail app password
 

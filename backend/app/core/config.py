@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # rows (docs/decisions/0011-local-llm-worker.md). Same "unset means
     # unusable" rule as AGENT_SCHEDULER_TOKEN above.
     AGENT_WORKER_TOKEN: str | None = None
+    # Hours the oldest pending private LlmJob or approved-but-unsaved Pat
+    # draft may wait before Centinela calls the local worker offline (see
+    # app.agents.core.llm.check_local_worker_health, docs/agents/centinela.md).
+    LOCAL_WORKER_OFFLINE_HOURS: int = 18
     # Static token the owner's iOS Shortcut sends to POST /health/ingest
     # (docs/decisions/0017-apple-health-ingestion.md). Unset means the
     # endpoint refuses everything: ingestion is off by default.

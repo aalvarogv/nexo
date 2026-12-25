@@ -189,7 +189,35 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
     assert healthy_agent.slug not in stalled_slugs
 
 
-def test_run_centinela_flags_and_notifies_about_an_offline_local_worker(
+def _offline_notifications(db: Session, run_id: uuid.UUID) -> list[Notification]:
+    return [
+        n
+        for n in db.exec(
+            select(Notification).where(Notification.run_id == run_id)
+        ).all()
+        if "worker" in n.body.lower()
+    ]
+
+
+def test_run_centinela_does_not_flag_an_idle_queue_as_offline(
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing queued (the owner's PC simply being off) never trips this —
+    only an actual backlog does."""
+    freeze_centinela_now(monkeypatch)
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    run = run_agent(db, centinela_agent, trigger="manual")
+
+    assert run.status == "succeeded"
+    assert run.output is not None
+    assert run.output["local_worker"]["offline"] is False
+    assert _offline_notifications(db, run.id) == []
+
+
+def test_run_centinela_local_worker_offline_notifies_once_per_episode(
     db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     frozen_now = freeze_centinela_now(monkeypatch)
@@ -202,55 +230,43 @@ def test_run_centinela_flags_and_notifies_about_an_offline_local_worker(
     db.commit()
     db.refresh(job_run)
     job = enqueue_llm_job(db, centinela_agent, job_run, "prompt", _JobPayload)
-    job.created_at = frozen_now - timedelta(hours=7)
-    db.add(job)
-    db.commit()
 
     try:
-        run = run_agent(db, centinela_agent, trigger="manual")
+        # 17h: under the (default 18h) threshold — no alert yet.
+        job.created_at = frozen_now - timedelta(hours=17)
+        db.add(job)
+        db.commit()
+        run1 = run_agent(db, centinela_agent, trigger="manual")
+        assert run1.output is not None
+        assert run1.output["local_worker"]["offline"] is False
+        assert _offline_notifications(db, run1.id) == []
 
-        assert run.status == "succeeded"
-        assert run.output is not None
-        assert run.output["local_worker"]["offline"] is True
-        assert run.output["local_worker"]["pending_since"] is not None
+        # 19h: past the threshold — exactly one alert.
+        job.created_at = frozen_now - timedelta(hours=19)
+        db.add(job)
+        db.commit()
+        run2 = run_agent(db, centinela_agent, trigger="manual")
+        assert run2.output is not None
+        assert run2.output["local_worker"]["offline"] is True
+        assert len(_offline_notifications(db, run2.id)) == 1
 
-        notifications = db.exec(
-            select(Notification).where(Notification.run_id == run.id)
-        ).all()
-        assert any("worker" in n.body.lower() for n in notifications)
-    finally:
-        # `db` is session-scoped: never leave this backdated job "pending"
-        # for a later test file's own local-worker check to trip over.
+        # Still pending next run, same job: no second alert.
+        run3 = run_agent(db, centinela_agent, trigger="manual")
+        assert run3.output is not None
+        assert run3.output["local_worker"]["offline"] is True
+        assert _offline_notifications(db, run3.id) == []
+
+        # The worker picks it up: the episode is resolved.
         complete_llm_job(db, job, result={"action": "pause"})
-
-
-def test_run_centinela_does_not_flag_a_recently_queued_job_as_offline(
-    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    freeze_centinela_now(monkeypatch)
-    centinela_agent.mode = "live"
-    db.add(centinela_agent)
-    db.commit()
-
-    job_run = AgentRun(agent_id=centinela_agent.id, trigger="manual")
-    db.add(job_run)
-    db.commit()
-    db.refresh(job_run)
-    job = enqueue_llm_job(db, centinela_agent, job_run, "prompt", _JobPayload)
-
-    try:
-        run = run_agent(db, centinela_agent, trigger="manual")
-
-        assert run.status == "succeeded"
-        assert run.output is not None
-        assert run.output["local_worker"]["offline"] is False
-
-        notifications = db.exec(
-            select(Notification).where(Notification.run_id == run.id)
-        ).all()
-        assert not any("worker" in n.body.lower() for n in notifications)
+        run4 = run_agent(db, centinela_agent, trigger="manual")
+        assert run4.output is not None
+        assert run4.output["local_worker"]["offline"] is False
+        assert _offline_notifications(db, run4.id) == []
     finally:
-        complete_llm_job(db, job, result={"action": "pause"})
+        if job.status == "pending":
+            # `db` is session-scoped: never leave this backdated job
+            # "pending" for a later test file's own check to trip over.
+            complete_llm_job(db, job, result={"action": "pause"})
 
 
 def test_run_centinela_retriggers_a_stalled_registered_agent(

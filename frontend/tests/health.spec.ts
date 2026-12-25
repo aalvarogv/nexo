@@ -12,7 +12,9 @@ test("Health page is accessible and shows correct title", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Health", exact: true }),
   ).toBeVisible()
-  await expect(page.getByText("Track your daily habits")).toBeVisible()
+  await expect(
+    page.getByText("Habits, and Apple Health data synced by Baymax"),
+  ).toBeVisible()
 })
 
 test.describe("Habits management", () => {

@@ -12,7 +12,7 @@ from typing import Literal, cast
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlmodel import Session, col, delete, func, select
 
-from app.agents.models import Agent, MailMessage
+from app.agents.models import Agent, MailMessage, MailStatsPublic
 from app.agents.pat import classify
 from app.agents.pat.provider import RawMailMessage
 
@@ -205,3 +205,24 @@ def stored_in_last_day(session: Session, now: datetime) -> int:
             .where(col(MailMessage.created_at) >= now - timedelta(days=1))
         ).one()
     )
+
+
+def build_mail_stats(session: Session) -> MailStatsPublic:
+    by_category = dict(
+        session.exec(
+            select(MailMessage.category, func.count()).group_by(
+                col(MailMessage.category)
+            )
+        ).all()
+    )
+    total = sum(by_category.values())
+    routed = {
+        agent_slug: count
+        for agent_slug, count in session.exec(
+            select(MailMessage.routed_to, func.count())
+            .where(col(MailMessage.routed_to).is_not(None))
+            .group_by(col(MailMessage.routed_to))
+        ).all()
+        if agent_slug is not None
+    }
+    return MailStatsPublic(total=total, by_category=by_category, routed=routed)

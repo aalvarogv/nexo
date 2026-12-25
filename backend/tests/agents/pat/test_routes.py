@@ -81,6 +81,26 @@ def test_unknown_category_is_rejected(
     assert response.status_code == 422
 
 
+def test_mail_stats_groups_by_category_and_routing(
+    db: Session,
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    mailbox: list[MailMessage],
+) -> None:
+    mailbox[1].routed_to = "florentino"
+    mailbox[2].routed_to = "florentino"
+    db.add_all(mailbox[1:])
+    db.commit()
+
+    response = client.get(f"{URL}/stats", headers=superuser_token_headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert data["by_category"] == {"admin": 1, "jobs": 2}
+    assert data["routed"] == {"florentino": 2}
+
+
 def test_reads_one_message_or_404(
     client: TestClient,
     superuser_token_headers: dict[str, str],

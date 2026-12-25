@@ -687,6 +687,15 @@ class MailMessagesPublic(SQLModel):
     count: int
 
 
+class MailStatsPublic(SQLModel):
+    """Counts for the Inbox screen's "by category" panel and hero subtext
+    — grouped aggregates only, never a second way to list messages."""
+
+    total: int
+    by_category: dict[str, int]
+    routed: dict[str, int]
+
+
 class AgentRunWithSteps(AgentRunPublic):
     steps: list[AgentRunStepPublic]
     proposed_actions: list[ProposedActionPublic]

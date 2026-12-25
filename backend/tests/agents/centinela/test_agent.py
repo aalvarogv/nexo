@@ -1,11 +1,13 @@
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from sqlmodel import Session, col, delete, select
 
+from app.agents.centinela import agent as centinela_module
 from app.agents.centinela.agent import (
     PAUSED_BY_CENTINELA_KEY,
     PROPOSE_REENABLE,
@@ -19,11 +21,34 @@ from tests.utils.agent import create_test_agent
 from tests.utils.open_meteo import RAW_FORECAST
 
 # Far enough back that `most_recent_due_at` always finds a past occurrence
-# regardless of the daily_at below, and `daily_at="00:01"` keeps that
-# occurrence's grace window (default 60 min) almost always already
-# elapsed by the time a test runs, whatever the real wall clock says.
+# regardless of the daily_at below.
 LONG_AGO = get_datetime_utc() - timedelta(days=2)
 ALWAYS_DUE_SCHEDULE = {"daily_at": "00:01"}
+
+MADRID = ZoneInfo("Europe/Madrid")
+
+
+def freeze_centinela_now(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """Pin `run_centinela`'s own `now` to local noon (Europe/Madrid — the
+    timezone `ALWAYS_DUE_SCHEDULE` and Meteo's real schedule both use) on
+    today's real date, instead of letting it read the real wall clock, and
+    return that `now` for tests that need a timestamp consistent with it.
+
+    `most_recent_due_at` + a 60-minute grace period means a schedule due
+    at "00:01 Europe/Madrid" (or Meteo's own "09:00 Europe/Madrid") only
+    reads as stalled once that grace window has passed — so without this,
+    any test relying on these agents being stalled fails for about an
+    hour a day, around the scheduled time itself, regardless of the real
+    date. This is exactly what made two of these tests fail in CI despite
+    always passing locally: CI happened to run inside that window.
+    """
+    now = (
+        get_datetime_utc()
+        .astimezone(MADRID)
+        .replace(hour=12, minute=0, second=0, microsecond=0)
+    )
+    monkeypatch.setattr(centinela_module, "get_datetime_utc", lambda: now)
+    return now
 
 
 @pytest.fixture
@@ -66,8 +91,9 @@ def meteo_agent(db: Session) -> Agent:
 
 
 def test_run_centinela_in_dry_run_still_reports_but_never_notifies(
-    db: Session, centinela_agent: Agent
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    freeze_centinela_now(monkeypatch)
     create_test_agent(db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO)
 
     run = run_agent(db, centinela_agent, trigger="manual")
@@ -93,8 +119,9 @@ def test_run_centinela_in_dry_run_still_reports_but_never_notifies(
 
 
 def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
-    db: Session, centinela_agent: Agent
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    freeze_centinela_now(monkeypatch)
     centinela_agent.mode = "live"
     db.add(centinela_agent)
     db.commit()
@@ -122,8 +149,9 @@ def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
 
 
 def test_run_centinela_does_not_flag_a_recently_run_agent(
-    db: Session, centinela_agent: Agent
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    frozen_now = freeze_centinela_now(monkeypatch)
     centinela_agent.mode = "live"
     db.add(centinela_agent)
     db.commit()
@@ -136,7 +164,10 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
             agent_id=healthy_agent.id,
             trigger="schedule",
             status="succeeded",
-            finished_at=get_datetime_utc() - timedelta(hours=1),
+            # Relative to the same frozen `now` Centinela itself will see,
+            # not a fresh real-wall-clock call — otherwise this is exactly
+            # as time-of-day-flaky as the bug this file is fixing.
+            finished_at=frozen_now - timedelta(hours=1),
         )
     )
     db.commit()
@@ -152,8 +183,12 @@ def test_run_centinela_does_not_flag_a_recently_run_agent(
 
 
 def test_run_centinela_retriggers_a_stalled_registered_agent(
-    db: Session, centinela_agent: Agent, meteo_agent: Agent
+    db: Session,
+    centinela_agent: Agent,
+    meteo_agent: Agent,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    freeze_centinela_now(monkeypatch)
     centinela_agent.mode = "live"
     db.add(centinela_agent)
     db.commit()
@@ -195,8 +230,12 @@ def test_run_centinela_retriggers_a_stalled_registered_agent(
 
 
 def test_run_centinela_does_not_retrigger_the_same_agent_twice_in_one_day(
-    db: Session, centinela_agent: Agent, meteo_agent: Agent
+    db: Session,
+    centinela_agent: Agent,
+    meteo_agent: Agent,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    freeze_centinela_now(monkeypatch)
     centinela_agent.mode = "live"
     db.add(centinela_agent)
     db.commit()

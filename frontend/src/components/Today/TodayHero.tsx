@@ -9,6 +9,7 @@ import { HeroCard } from "@/components/ui/hero-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getTasksQueryOptions } from "@/hooks/useTasks"
 import { formatTime } from "@/lib/format"
+import { toLocalIsoDate } from "@/lib/planGroups"
 
 function dueTodayOrEarlier(task: TaskPublic, todayIso: string): boolean {
   return !!task.due_date && task.due_date <= todayIso
@@ -17,7 +18,7 @@ function dueTodayOrEarlier(task: TaskPublic, todayIso: string): boolean {
 function TodayHeroContent() {
   const { data: tasks } = useSuspenseQuery(getTasksQueryOptions())
   const { data: habits } = useSuspenseQuery(getHabitsQueryOptions())
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = toLocalIsoDate(new Date())
 
   const dueTasks = tasks.data.filter((task) =>
     dueTodayOrEarlier(task, todayIso),

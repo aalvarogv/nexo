@@ -5,6 +5,7 @@ import {
   useLocation,
 } from "@tanstack/react-router"
 import { BottomNav } from "@/components/Nav/BottomNav"
+import { CaptureFab } from "@/components/Nav/CaptureFab"
 import { CommandPalette } from "@/components/Nav/CommandPalette"
 import { MobileHeader } from "@/components/Nav/MobileHeader"
 import { QuickActionRail } from "@/components/Nav/QuickActionRail"
@@ -47,7 +48,12 @@ function Layout() {
           </main>
         </div>
       </div>
-      {isMobile ? <BottomNav /> : null}
+      {isMobile ? (
+        <>
+          <CaptureFab />
+          <BottomNav />
+        </>
+      ) : null}
       <CommandPalette />
     </div>
   )

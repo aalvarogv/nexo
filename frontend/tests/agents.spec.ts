@@ -87,7 +87,9 @@ test("notification bell shows an unread notification and clears it on click", as
 test.describe("mobile navigation", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("bottom tab bar opens the Agents section", async ({ page }) => {
+  test("the header's Agents icon opens the Agents section", async ({
+    page,
+  }) => {
     await seedMeteoRun(page)
 
     await page.goto("/")
@@ -95,10 +97,10 @@ test.describe("mobile navigation", () => {
     await expect(page).toHaveURL("/agents")
   })
 
-  test("More opens the sidebar sheet", async ({ page }) => {
+  test("the user menu opens and shows Admin", async ({ page }) => {
     await page.goto("/")
-    await page.getByRole("button", { name: "More" }).click()
-    await expect(page.getByRole("link", { name: "Admin" })).toBeVisible()
+    await page.getByTestId("user-menu").click()
+    await expect(page.getByRole("menuitem", { name: "Admin" })).toBeVisible()
   })
 })
 

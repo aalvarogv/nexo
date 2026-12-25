@@ -337,7 +337,7 @@ export function ApplicationDetail({
       // (and 404s) on the way out.
       queryClient.removeQueries({ queryKey: ["applications", applicationId] })
       showSuccessToast("Application deleted")
-      navigate({ to: "/applications" })
+      navigate({ to: "/work" })
       invalidate()
     },
     onError: handleError.bind(showErrorToast),
@@ -348,7 +348,7 @@ export function ApplicationDetail({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Link
-          to="/applications"
+          to="/work"
           className="inline-flex min-h-11 items-center text-sm underline"
         >
           ← All applications

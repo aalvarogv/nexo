@@ -4,17 +4,13 @@ import {
   redirect,
   useLocation,
 } from "@tanstack/react-router"
-
-import { NotificationBell } from "@/components/Agents/NotificationBell"
-import { Footer } from "@/components/Common/Footer"
-import AppSidebar from "@/components/Sidebar/AppSidebar"
-import { MobileTabBar } from "@/components/Sidebar/MobileTabBar"
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
+import { BottomNav } from "@/components/Nav/BottomNav"
+import { CommandPalette } from "@/components/Nav/CommandPalette"
+import { MobileHeader } from "@/components/Nav/MobileHeader"
+import { QuickActionRail } from "@/components/Nav/QuickActionRail"
+import { TopNav } from "@/components/Nav/TopNav"
 import { isLoggedIn } from "@/hooks/useAuth"
+import { useIsMobile } from "@/hooks/useMobile"
 
 export const Route = createFileRoute("/_layout")({
   component: Layout,
@@ -29,26 +25,30 @@ export const Route = createFileRoute("/_layout")({
 
 function Layout() {
   const { pathname } = useLocation()
+  // Renders exactly one header/nav tree at a time (not both, toggled by
+  // CSS): two mounted trees would duplicate every interactive control's
+  // test id and accessible name, breaking strict-mode queries and, more
+  // importantly, leaving invisible duplicate controls in the tab order.
+  const isMobile = useIsMobile()
 
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset>
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
-          <SidebarTrigger className="-ml-1 hidden text-muted-foreground md:flex" />
-          <NotificationBell className="ml-auto" />
-        </header>
-        <main className="flex-1 p-6 pb-20 md:p-8 md:pb-8">
-          <div
-            key={pathname}
-            className="mx-auto max-w-7xl animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
-          >
-            <Outlet />
-          </div>
-        </main>
-        <Footer />
-        <MobileTabBar />
-      </SidebarInset>
-    </SidebarProvider>
+    <div className="min-h-screen bg-rd-canvas px-5 pt-5 pb-28 md:px-7 md:pb-12">
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-5">
+        {isMobile ? <MobileHeader /> : <TopNav />}
+        <div className="flex items-start gap-4.5">
+          {isMobile ? null : <QuickActionRail />}
+          <main className="min-w-0 flex-1">
+            <div
+              key={pathname}
+              className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+            >
+              <Outlet />
+            </div>
+          </main>
+        </div>
+      </div>
+      {isMobile ? <BottomNav /> : null}
+      <CommandPalette />
+    </div>
   )
 }

@@ -39,7 +39,7 @@ export function HabitsToday() {
   return (
     <div className="flex flex-col gap-2">
       <Link
-        to="/habits"
+        to="/health"
         className="text-sm font-medium text-muted-foreground hover:text-foreground"
       >
         Habits today

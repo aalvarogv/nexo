@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
@@ -201,61 +201,5 @@ test.describe("Change password validation", () => {
   })
 })
 
-test("Appearance button is visible in sidebar", async ({ page }) => {
-  await page.goto("/settings")
-  await expect(page.getByTestId("theme-button")).toBeVisible()
-})
-
-test("User can switch between theme modes", async ({ page }) => {
-  await page.goto("/settings")
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("dark-mode").click()
-  await expect(page.locator("html")).toHaveClass(/dark/)
-
-  await expect(page.getByTestId("dark-mode")).not.toBeVisible()
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("light-mode").click()
-  await expect(page.locator("html")).toHaveClass(/light/)
-})
-
-test.describe("Theme across sessions", () => {
-  // Its own user and a clean browser state: the shared superuser session
-  // (and whatever theme other tests left in it) made this order-dependent.
-  test.use({ storageState: { cookies: [], origins: [] } })
-  let email: string
-  let password: string
-
-  test.beforeAll(async () => {
-    email = randomEmail()
-    password = randomPassword()
-    await createUser({ email, password })
-  })
-
-  async function chooseTheme(page: Page, mode: "light-mode" | "dark-mode") {
-    await page.getByTestId("theme-button").click()
-    const option = page.getByTestId(mode)
-    // Wait for the menu to settle before clicking, so a re-render
-    // mid-animation can't swallow the click.
-    await expect(option).toBeVisible()
-    await option.click()
-    await expect(option).not.toBeVisible()
-  }
-
-  test("Selected mode is preserved across sessions", async ({ page }) => {
-    await logInUser(page, email, password)
-    await page.goto("/settings")
-
-    await chooseTheme(page, "light-mode")
-    await expect(page.locator("html")).toHaveClass(/light/)
-
-    await chooseTheme(page, "dark-mode")
-    await expect(page.locator("html")).toHaveClass(/dark/)
-
-    await logOutUser(page)
-    await logInUser(page, email, password)
-
-    await expect(page.locator("html")).toHaveClass(/dark/)
-  })
-})
+// No "Appearance" tab/theme toggle for now — see settings.tsx. Re-add
+// their tests once a dark palette exists (Backlog).

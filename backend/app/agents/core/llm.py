@@ -17,9 +17,10 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from sqlmodel import Session, col, select, update
 
-from app.agents.models import Agent, AgentRun, LlmCall, LlmJob
+from app.agents.models import Agent, AgentRun, LlmCall, LlmJob, MailMessage
 from app.agents.providers.base import LLMProvider, ResponseModelT, StructuredResult
 from app.agents.providers.hosted import GeminiProvider
+from app.core.config import settings
 from app.models import get_datetime_utc
 
 Sensitivity = Literal["public", "private"]
@@ -164,43 +165,74 @@ def reclaim_stale_llm_jobs(session: Session, now: datetime) -> None:
     )
 
 
-# How long a job may sit "pending" (never even claimed once) before the
-# local worker counts as offline, not just slow — see check_local_worker_health.
-LOCAL_WORKER_OFFLINE_THRESHOLD = timedelta(hours=6)
+LocalWorkItemKind = Literal["llm_job", "mail_draft"]
 
 
 @dataclass
 class LocalWorkerHealth:
-    # The oldest still-"pending" job's `created_at`, or `None` if the
-    # queue is empty — set regardless of `offline`, so a caller can show
-    # "oldest pending: Nh" before it actually crosses the threshold too.
+    # The oldest still-waiting item's timestamp across both sources below,
+    # or `None` if nothing is waiting — set regardless of `offline`, so a
+    # caller can show "oldest pending: Nh" before it actually crosses the
+    # threshold too.
     pending_since: datetime | None
     offline: bool
+    # Which item pending_since belongs to, so a caller (Centinela) can
+    # tell this episode apart from the next one once it's resolved.
+    kind: LocalWorkItemKind | None = None
+    item_id: Any | None = None
 
 
 def check_local_worker_health(
     session: Session,
     now: datetime | None = None,
     *,
-    threshold: timedelta = LOCAL_WORKER_OFFLINE_THRESHOLD,
+    threshold: timedelta | None = None,
 ) -> LocalWorkerHealth:
-    """Whether the local Ollama worker looks offline: the oldest "pending"
-    `LlmJob` has waited longer than `threshold` without ever being
-    claimed. A job stuck "claimed" is a different, already-handled case
-    (`reclaim_stale_llm_jobs`'s own much shorter lease) — this is about
-    the worker not polling at all, not one slow or crashed job.
+    """Whether "the local worker" — either of the two scripts that only
+    make progress while the owner's own machine runs them
+    (`worker/ollama_worker.py`'s job queue, `worker/pat_mail_worker.py`'s
+    Gmail writes) — looks offline: the oldest private `LlmJob` still
+    "pending" (never even claimed once), or the oldest Pat draft
+    "approved" (waiting for the worker to write it to Gmail), has waited
+    longer than `threshold`. Whichever of the two is older decides both
+    `pending_since` and `offline` — "at least one of them" is exactly
+    "the older of the two exceeds the threshold". A job stuck "claimed"
+    is a different, already-handled case (`reclaim_stale_llm_jobs`'s own
+    much shorter lease) — this is about the worker not running at all,
+    not one slow or crashed job. Default threshold:
+    `settings.LOCAL_WORKER_OFFLINE_HOURS`.
     """
     now = now or get_datetime_utc()
+    if threshold is None:
+        threshold = timedelta(hours=settings.LOCAL_WORKER_OFFLINE_HOURS)
+
     oldest_pending = session.exec(
         select(LlmJob)
         .where(col(LlmJob.status) == "pending")
         .order_by(col(LlmJob.created_at))
     ).first()
-    if oldest_pending is None:
+    oldest_draft = session.exec(
+        select(MailMessage)
+        .where(col(MailMessage.draft_status) == "approved")
+        .order_by(col(MailMessage.draft_approved_at))
+    ).first()
+
+    candidates: list[tuple[datetime, LocalWorkItemKind, Any]] = []
+    if oldest_pending is not None:
+        candidates.append((oldest_pending.created_at, "llm_job", oldest_pending.id))
+    if oldest_draft is not None and oldest_draft.draft_approved_at is not None:
+        candidates.append(
+            (oldest_draft.draft_approved_at, "mail_draft", oldest_draft.id)
+        )
+    if not candidates:
         return LocalWorkerHealth(pending_since=None, offline=False)
+
+    since, kind, item_id = min(candidates, key=lambda c: c[0])
     return LocalWorkerHealth(
-        pending_since=oldest_pending.created_at,
-        offline=now - oldest_pending.created_at >= threshold,
+        pending_since=since,
+        offline=now - since >= threshold,
+        kind=kind,
+        item_id=item_id,
     )
 
 

@@ -37,10 +37,10 @@ An optional LLM diagnosis (`config["llm_diagnosis_enabled"]`, off by default) ca
 ### Steps (as logged in each run)
 1. Scan agents (every agent in the system).
 2. Playbook: `<agent name>` — one step per agent a playbook action was proposed for.
-3. Check local worker (whether the oldest pending private `LlmJob` has waited past the offline threshold — `app.agents.core.llm.check_local_worker_health`, default 6 hours).
+3. Check local worker (whether the oldest "waiting" item — a pending private `LlmJob`, or a Pat draft approved but not yet written to Gmail, whichever is older — has waited past the offline threshold, `LOCAL_WORKER_OFFLINE_HOURS`, default 18 hours: `app.agents.core.llm.check_local_worker_health`). An idle queue with nothing waiting is never flagged, no matter how long the worker has been off.
 4. Save health report (which agents were checked, which are stalled, which playbook actions were proposed and their outcome, plus the local worker's status).
 5. Notify stalled agents — only logged when at least one agent is stalled.
-6. Notify local worker offline — only logged once the oldest pending job has waited past the threshold.
+6. Notify local worker offline — only logged the first time a given job/draft crosses the threshold, not on every run it stays unresolved (see Notifications below).
 
 ### Actions and autonomy
 | Action | Level |
@@ -61,7 +61,7 @@ executions and notifications are gated by mode.
 ### Notifications
 - One combined notification per run, only when at least one agent is stalled, naming the stalled agents — same as v1.
 - One additional notification per playbook action Centinela actually executes (retrigger, circuit-break), named for the action and the target agent.
-- One notification once the local worker looks offline (the oldest pending private job has waited past the threshold), naming since when — the same signal `GET /agents/llm-jobs/status` exposes to Florentino's own cover-letter screen (`docs/agents/florentino.md` "Display in Nexo"). Mourinho's optional LLM rewrite has no "pending" UI state yet (off by default, its deterministic draft always shows immediately), so it doesn't consume this endpoint today.
+- One notification per local-worker-offline **episode**, naming since when: the first run where the oldest waiting job/draft crosses the threshold notifies; as long as that same item stays unresolved, later runs see it's already been notified (checked against Centinela's own past `notify_local_worker_offline` actions, keyed by the item's id — same pattern as `retrigger_proposed_today`) and stay silent. Once the worker picks that item up (or it's otherwise resolved), the episode ends with no separate "back online" notification; a different item crossing the threshold later starts a new episode. The same `offline`/`pending_since` signal is exposed live to any screen via `GET /agents/llm-jobs/status` — Florentino's own cover-letter screen consumes it (`docs/agents/florentino.md` "Display in Nexo"). Mourinho's optional LLM rewrite has no "pending" UI state yet (off by default, its deterministic draft always shows immediately), so it doesn't consume this endpoint today.
 - All delivered through the same per-agent notification policy as any other agent (immediate vs. digest, quiet hours — see `app/agents/core/notifications.py`).
 
 ### Data and models

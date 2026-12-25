@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from app.agents.core.llm import (
     register_llm_job_handler,
     request_completion,
 )
-from app.agents.models import Agent, AgentRun, LlmCall, LlmJob
+from app.agents.models import Agent, AgentRun, LlmCall, LlmJob, MailMessage
 from app.agents.providers.base import StructuredResult
 from app.models import get_datetime_utc
 from tests.utils.agent import create_test_agent
@@ -239,10 +240,12 @@ def test_check_local_worker_health_is_online_while_under_the_threshold(
 
 
 def test_check_local_worker_health_is_offline_past_the_threshold(db: Session) -> None:
+    # Past the default 18h (LOCAL_WORKER_OFFLINE_HOURS) — not the old 7h,
+    # which is well under it.
     agent = create_test_agent(db)
     run = _start_run(db, agent)
     job = enqueue_llm_job(db, agent, run, "prompt", _Diagnosis)
-    job.created_at = get_datetime_utc() - timedelta(hours=7)
+    job.created_at = get_datetime_utc() - timedelta(hours=19)
     db.add(job)
     db.commit()
 
@@ -250,6 +253,8 @@ def test_check_local_worker_health_is_offline_past_the_threshold(db: Session) ->
 
     assert health.offline is True
     assert health.pending_since == job.created_at
+    assert health.kind == "llm_job"
+    assert health.item_id == job.id
 
     # `db` is session-scoped (tests/conftest.py): leaving this "pending"
     # and backdated would make it look like the worker is offline in any
@@ -288,3 +293,61 @@ def test_check_local_worker_health_respects_a_custom_threshold(db: Session) -> N
     assert health.offline is True
 
     complete_llm_job(db, job, result={"action": "pause"})
+
+
+def _approved_draft(db: Session, *, approved_at: datetime) -> MailMessage:
+    message = MailMessage(
+        provider_message_id=f"<{uuid4()}@example.com>",
+        sender="a@example.com",
+        received_at=approved_at,
+        category="important",
+        confidence=0.9,
+        summary="x",
+        llm_status="not_needed",
+        draft_status="approved",
+        draft_body="Old text",
+        draft_approved_at=approved_at,
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    return message
+
+
+def test_check_local_worker_health_is_offline_from_an_unsaved_pat_draft(
+    db: Session,
+) -> None:
+    message = _approved_draft(db, approved_at=get_datetime_utc() - timedelta(hours=19))
+
+    health = check_local_worker_health(db)
+
+    assert health.offline is True
+    assert health.kind == "mail_draft"
+    assert health.item_id == message.id
+
+    message.draft_status, message.draft_body = "saved", None
+    db.add(message)
+    db.commit()
+
+
+def test_check_local_worker_health_picks_the_older_of_both_sources(
+    db: Session,
+) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    job = enqueue_llm_job(db, agent, run, "prompt", _Diagnosis)
+    job.created_at = get_datetime_utc() - timedelta(hours=1)
+    db.add(job)
+    db.commit()
+    message = _approved_draft(db, approved_at=get_datetime_utc() - timedelta(hours=19))
+
+    health = check_local_worker_health(db)
+
+    assert health.offline is True
+    assert health.kind == "mail_draft"
+    assert health.item_id == message.id
+
+    complete_llm_job(db, job, result={"action": "pause"})
+    message.draft_status, message.draft_body = "saved", None
+    db.add(message)
+    db.commit()

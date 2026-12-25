@@ -160,6 +160,32 @@ def _diagnose(
     )
 
 
+def _local_worker_offline_already_notified(
+    session: Any, centinela: Agent, kind: str, item_id: uuid.UUID
+) -> bool:
+    """Whether Centinela already notified about this exact job/draft —
+    same "look at my own past proposed actions" pattern as
+    `playbooks.retrigger_proposed_today`. One notification per item, not
+    per run: the same unresolved backlog item doesn't renotify every run,
+    but a different item (or this one again, if it's ever re-queued)
+    does — which is exactly "resolved once the worker picks it up".
+    """
+    rows = session.exec(
+        select(ProposedAction)
+        .join(AgentRun, col(ProposedAction.run_id) == col(AgentRun.id))
+        .where(
+            col(AgentRun.agent_id) == centinela.id,
+            col(ProposedAction.action_type) == NOTIFY_LOCAL_WORKER_OFFLINE,
+        )
+    ).all()
+    return any(
+        row.payload is not None
+        and row.payload.get("kind") == kind
+        and row.payload.get("item_id") == str(item_id)
+        for row in rows
+    )
+
+
 @register_agent("centinela", data_sensitivity="public")
 def run_centinela(
     step_logger: StepLogger, agent: Agent, run: AgentRun
@@ -274,7 +300,15 @@ def run_centinela(
             notify_gate.execute(lambda: None)
             step.detail = f"Notified about {len(stalled)} stalled agent(s)"
 
-    if worker_health.offline and worker_health.pending_since:
+    if (
+        worker_health.offline
+        and worker_health.pending_since
+        and worker_health.kind
+        and worker_health.item_id is not None
+        and not _local_worker_offline_already_notified(
+            session, agent, worker_health.kind, worker_health.item_id
+        )
+    ):
         with step_logger.step("Notify local worker offline") as step:
             since = worker_health.pending_since.strftime("%H:%M UTC")
             notify_gate = propose_action(
@@ -283,6 +317,10 @@ def run_centinela(
                 run,
                 NOTIFY_LOCAL_WORKER_OFFLINE,
                 f"Local worker offline: a private job has waited since {since}",
+                payload={
+                    "kind": worker_health.kind,
+                    "item_id": str(worker_health.item_id),
+                },
             )
             notify_gate.execute(lambda: None)
             step.detail = f"Notified: local worker offline since {since}"

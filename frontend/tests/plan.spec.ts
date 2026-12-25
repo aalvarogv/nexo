@@ -90,8 +90,10 @@ test.describe("Tasks management", () => {
     })
 
     test("Edit a task successfully", async ({ page }) => {
-      const taskRow = page.getByRole("row").filter({ hasText: taskTitle })
-      await taskRow.getByRole("button").last().click()
+      const taskRow = page
+        .getByTestId("task-row")
+        .filter({ hasText: taskTitle })
+      await taskRow.getByRole("button").click()
       await page.getByRole("menuitem", { name: "Edit Task" }).click()
 
       const updatedTitle = randomTaskTitle()
@@ -103,7 +105,9 @@ test.describe("Tasks management", () => {
     })
 
     test("Mark a task as completed", async ({ page }) => {
-      const taskRow = page.getByRole("row").filter({ hasText: taskTitle })
+      const taskRow = page
+        .getByTestId("task-row")
+        .filter({ hasText: taskTitle })
       await taskRow.getByRole("checkbox").click()
 
       await expect(taskRow.getByRole("checkbox")).toHaveAttribute(
@@ -116,8 +120,10 @@ test.describe("Tasks management", () => {
     })
 
     test("Delete a task successfully", async ({ page }) => {
-      const taskRow = page.getByRole("row").filter({ hasText: taskTitle })
-      await taskRow.getByRole("button").last().click()
+      const taskRow = page
+        .getByTestId("task-row")
+        .filter({ hasText: taskTitle })
+      await taskRow.getByRole("button").click()
       await page.getByRole("menuitem", { name: "Delete Task" }).click()
 
       await page.getByRole("button", { name: "Delete" }).click()
@@ -127,6 +133,88 @@ test.describe("Tasks management", () => {
       ).toBeVisible()
       await expect(page.getByText(taskTitle)).not.toBeVisible()
     })
+  })
+})
+
+test.describe("Due date grouping and due time", () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  let email: string
+  const password = randomPassword()
+
+  test.beforeAll(async () => {
+    email = randomEmail()
+    await createUser({ email, password })
+  })
+
+  test.beforeEach(async ({ page }) => {
+    await logInUser(page, email, password)
+    await page.goto("/plan")
+  })
+
+  test("due time is disabled until a due date is chosen", async ({ page }) => {
+    await page.getByRole("button", { name: "Add Task" }).click()
+    await expect(page.getByLabel("Due time")).toBeDisabled()
+    await page.getByLabel("Due date").fill("2026-12-24")
+    await expect(page.getByLabel("Due time")).toBeEnabled()
+  })
+
+  test("a task with no due date appears under No date", async ({ page }) => {
+    const title = randomTaskTitle()
+    await page.getByRole("button", { name: "Add Task" }).click()
+    await page.getByLabel("Title").fill(title)
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Task created successfully")).toBeVisible()
+
+    const group = page.getByTestId("task-group").filter({
+      has: page.getByRole("heading", { name: "No date", exact: true }),
+    })
+    await expect(group.getByText(title)).toBeVisible()
+  })
+
+  test("a task due today, with a time, appears under Today with its time", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    const todayIso = new Date().toISOString().slice(0, 10)
+
+    await page.getByRole("button", { name: "Add Task" }).click()
+    await page.getByLabel("Title").fill(title)
+    await page.getByLabel("Due date").fill(todayIso)
+    await page.getByLabel("Due time").fill("18:30")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Task created successfully")).toBeVisible()
+
+    const row = page.getByTestId("task-row").filter({ hasText: title })
+    await expect(row).toBeVisible()
+    await expect(row.getByText("18:30")).toBeVisible()
+    const group = page.getByTestId("task-group").filter({
+      has: page.getByRole("heading", { name: "Today", exact: true }),
+    })
+    await expect(group.getByText(title)).toBeVisible()
+  })
+
+  test("completing a task today keeps it visible, struck through, instead of hiding it", async ({
+    page,
+  }) => {
+    // Only a task completed on an *earlier* day moves to the collapsed
+    // "completed this week" list — completing one today must still give
+    // immediate in-place feedback, not make the row disappear.
+    const title = randomTaskTitle()
+    await page.getByRole("button", { name: "Add Task" }).click()
+    await page.getByLabel("Title").fill(title)
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Task created successfully")).toBeVisible()
+
+    const row = page.getByTestId("task-row").filter({ hasText: title })
+    await row.getByRole("checkbox").click()
+
+    await expect(row).toBeVisible()
+    await expect(row.getByText(title, { exact: true })).toHaveClass(
+      /line-through/,
+    )
+    await expect(
+      page.getByRole("button", { name: /completed this week/ }),
+    ).not.toBeVisible()
   })
 })
 

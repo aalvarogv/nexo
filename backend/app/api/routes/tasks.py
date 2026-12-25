@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep
+from app.crud import create_task as crud_create_task
 from app.models import (
     Message,
     Task,
@@ -13,6 +14,7 @@ from app.models import (
     TasksPublic,
     TaskUpdate,
     get_datetime_utc,
+    validate_task_due_time,
 )
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -72,11 +74,12 @@ def create_task(
     """
     Create new task.
     """
-    task = Task.model_validate(task_in, update={"owner_id": current_user.id})
-    session.add(task)
-    session.commit()
-    session.refresh(task)
-    return task
+    try:
+        return crud_create_task(
+            session=session, task_in=task_in, owner_id=current_user.id
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
 
 @router.put("/{id}", response_model=TaskPublic)
@@ -96,6 +99,12 @@ def update_task(
     if not current_user.is_superuser and (task.owner_id != current_user.id):
         raise HTTPException(status_code=403, detail="Not enough permissions")
     update_dict = task_in.model_dump(exclude_unset=True)
+    effective_due_date = update_dict.get("due_date", task.due_date)
+    effective_due_time = update_dict.get("due_time", task.due_time)
+    try:
+        validate_task_due_time(effective_due_date, effective_due_time)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     if (
         "is_completed" in update_dict
         and update_dict["is_completed"] != task.is_completed

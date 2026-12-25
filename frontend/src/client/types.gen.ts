@@ -2320,6 +2320,10 @@ export type TaskCreate = {
      */
     due_date?: string | null;
     /**
+     * Due Time
+     */
+    due_time?: string | null;
+    /**
      * Is Completed
      */
     is_completed?: boolean;
@@ -2341,6 +2345,10 @@ export type TaskPublic = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Due Time
+     */
+    due_time?: string | null;
     /**
      * Is Completed
      */
@@ -2379,6 +2387,10 @@ export type TaskUpdate = {
      * Due Date
      */
     due_date?: string | null;
+    /**
+     * Due Time
+     */
+    due_time?: string | null;
     /**
      * Is Completed
      */

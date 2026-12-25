@@ -1,0 +1,158 @@
+import type { TaskPublic } from "@/client"
+import { formatWeekday } from "@/lib/format"
+
+/**
+ * Formats a Date's own local calendar day as "YYYY-MM-DD". `toISOString()`
+ * reads the UTC day instead, which silently shifts by a day in any
+ * timezone ahead of UTC (including this project's own, Europe/Madrid) —
+ * never use it for date-only values derived from local-time arithmetic.
+ */
+export function toLocalIsoDate(d: Date): string {
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+/** Monday of the week containing `isoDate` ("YYYY-MM-DD"), as an ISO date string. */
+export function startOfWeek(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00`)
+  const day = d.getDay() // 0 = Sunday
+  const diffToMonday = day === 0 ? -6 : 1 - day
+  d.setDate(d.getDate() + diffToMonday)
+  return toLocalIsoDate(d)
+}
+
+/** The seven ISO dates (Monday first) of the week containing `isoDate`. */
+export function weekDates(isoDate: string): string[] {
+  const monday = new Date(`${startOfWeek(isoDate)}T00:00:00`)
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday)
+    d.setDate(d.getDate() + i)
+    return toLocalIsoDate(d)
+  })
+}
+
+export interface TaskGroup {
+  /** "Overdue" | "Today" | "Tomorrow" | a weekday name | "Later" | "No date" */
+  label: string
+  tasks: TaskPublic[]
+}
+
+/**
+ * Buckets incomplete tasks by due date, relative to `todayIso`: Overdue,
+ * Today, Tomorrow, the rest of this calendar week by weekday name, Later
+ * (beyond this week), then No date. Completed tasks are never grouped here
+ * — see completedThisWeek — so a task finished on an earlier day doesn't
+ * linger in a date bucket forever (docs/design/ui-guidelines.md "never
+ * invent" extends to never implying a done task is still outstanding).
+ */
+export function groupTasksByDueDate(
+  tasks: TaskPublic[],
+  todayIso: string,
+): TaskGroup[] {
+  // A task completed today still shows, struck through, in its own bucket —
+  // same rule as Today's PlanCard — so completing it gives immediate
+  // feedback in place. Once a day passes it moves to completedThisWeek
+  // instead, so it doesn't linger in a date bucket forever.
+  const pending = tasks.filter(
+    (t) => !t.is_completed || t.completed_at?.slice(0, 10) === todayIso,
+  )
+  const week = weekDates(todayIso)
+  const tomorrow = new Date(`${todayIso}T00:00:00`)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const tomorrowIso = toLocalIsoDate(tomorrow)
+  const weekEnd = week[6]
+
+  const buckets = new Map<string, TaskPublic[]>()
+  const order: string[] = []
+  const push = (label: string, task: TaskPublic) => {
+    if (!buckets.has(label)) {
+      buckets.set(label, [])
+      order.push(label)
+    }
+    buckets.get(label)?.push(task)
+  }
+
+  // Fixed label order regardless of which buckets end up empty, so the
+  // weekday names appear Monday-first even if "Overdue" is empty.
+  const fixedOrder = ["Overdue", "Today", "Tomorrow"]
+  for (const date of week) {
+    if (date > todayIso && date !== tomorrowIso) {
+      fixedOrder.push(formatWeekday(`${date}T00:00:00`))
+    }
+  }
+  fixedOrder.push("Later", "No date")
+
+  const labelFor = (dueDate: string | null | undefined): string => {
+    if (!dueDate) return "No date"
+    if (dueDate < todayIso) return "Overdue"
+    if (dueDate === todayIso) return "Today"
+    if (dueDate === tomorrowIso) return "Tomorrow"
+    if (dueDate <= weekEnd) {
+      return formatWeekday(`${dueDate}T00:00:00`)
+    }
+    return "Later"
+  }
+
+  for (const task of pending) {
+    push(labelFor(task.due_date), task)
+  }
+
+  return fixedOrder
+    .filter((label) => buckets.has(label))
+    .map((label) => ({ label, tasks: buckets.get(label) ?? [] }))
+}
+
+/**
+ * Tasks completed in the 7 days up to, but not including, `todayIso` — a
+ * task completed today is still in groupTasksByDueDate's own buckets, not
+ * here, so it isn't shown twice.
+ */
+export function completedThisWeek(
+  tasks: TaskPublic[],
+  todayIso: string,
+): TaskPublic[] {
+  const weekAgo = new Date(`${todayIso}T00:00:00`)
+  weekAgo.setDate(weekAgo.getDate() - 6)
+  const weekAgoIso = toLocalIsoDate(weekAgo)
+  return tasks.filter(
+    (t) =>
+      t.is_completed &&
+      t.completed_at &&
+      t.completed_at.slice(0, 10) >= weekAgoIso &&
+      t.completed_at.slice(0, 10) !== todayIso,
+  )
+}
+
+export interface WeekHeroStats {
+  /** Tasks due this calendar week (Monday-Sunday). */
+  total: number
+  done: number
+  /** Incomplete tasks due before today, any week. */
+  overdue: number
+  /** Per-day due count for the 7 days of this week, Monday first. */
+  dueCountByDate: Record<string, number>
+}
+
+export function weekHeroStats(
+  tasks: TaskPublic[],
+  todayIso: string,
+): WeekHeroStats {
+  const week = weekDates(todayIso)
+  const weekSet = new Set(week)
+  const dueThisWeek = tasks.filter((t) => t.due_date && weekSet.has(t.due_date))
+  const dueCountByDate: Record<string, number> = {}
+  for (const date of week) dueCountByDate[date] = 0
+  for (const t of dueThisWeek) {
+    if (t.due_date) dueCountByDate[t.due_date] += 1
+  }
+  return {
+    total: dueThisWeek.length,
+    done: dueThisWeek.filter((t) => t.is_completed).length,
+    overdue: tasks.filter(
+      (t) => !t.is_completed && t.due_date && t.due_date < todayIso,
+    ).length,
+    dueCountByDate,
+  }
+}

@@ -1694,6 +1694,20 @@ export type LlmJobSettings = {
 };
 
 /**
+ * LocalWorkerStatusPublic
+ */
+export type LocalWorkerStatusPublic = {
+    /**
+     * Pending Since
+     */
+    pending_since: string | null;
+    /**
+     * Offline
+     */
+    offline: boolean;
+};
+
+/**
  * LocationConfig
  */
 export type LocationConfig = {
@@ -4522,6 +4536,22 @@ export type agentsReadLlmJobSettingsResponses = {
 };
 
 export type agentsReadLlmJobSettingsResponse = agentsReadLlmJobSettingsResponses[keyof agentsReadLlmJobSettingsResponses];
+
+export type agentsReadLocalWorkerStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/llm-jobs/status';
+};
+
+export type agentsReadLocalWorkerStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: LocalWorkerStatusPublic;
+};
+
+export type agentsReadLocalWorkerStatusResponse = agentsReadLocalWorkerStatusResponses[keyof agentsReadLocalWorkerStatusResponses];
 
 export type agentsClaimLlmJobData = {
     body?: never;

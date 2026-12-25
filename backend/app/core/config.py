@@ -159,5 +159,29 @@ class Settings(BaseSettings):
             )
         return self
 
+    @model_validator(mode="after")
+    def _agent_tokens_are_set_outside_development(self) -> Self:
+        # Unlike HEALTH_INGEST_TOKEN (an optional feature, off when unset),
+        # these two guard endpoints the platform actually depends on in
+        # production (the GitHub Actions scheduler trigger, the local LLM
+        # worker's job queue) — `verify_scheduler_token`/`verify_worker_token`
+        # already treat an unset token as "endpoint unusable", but that fails
+        # silently (a 403 on every call, easy to deploy and never notice).
+        # Outside local development, fail at startup instead, the same way
+        # SECRET_KEY already does.
+        if self.FASTAPI_ENV == "development":
+            return self
+        for var_name, token in (
+            ("AGENT_SCHEDULER_TOKEN", self.AGENT_SCHEDULER_TOKEN),
+            ("AGENT_WORKER_TOKEN", self.AGENT_WORKER_TOKEN),
+        ):
+            if not token or token == "changethis" or len(token) < 32:
+                raise ValueError(
+                    f"{var_name} must be set to a real secret (not unset or "
+                    '"changethis"), at least 32 random characters, outside '
+                    "local development (FASTAPI_ENV=development)"
+                )
+        return self
+
 
 settings = Settings()  # type: ignore # ty: ignore[unused-ignore-comment]

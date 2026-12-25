@@ -87,9 +87,21 @@ def seed_builtin_agents(session: Session) -> None:
                 "retrigger_schedule": 2,
                 "circuit_breaker_pause": 2,
                 "propose_reenable": 3,
+                "notify_local_worker_offline": 2,
             },
             limits={"running_timeout_minutes": 10},
         )
+        session.add(centinela)
+        session.commit()
+
+    elif "notify_local_worker_offline" not in centinela.autonomy:
+        # For a Centinela seeded before this check existed. Same level as
+        # notify_stalled_agents: an observation, not an action with side
+        # effects, so it never needs an approval.
+        centinela.autonomy = {
+            **centinela.autonomy,
+            "notify_local_worker_offline": 2,
+        }
         session.add(centinela)
         session.commit()
 

@@ -102,7 +102,7 @@ Results on 2026-12-23 (CPU, Ollama): deterministic 24/26 (92%); deterministic + 
 
 ## 4. Running the mail worker
 
-On the owner's machine, with Ollama running and the model pulled (`ollama pull gemma3:4b`). The worker needs these variables **in its own environment only** (a shell profile or a local file you `source`, never `backend/.env`, never Render):
+On the owner's machine, with Ollama running and the model pulled (`ollama pull gemma3:4b`). The worker needs these variables **in its own environment only** — never on the command line (shell history), never `backend/.env`, never Render. Keep them in a private env file instead, e.g. `~/.config/nexo/worker.env` (`chmod 600`), and run the worker with `uv run --env-file ~/.config/nexo/worker.env worker/pat_mail_worker.py` (see `docs/activation-checklist.md` (e)):
 
 | Variable | Required | Meaning |
 |---|---|---|
@@ -118,8 +118,8 @@ On the owner's machine, with Ollama running and the model pulled (`ollama pull g
 Each cycle reads new mail, then writes any drafts the owner has approved.
 
 ```bash
-uv run worker/pat_mail_worker.py          # one cycle
-uv run worker/pat_mail_worker.py --loop   # keep polling
+uv run --env-file ~/.config/nexo/worker.env worker/pat_mail_worker.py          # one cycle
+uv run --env-file ~/.config/nexo/worker.env worker/pat_mail_worker.py --loop   # keep polling
 ```
 
 On the backend set `PAT_MAIL_SOURCE=worker` so the scheduled run stops reading the mock mailbox. Revoking the app password in the Google account cuts the worker off immediately.

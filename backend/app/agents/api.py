@@ -18,6 +18,7 @@ from app.agents.core.approvals import (
 from app.agents.core.handoffs import build_recent_handoffs
 from app.agents.core.llm import (
     LLM_JOB_LEASE_MINUTES,
+    check_local_worker_health,
     claim_next_llm_job,
     complete_llm_job,
 )
@@ -60,6 +61,7 @@ from app.agents.models import (
     LlmJobClaim,
     LlmJobCompletion,
     LlmJobSettings,
+    LocalWorkerStatusPublic,
     Notification,
     NotificationPublic,
     NotificationsPublic,
@@ -254,6 +256,18 @@ def read_llm_job_settings(_worker_token: WorkerTokenDep) -> Any:
     against it (fails fast rather than having every slow job reclaimed).
     """
     return LlmJobSettings(lease_seconds=LLM_JOB_LEASE_MINUTES * 60)
+
+
+@router.get("/llm-jobs/status", response_model=LocalWorkerStatusPublic)
+def read_local_worker_status(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """Whether the local Ollama worker looks offline, for any screen whose
+    content depends on a private LLM job to show a factual state instead
+    of an empty or stuck-looking one (docs/agents/architecture.md §5).
+    """
+    health = check_local_worker_health(session)
+    return LocalWorkerStatusPublic(
+        pending_since=health.pending_since, offline=health.offline
+    )
 
 
 @router.post("/llm-jobs/claim", response_model=LlmJobClaim | None)

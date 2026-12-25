@@ -1,5 +1,6 @@
 import {
   useMutation,
+  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
@@ -13,7 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
-import { formatShortDate } from "@/lib/format"
+import { formatShortDate, formatTime } from "@/lib/format"
 import { handleError } from "@/utils"
 import {
   APPLICATION_STATUSES,
@@ -142,6 +143,17 @@ function PrepPackSection({
 }) {
   const pack = readPrepPack(raw)
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const isPending = pack.coverLetterStatus === "pending"
+  // Only polled while a draft is actually pending: a cover letter stuck
+  // "Drafting…" forever looks like nothing is happening, so this is what
+  // tells the owner whether to go start the local worker.
+  const { data: workerStatus } = useQuery({
+    queryKey: ["agents", "llm-jobs", "status"],
+    queryFn: async () =>
+      (await AgentsService.readLocalWorkerStatus()).data ?? null,
+    enabled: isPending,
+    refetchInterval: isPending ? 2 * 60 * 1000 : false,
+  })
   return (
     <section aria-labelledby="prep-heading" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -166,9 +178,15 @@ function PrepPackSection({
             <h3 className="text-sm font-medium text-muted-foreground">
               Cover letter
             </h3>
-            {pack.coverLetterStatus === "pending" && (
-              <Badge variant="outline">Drafting a grounded version…</Badge>
-            )}
+            {pack.coverLetterStatus === "pending" &&
+              (workerStatus?.offline && workerStatus.pending_since ? (
+                <Badge variant="outline">
+                  Waiting for your local worker since{" "}
+                  {formatTime(workerStatus.pending_since)}
+                </Badge>
+              ) : (
+                <Badge variant="outline">Drafting a grounded version…</Badge>
+              ))}
             {pack.coverLetterStatus === "ready" && (
               <Badge variant="outline">Grounded in your CV</Badge>
             )}

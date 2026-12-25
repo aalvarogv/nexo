@@ -68,7 +68,7 @@ test("shows a morning greeting and today's date", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /^Good morning,/ }),
   ).toBeVisible()
-  await expect(page.getByText("Monday, June 15")).toBeVisible()
+  await expect(page.getByText("Monday 15 June")).toBeVisible()
 })
 
 test("shows an afternoon greeting", async ({ page }) => {

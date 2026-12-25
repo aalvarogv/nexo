@@ -94,3 +94,24 @@ repos:
         language: pygrep
         entry: 'CLAUDE\.md|\.claude/|Claude Code|(?i:co-authored-by)'
         exclude: ^\.pre-commit-config\.yaml$
+
+      # docs/design/ui-guidelines.md §9: every date, time and number goes
+      # through frontend/src/lib/format.ts's fixed en-GB locale, never the
+      # browser's own locale.
+      - id: no-unformatted-dates
+        name: no unformatted dates
+        language: pygrep
+        entry: 'toLocale(Date|Time|String)\(|new Intl\.(DateTimeFormat|NumberFormat|RelativeTimeFormat)\('
+        files: ^frontend/src/.*\.(ts|tsx)$
+        exclude: ^frontend/src/(lib/format\.ts|client/.*)$
+
+      # docs/design/ui-guidelines.md §9: no emoji in the app's own copy.
+      # A Python script, not pygrep: prek's pygrep regex compares Unicode
+      # ranges byte-wise, which over-matches ordinary multi-byte
+      # punctuation (em dash, ellipsis, degree sign...).
+      - id: no-emoji-in-frontend-source
+        name: no emoji in frontend source
+        entry: python3 scripts/check-no-emoji.py
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        exclude: ^frontend/src/client/.*$

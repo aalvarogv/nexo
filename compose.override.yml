@@ -88,8 +88,12 @@ services:
     environment:
       PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
       SECRET_KEY: ${SECRET_KEY:?Variable not set}
-      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
-      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      # Synthetic, e2e-only credentials — never the owner's real
+      # FIRST_SUPERUSER from .env, since Playwright screenshots and traces
+      # under frontend/test-results/ can end up showing the logged-in
+      # email.
+      FIRST_SUPERUSER: e2e-admin@example.com
+      FIRST_SUPERUSER_PASSWORD: e2e-only-not-a-real-credential
       # Set by scripts/e2e.sh after checking it ends in "_test". The
       # fallback names a database that never exists, so a run that skips
       # the script fails to connect instead of landing anywhere real.
@@ -121,8 +125,9 @@ services:
       mailpit:
         condition: service_started
     environment:
-      - FIRST_SUPERUSER=${FIRST_SUPERUSER:?Variable not set}
-      - FIRST_SUPERUSER_PASSWORD=${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      # Must match backend-test's synthetic credentials above.
+      - FIRST_SUPERUSER=e2e-admin@example.com
+      - FIRST_SUPERUSER_PASSWORD=e2e-only-not-a-real-credential
       - PLAYWRIGHT_BASE_URL=http://backend-test:8000
       - VITE_API_URL=http://backend-test:8000
       # Checked by tests/global-setup.ts: unset means the run bypassed

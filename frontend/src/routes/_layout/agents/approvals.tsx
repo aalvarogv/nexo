@@ -21,12 +21,17 @@ import useCustomToast from "@/hooks/useCustomToast"
 import { useNow } from "@/hooks/useNow"
 import { APPROVALS_QUERY_KEY } from "@/hooks/usePendingApprovals"
 import {
+  formatDateWithYear,
+  formatDuration,
+  formatRelativeTime,
+  formatTime,
+} from "@/lib/format"
+import {
   errorsFromServer,
   fieldsFromSchema,
   type ServerErrors,
   samePayload,
 } from "@/lib/payloadSchema"
-import { formatDuration, formatRelativeTime } from "@/lib/relativeTime"
 import { cn } from "@/lib/utils"
 import { getApiError, handleError } from "@/utils"
 
@@ -227,7 +232,7 @@ function ApprovalRow({
         {isPending && remaining !== null ? (
           <time
             dateTime={approval.expires_at}
-            title={new Date(approval.expires_at).toLocaleString()}
+            title={`${formatDateWithYear(approval.expires_at)}, ${formatTime(approval.expires_at)}`}
             className="tabular-nums"
           >
             {remaining > 0

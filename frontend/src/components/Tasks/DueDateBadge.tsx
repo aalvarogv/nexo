@@ -1,11 +1,8 @@
 import { Badge } from "@/components/ui/badge"
+import { formatDateWithYear } from "@/lib/format"
 
 function formatDate(dueDate: string) {
-  return new Date(`${dueDate}T00:00:00`).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
+  return formatDateWithYear(new Date(`${dueDate}T00:00:00`))
 }
 
 export function DueDateBadge({

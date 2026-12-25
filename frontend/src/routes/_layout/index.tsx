@@ -5,6 +5,7 @@ import { CheckinCard } from "@/components/Mourinho/CheckinCard"
 import { TodayTasks } from "@/components/Tasks/TodayTasks"
 import { WeatherCard } from "@/components/Weather/WeatherCard"
 import useAuth from "@/hooks/useAuth"
+import { formatFullDate } from "@/lib/format"
 import { getGreeting } from "@/utils"
 
 export const Route = createFileRoute("/_layout/")({
@@ -22,17 +23,13 @@ function Today() {
   const { user: currentUser } = useAuth()
   const now = new Date()
   const greeting = getGreeting(now)
-  const today = now.toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  })
+  const today = formatFullDate(now)
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl truncate max-w-sm">
-          {greeting}, {currentUser?.full_name || currentUser?.email} 👋
+          {greeting}, {currentUser?.full_name || currentUser?.email}
         </h1>
         <p className="text-muted-foreground">{today}</p>
       </div>

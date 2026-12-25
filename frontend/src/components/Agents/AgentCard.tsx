@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import type { AgentOverviewPublic } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatRelativeTime } from "@/lib/relativeTime"
+import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { departmentClasses } from "./departmentColours"
 

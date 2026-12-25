@@ -9,9 +9,9 @@
 ## 1. Behaviour
 
 ### Triggers
-- **Schedule:** once a day, at a configurable local time (default **09:00, Europe/Madrid**). See ADR 0003 for how this runs in production (GitHub Actions) versus locally (in-process scheduler) and the duplicate/orphan-run safeguards shared by every agent.
-- **Event (background refresh):** when the dashboard loads and the cached snapshot is older than a configurable threshold (default **60 minutes**), the WeatherCard shows the stale snapshot immediately, with its age, and triggers a background run; the card updates itself once it finishes. *Not implemented yet — ships with the WeatherCard migration off the `/weather/` bridge (see ADR 0002).*
-- **Manual:** "Run now" from the agent detail page.
+- **Schedule:** twice a day, at configurable local times (default **09:00 and 17:00, Europe/Madrid** — `schedule.daily_at: ["09:00", "17:00"]`). See ADR 0003 for how this runs in production (GitHub Actions) versus locally (in-process scheduler) and the duplicate/orphan-run safeguards shared by every agent; ADR 0006 and `app.agents.core.scheduler.is_due` for the several-daily-times generalisation.
+- **Event (background refresh): removed.** The WeatherCard no longer triggers a background run on open (`useMeteoForecast.ts`) — on a free, rate-limited API, an extra fetch per screen visit works against the schedule's own attempt to stay well under any limit. The card still polls its own cached forecast while a run is in progress, and `POST /agents/meteo/refresh` still exists generically for other agents, just unused by Meteo now.
+- **Manual:** "Run now" from the agent detail page — unlike every other agent (ADR 0003), it respects the same 30-minute cooldown as the scheduled runs (`schedule.manual_respects_cooldown: true`), since a free API has no retry budget to spare for impatient clicks.
 
 ### Inputs
 - **Location** (config): default **Madrid, Spain**, stored in `Agent.config["location"]` (name, country, latitude, longitude, timezone). No UI to change it yet — see "Future improvements".
@@ -51,9 +51,12 @@ Today also includes the **current** temperature, apparent temperature and condit
 - Keep the latest snapshot plus the last 7 days of runs for history and stats.
 
 ### Limits and failure handling
-- Network timeout: 10 s; up to 2 retries with backoff, then the run is marked as failed.
-- On failure, the UI keeps showing the last successful snapshot with its timestamp ("Updated 3 h ago").
-- If no successful run in 12 hours, the agent is flagged as stale.
+- Network timeout: 10 s; **one attempt**, no immediate retry. Diagnosis on a day Meteo hit a 429: about six requests total that day (two scheduled runs, a few stale-while-revalidate refreshes, one failed event, one failed manual) — far below any documented Open-Meteo limit, so the 429 is most likely Render's shared egress IP, not Nexo's own volume. Retrying within seconds against the same IP would almost certainly hit the same 429 again, so the retry lives in the schedule instead (next point).
+- On a 429, timeout or network error, `fetch_forecast` raises `RetryableFetchError` (`app.agents.core.errors`) — a transient failure, not a bug. The run is still marked `failed`, but tagged `retryable` (`AgentRun.retryable`), with `retry_after_seconds` set from the response's own `Retry-After` header when Open-Meteo sends one.
+- The schedule itself retries **once**, about `retry_minutes` (default **45**) after the failure — sooner if `retry_after_seconds` says so — then waits for the next regular slot regardless of whether that retry also failed (`app.agents.core.scheduler.is_due`, `schedule.retry_minutes`).
+- `GET /agents/meteo/forecast` only ever reads the **latest successful run** — a failure, scheduled or manual, never overrides what's served. The UI always shows the last good snapshot with its age ("Updated 3 h ago"), never an error card, as long as one exists; a genuine first-ever failure (no successful run yet) is the only case with nothing to show.
+- Centinela treats a `retryable` failure as transient: it never fires `retrigger_schedule` for it (retriggering would just be another attempt against the same rate limit), but Meteo still shows up in Centinela's own "stalled" list after the usual 60-minute grace. **Notifying** about it waits longer — `config.notify_after_minutes: 720` (12h) — since the schedule's own retry already covers the first hour, and a multi-hour rate-limit episode is the only case actually worth surfacing to the owner (see docs/agents/centinela.md).
+- See ADR 0019 (proposed, not yet implemented) for a free fallback provider (MET Norway) behind the same interface, tried once when Open-Meteo itself returns 429.
 
 ## 2. Display in Nexo
 
@@ -70,7 +73,7 @@ Today also includes the **current** temperature, apparent temperature and condit
 - Each run appears in the agent's history with its steps, duration and status.
 - Disconnecting the network produces a failed run with a clear error, and the UI keeps the last snapshot with its timestamp.
 - Meteo never sends messages or creates approvals.
-- Tests cover: forecast normalisation (with recorded API responses, no live calls), failure handling and the API endpoint returning the latest snapshot.
+- Tests cover: forecast normalisation (with recorded API responses, no live calls), failure handling (including a `Retry-After` header), the two-slot schedule and its single retry, the forecast endpoint still serving the last good snapshot after a later failure, the manual-run cooldown, and Centinela's transient-failure/notify-threshold rule.
 
 ## 4. Future improvements
 

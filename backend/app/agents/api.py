@@ -346,7 +346,7 @@ def run_agent_now(
         raise HTTPException(status_code=404, detail="Agent not found")
     try:
         return run_agent(session, agent, trigger="manual")
-    except (AgentPausedError, AgentAlreadyRunningError) as error:
+    except (AgentPausedError, AgentAlreadyRunningError, AgentCooldownError) as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except AgentNotRegisteredError as error:
         raise HTTPException(status_code=501, detail=str(error)) from error

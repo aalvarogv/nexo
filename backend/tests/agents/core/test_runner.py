@@ -166,3 +166,28 @@ def test_run_agent_manual_bypasses_cooldown(db: Session) -> None:
     run = run_agent(db, agent, trigger="manual", now=now)
 
     assert run.status == "succeeded"
+
+
+def test_run_agent_manual_respects_cooldown_when_the_schedule_opts_in(
+    db: Session,
+) -> None:
+    # Meteo's own opt-in (docs/agents/meteo.md): a free, rate-limited API
+    # has no retry budget to spare for impatient manual clicks, unlike
+    # every other agent (ADR 0003).
+    agent = create_test_agent(
+        db, schedule={"cooldown_minutes": 30, "manual_respects_cooldown": True}
+    )
+    register_agent(agent.slug)(_noop_handler)
+    now = get_datetime_utc()
+    recent = AgentRun(
+        agent_id=agent.id,
+        trigger="schedule",
+        status="succeeded",
+        started_at=now - timedelta(minutes=10),
+        finished_at=now - timedelta(minutes=5),
+    )
+    db.add(recent)
+    db.commit()
+
+    with pytest.raises(AgentCooldownError):
+        run_agent(db, agent, trigger="manual", now=now)

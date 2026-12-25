@@ -67,6 +67,7 @@ def test_health_is_stalled_past_due_when_never_run(db: Session) -> None:
     assert health is not None
     assert health.stalled is True
     assert health.last_success_at is None
+    assert health.due_at == datetime(2026, 12, 10, 9, 0, tzinfo=MADRID)
 
 
 def test_health_is_not_stalled_once_succeeded_since_the_due_occurrence(

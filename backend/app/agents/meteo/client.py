@@ -1,14 +1,12 @@
-import time
 from typing import Any
 
 import httpx
 
+from app.agents.core.errors import RetryableFetchError
 from app.agents.meteo.schemas import LocationConfig
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = 10.0
-MAX_ATTEMPTS = 3  # 1 initial attempt + 2 retries, per docs/agents/meteo.md
-RETRY_BACKOFF_SECONDS = 1.0
 
 CURRENT_FIELDS = "temperature_2m,apparent_temperature,weather_code"
 DAILY_FIELDS = (
@@ -39,14 +37,31 @@ def _request(location: LocationConfig) -> dict[str, Any]:
         return forecast
 
 
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    value = response.headers.get("Retry-After")
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None  # an HTTP-date value — not worth parsing for a hint
+
+
 def fetch_forecast(location: LocationConfig) -> dict[str, Any]:
-    last_error: httpx.HTTPError | None = None
-    for attempt in range(MAX_ATTEMPTS):
-        try:
-            return _request(location)
-        except httpx.HTTPError as error:
-            last_error = error
-            if attempt < MAX_ATTEMPTS - 1:
-                time.sleep(RETRY_BACKOFF_SECONDS * (attempt + 1))
-    assert last_error is not None
-    raise last_error
+    """One attempt. A 429, timeout or connection error is transient, not
+    a bug — retrying immediately would most likely hit the same rate
+    limit again (a shared Render egress IP, not Nexo's own volume; see
+    docs/agents/meteo.md), so the retry lives in the schedule itself
+    instead (`retry_minutes`, `app.agents.core.scheduler.is_due`), one
+    attempt roughly `retry_minutes` later unless the response's own
+    `Retry-After` says otherwise.
+    """
+    try:
+        return _request(location)
+    except httpx.HTTPStatusError as error:
+        raise RetryableFetchError(
+            f"Open-Meteo returned {error.response.status_code}",
+            retry_after_seconds=_retry_after_seconds(error.response),
+        ) from error
+    except httpx.HTTPError as error:
+        raise RetryableFetchError(f"Open-Meteo request failed: {error}") from error

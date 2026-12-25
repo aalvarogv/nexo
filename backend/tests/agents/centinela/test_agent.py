@@ -155,6 +155,41 @@ def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
     assert stalled_agent.name in notifications[0].body
 
 
+def test_run_centinela_delays_notifying_per_an_agent_notify_after_minutes(
+    db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A higher `notify_after_minutes` (Meteo's own, see
+    # docs/agents/centinela.md) raises the bar for the *notification*
+    # only — the agent still shows up in the report's own "stalled" list
+    # straight away, at the usual 60-minute grace.
+    freeze_centinela_now(monkeypatch)  # noon, Europe/Madrid
+    centinela_agent.mode = "live"
+    db.add(centinela_agent)
+    db.commit()
+
+    quiet_agent = create_test_agent(
+        db,
+        schedule={"daily_at": "09:00", "timezone": "Europe/Madrid"},
+        config={"notify_after_minutes": 720},  # 12h — only 3h have passed
+        created_at=LONG_AGO,
+    )
+
+    run = run_agent(db, centinela_agent, trigger="manual")
+
+    assert run.status == "succeeded"
+    assert run.output is not None
+    stalled_slugs = [entry["slug"] for entry in run.output["stalled"]]
+    assert quiet_agent.slug in stalled_slugs
+
+    # Other agents created by earlier tests in this session-scoped `db`
+    # (ADR 0014) may still be genuinely stalled and notify-worthy too —
+    # only `quiet_agent` itself must be absent from every notification.
+    notifications = db.exec(
+        select(Notification).where(Notification.run_id == run.id)
+    ).all()
+    assert all(quiet_agent.name not in n.body for n in notifications)
+
+
 def test_run_centinela_does_not_flag_a_recently_run_agent(
     db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -327,10 +362,7 @@ def test_run_centinela_does_not_retrigger_the_same_agent_twice_in_one_day(
     db.add(centinela_agent)
     db.commit()
 
-    with (
-        patch.object(meteo_client, "_request", side_effect=httpx.HTTPError("boom")),
-        patch("app.agents.meteo.client.time.sleep"),
-    ):
+    with patch.object(meteo_client, "_request", side_effect=httpx.HTTPError("boom")):
         first_run = run_agent(db, centinela_agent, trigger="manual")
         second_run = run_agent(db, centinela_agent, trigger="manual")
 

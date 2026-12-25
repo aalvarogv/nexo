@@ -1,11 +1,10 @@
 import type { Query } from "@tanstack/react-query"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { AxiosError } from "axios"
-import { useEffect, useRef } from "react"
+import { useRef } from "react"
 import type { MeteoForecastPublic } from "@/client"
 import { AgentsService } from "@/client"
 
-const METEO_SLUG = "meteo"
 const POLL_INTERVAL_MS = 4000
 const POLL_TIMEOUT_MS = 2 * 60 * 1000
 
@@ -24,23 +23,16 @@ async function fetchMeteoForecast(): Promise<MeteoForecastPublic | null> {
   }
 }
 
-// Calls refresh once per screen load (fire-and-forget: whether it actually
-// triggers a run is the backend's call, based on staleness and cooldown).
-function useRefreshOnce() {
-  const calledRef = useRef(false)
-  useEffect(() => {
-    if (calledRef.current) return
-    calledRef.current = true
-    AgentsService.refreshAgent({ path: { slug: METEO_SLUG } }).catch(() => {})
-  }, [])
-}
-
 // Shared by WeatherCard and WeatherView so both cache the forecast under the
 // same query key through the same fetch function, and so both treat "no
 // successful run yet" (a 404, cached as `null`) the same way: a loading
 // state to poll through, never the generic error fallback.
+//
+// No refresh-on-open here: Meteo's own schedule (two daily slots plus one
+// retry on failure, see docs/agents/meteo.md) is the only thing that
+// fetches from Open-Meteo — an extra background run per screen visit would
+// undermine that, on a free API that's already rate-limiting Nexo.
 export function useMeteoForecast() {
-  useRefreshOnce()
   const startedAtRef = useRef(Date.now())
 
   return useSuspenseQuery({

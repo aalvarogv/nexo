@@ -21,6 +21,23 @@ def seed_builtin_agents(session: Session) -> None:
         session.commit()
         session.refresh(department)
 
+    # See docs/decisions/0003-meteo-scheduling.md and
+    # docs/agents/meteo.md "Limits and failure handling". The scheduler
+    # falls back to these same values in code, so an agent row seeded
+    # before this point (e.g. the already-live database) keeps working
+    # without a manual data fix.
+    meteo_schedule = {
+        "daily_at": ["09:00", "17:00"],
+        "timezone": "Europe/Madrid",
+        "cooldown_minutes": 30,
+        # One retry 45 min after a failed fetch (429/timeout/network),
+        # then silence until the next slot — see app.agents.meteo.client
+        # and app.agents.core.scheduler.is_due.
+        "retry_minutes": 45,
+        # Open-Meteo's free tier has no retry budget to spare for
+        # impatient manual clicks, unlike every other agent (ADR 0003).
+        "manual_respects_cooldown": True,
+    }
     meteo = session.exec(select(Agent).where(Agent.slug == "meteo")).first()
     if not meteo:
         meteo = Agent(
@@ -30,16 +47,17 @@ def seed_builtin_agents(session: Session) -> None:
             description=(
                 "Fetches the weather forecast for today and the next two days."
             ),
-            # See docs/decisions/0003-meteo-scheduling.md. The scheduler
-            # falls back to these same values in code, so an agent row
-            # seeded before this point (e.g. the already-live database)
-            # keeps working without a manual data fix.
-            schedule={
-                "daily_at": "09:00",
-                "timezone": "Europe/Madrid",
-                "cooldown_minutes": 30,
+            schedule=meteo_schedule,
+            config={
+                "stale_after_minutes": 60,
+                # Centinela still flags Meteo "stalled" after its usual
+                # 60-minute grace (so a genuine bug is still caught and
+                # can still be retriggered/circuit-broken promptly) — but
+                # only *notifies* about it after 12h, since a 429 or
+                # network blip is transient, not evidence Meteo itself is
+                # stuck (docs/agents/centinela.md).
+                "notify_after_minutes": 720,
             },
-            config={"stale_after_minutes": 60},
             # See docs/agents/meteo.md "Actions and autonomy". Meteo has
             # always fetched and stored real data in practice (both actions
             # are "silent" by design, see architecture.md §4) — `mode="live"`
@@ -48,6 +66,14 @@ def seed_builtin_agents(session: Session) -> None:
             autonomy={"fetch_forecast": 0, "store_forecast_snapshot": 1},
             limits={"running_timeout_minutes": 15},
         )
+        session.add(meteo)
+        session.commit()
+    elif meteo.schedule != meteo_schedule:
+        # For a Meteo seeded before the two-slot schedule and the
+        # scheduled retry existed.
+        meteo.schedule = meteo_schedule
+        if "notify_after_minutes" not in meteo.config:
+            meteo.config = {**meteo.config, "notify_after_minutes": 720}
         session.add(meteo)
         session.commit()
 

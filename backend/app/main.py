@@ -51,24 +51,30 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
             ).all()
             for agent in agents:
                 schedule = agent.schedule or {}
-                hour, minute = (
-                    int(part) for part in schedule.get("daily_at", "09:00").split(":")
-                )
-                cron_kwargs: dict[str, Any] = {
-                    "hour": hour,
-                    "minute": minute,
-                    "timezone": ZoneInfo(schedule.get("timezone", "Europe/Madrid")),
-                }
-                # Additive, see app.agents.core.scheduler._matches_day: a
-                # daily agent's schedule simply never sets this key.
-                if "day_of_week" in schedule:
-                    cron_kwargs["day_of_week"] = schedule["day_of_week"]
-                scheduler.add_job(
-                    _run_scheduled_agent,
-                    CronTrigger(**cron_kwargs),
-                    args=[agent.id],
-                    id=f"agent-schedule-{agent.slug}",
-                )
+                # `daily_at` may be one time ("09:00") or several
+                # (["09:00", "17:00"], see app.agents.core.scheduler):
+                # one cron job per time, since APScheduler's own
+                # comma-separated field would cross-produce if the times
+                # didn't all share the same minute.
+                raw_times = schedule.get("daily_at", "09:00")
+                times = raw_times if isinstance(raw_times, list) else [raw_times]
+                for daily_at in times:
+                    hour, minute = (int(part) for part in daily_at.split(":"))
+                    cron_kwargs: dict[str, Any] = {
+                        "hour": hour,
+                        "minute": minute,
+                        "timezone": ZoneInfo(schedule.get("timezone", "Europe/Madrid")),
+                    }
+                    # Additive, see app.agents.core.scheduler._day_matches:
+                    # a daily agent's schedule simply never sets this key.
+                    if "day_of_week" in schedule:
+                        cron_kwargs["day_of_week"] = schedule["day_of_week"]
+                    scheduler.add_job(
+                        _run_scheduled_agent,
+                        CronTrigger(**cron_kwargs),
+                        args=[agent.id],
+                        id=f"agent-schedule-{agent.slug}-{hour:02d}{minute:02d}",
+                    )
         scheduler.start()
     yield
     if scheduler is not None:

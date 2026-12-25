@@ -20,3 +20,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0016 — Florentino's sources: Greenhouse/Lever, Adzuna opt-in, GDELT for news](0016-florentino-sources.md)
 - [0017 — Apple Health ingestion: an iOS Shortcut pushes daily totals](0017-apple-health-ingestion.md)
 - [0018 — Redesign navigation: pill nav, quick-action rail, bottom bar](0018-redesign-navigation.md)
+- [0019 — A fallback weather provider for Meteo, behind the same interface](0019-meteo-fallback-provider.md)

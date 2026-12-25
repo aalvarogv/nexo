@@ -234,6 +234,43 @@ def test_meteo_forecast_reflects_latest_successful_run(
     assert content["is_running"] is False
 
 
+def test_meteo_forecast_still_serves_the_last_good_snapshot_after_a_later_failure(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    agent = _meteo_agent(db)
+
+    with patch.object(meteo_client, "_request", return_value=RAW_FORECAST):
+        client.post(
+            f"{settings.API_V1_STR}/agents/{agent.id}/run",
+            headers=superuser_token_headers,
+        )
+
+    # A later attempt failed (429/timeout/network, see
+    # docs/agents/meteo.md "Limits and failure handling") — the forecast
+    # endpoint must keep serving the last good snapshot, never an error,
+    # as long as one exists.
+    db.add(
+        AgentRun(
+            agent_id=agent.id,
+            trigger="schedule",
+            status="failed",
+            error="Open-Meteo returned 429",
+            retryable=True,
+            finished_at=get_datetime_utc(),
+        )
+    )
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/meteo/forecast",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    content = response.json()
+    assert content["location"]["name"] == "Madrid"
+    assert content["current"]["temperature_c"] == 8.4
+
+
 def test_meteo_forecast_reports_is_running(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

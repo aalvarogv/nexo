@@ -6,7 +6,9 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -88,3 +90,116 @@ def test_the_settings_endpoint_reports_the_lease(
 def test_the_settings_endpoint_requires_the_worker_token(client: TestClient) -> None:
     response = client.get(f"{settings.API_V1_STR}/agents/llm-jobs/settings")
     assert response.status_code == 403
+
+
+def test_backoff_doubles_up_to_the_cap(worker: ModuleType) -> None:
+    assert worker.backoff_seconds(1) == 5
+    assert worker.backoff_seconds(2) == 10
+    assert worker.backoff_seconds(3) == 20
+    assert worker.backoff_seconds(10) == worker.BACKOFF_MAX_SECONDS
+
+
+def test_fetch_lease_seconds_retries_past_a_connection_error(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "sleep", sleeps.append)
+    attempts = {"n": 0}
+
+    def _get(*_args: Any, **_kwargs: Any) -> Any:
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise httpx.ConnectError("refused")
+
+        class _Response:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, int]:
+                return {"lease_seconds": 600}
+
+        return _Response()
+
+    monkeypatch.setattr(httpx, "get", _get)
+
+    assert worker.fetch_lease_seconds("http://backend.invalid", {}) == 600
+    assert attempts["n"] == 3
+    assert sleeps == [worker.backoff_seconds(1), worker.backoff_seconds(2)]
+
+
+def test_fetch_lease_seconds_gives_up_after_too_many_failures(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker.time, "sleep", lambda *_a: None)
+
+    def _always_fails(*_args: Any, **_kwargs: Any) -> Any:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(httpx, "get", _always_fails)
+
+    with pytest.raises(httpx.ConnectError):
+        worker.fetch_lease_seconds("http://backend.invalid", {})
+
+
+def test_run_on_ollama_sends_keep_alive(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def _post(_url: str, json: dict[str, Any], **_kwargs: Any) -> Any:
+        captured.update(json)
+
+        class _Response:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, str]:
+                return {"response": "{}"}
+
+        return _Response()
+
+    monkeypatch.setattr(httpx, "post", _post)
+
+    worker.run_on_ollama("prompt", {})
+
+    assert captured["keep_alive"] == worker.OLLAMA_KEEP_ALIVE
+
+
+def test_warm_up_ollama_never_raises_when_ollama_is_unreachable(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _always_fails(*_args: Any, **_kwargs: Any) -> Any:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(httpx, "post", _always_fails)
+
+    worker.warm_up_ollama()  # must not raise
+
+
+def test_main_backs_off_on_a_claim_failure_instead_of_crashing(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NEXO_BACKEND_URL", "http://backend.invalid")
+    monkeypatch.setenv("AGENT_WORKER_TOKEN", "token")
+    monkeypatch.setattr(worker, "fetch_lease_seconds", lambda *_a: 600)
+    monkeypatch.setattr(worker, "warm_up_ollama", lambda: None)
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "sleep", sleeps.append)
+
+    class _StopPolling(Exception):
+        pass
+
+    attempts = {"n": 0}
+
+    def _claim_job(*_args: Any) -> dict[str, Any] | None:
+        attempts["n"] += 1
+        if attempts["n"] <= 2:
+            raise httpx.ConnectError("refused")
+        raise _StopPolling
+
+    monkeypatch.setattr(worker, "claim_job", _claim_job)
+
+    with pytest.raises(_StopPolling):
+        worker.main()
+
+    assert sleeps == [worker.backoff_seconds(1), worker.backoff_seconds(2)]

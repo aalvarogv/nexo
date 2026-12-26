@@ -126,12 +126,18 @@ generate here, only to copy.
    NEXO_BACKEND_URL=https://<your-render-url>
    AGENT_WORKER_TOKEN=<the value from Render>
    ```
-   Then run:
+   On a CPU-only machine, where a single inference can take minutes, also
+   add `OLLAMA_TIMEOUT_SECONDS=300` (default 120) — it must stay below
+   the backend's claim lease, which the worker checks at startup. Then
+   run:
    ```
    uv run --env-file ~/.config/nexo/worker.env worker/ollama_worker.py
    ```
    (`docs/decisions/0011-local-worker.md`). Leave it running in a
-   terminal — there's no background-service wiring yet.
+   terminal — there's no background-service wiring yet. A dropped
+   connection to the backend (Wi-Fi blip, or Render's free tier waking
+   from its own cold start) never crashes it: it backs off and keeps
+   polling.
 
 **Verify:** the terminal logs a claim/complete cycle once Florentino or
 Mourinho queues a private job (cover letter, LinkedIn draft rewrite).

@@ -8,6 +8,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import httpx
 import pytest
 
 WORKER_PATH = Path(__file__).resolve().parents[3] / "worker" / "pat_mail_worker.py"
@@ -332,3 +333,99 @@ def test_an_existing_draft_is_not_written_twice(worker: ModuleType) -> None:
     worker.write_approved_drafts(backend, Reader)
 
     assert appended == [] and backend.reports == [("1", True)]
+
+
+def test_backoff_doubles_up_to_the_poll_interval(worker: ModuleType) -> None:
+    assert worker.backoff_seconds(1) == 15
+    assert worker.backoff_seconds(2) == 30
+    assert worker.backoff_seconds(3) == 60
+    assert worker.backoff_seconds(10) == worker.BACKOFF_MAX_SECONDS
+    assert worker.BACKOFF_MAX_SECONDS == worker.POLL_MINUTES * 60
+
+
+def test_ask_local_model_sends_keep_alive(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def _post(_url: str, json: dict[str, Any], **_kwargs: Any) -> Any:
+        captured.update(json)
+
+        class _Response:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, str]:
+                return {"response": "{}"}
+
+        return _Response()
+
+    monkeypatch.setattr(httpx, "post", _post)
+
+    worker.ask_local_model("prompt")
+
+    assert captured["keep_alive"] == worker.OLLAMA_KEEP_ALIVE
+
+
+def test_warm_up_ollama_never_raises_when_ollama_is_unreachable(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _always_fails(*_args: Any, **_kwargs: Any) -> Any:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(httpx, "post", _always_fails)
+
+    worker.warm_up_ollama()  # must not raise
+
+
+def test_loop_mode_backs_off_on_a_cycle_failure_instead_of_crashing(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NEXO_BACKEND_URL", "http://backend.invalid")
+    monkeypatch.setenv("AGENT_WORKER_TOKEN", "token")
+    monkeypatch.setenv("GMAIL_IMAP_USER", "user@example.org")
+    monkeypatch.setenv("GMAIL_IMAP_APP_PASSWORD", "secret")
+    monkeypatch.setattr(worker, "warm_up_ollama", lambda: None)
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "sleep", sleeps.append)
+
+    class _StopLooping(Exception):
+        pass
+
+    attempts = {"n": 0}
+
+    def _run_cycle(*_args: Any) -> dict[str, int]:
+        attempts["n"] += 1
+        if attempts["n"] <= 2:
+            raise httpx.ConnectError("refused")
+        raise _StopLooping
+
+    monkeypatch.setattr(worker, "run_cycle", _run_cycle)
+
+    with pytest.raises(_StopLooping):
+        worker.main(["--loop"])
+
+    assert sleeps == [worker.backoff_seconds(1), worker.backoff_seconds(2)]
+
+
+def test_one_shot_mode_still_exits_on_a_cycle_failure(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unlike `--loop`, a scheduled one-shot run (cron/launchd) should
+    fail fast and visibly rather than retry inside a single invocation —
+    the next scheduled run is the retry."""
+    monkeypatch.setenv("NEXO_BACKEND_URL", "http://backend.invalid")
+    monkeypatch.setenv("AGENT_WORKER_TOKEN", "token")
+    monkeypatch.setenv("GMAIL_IMAP_USER", "user@example.org")
+    monkeypatch.setenv("GMAIL_IMAP_APP_PASSWORD", "secret")
+    monkeypatch.setattr(worker, "warm_up_ollama", lambda: None)
+
+    def _always_fails(*_args: Any) -> dict[str, int]:
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(worker, "run_cycle", _always_fails)
+
+    with pytest.raises(SystemExit) as exited:
+        worker.main([])
+
+    assert exited.value.code == 1

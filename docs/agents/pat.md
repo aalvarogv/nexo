@@ -112,10 +112,11 @@ On the owner's machine, with Ollama running and the model pulled (`ollama pull g
 | `GMAIL_IMAP_APP_PASSWORD` | yes | a Google **app password** (needs 2-Step Verification) |
 | `GMAIL_IMAP_HOST` | no | default `imap.gmail.com` |
 | `OLLAMA_MODEL` | no | default `gemma3:4b` |
-| `OLLAMA_TIMEOUT_SECONDS` | no | default 120 |
+| `OLLAMA_TIMEOUT_SECONDS` | no | default 120 — on a CPU-only machine, where a single inference can take minutes, set this to 300 or higher |
+| `OLLAMA_KEEP_ALIVE` | no | default `30m` — how long Ollama keeps the model loaded between cycles, so it isn't reloaded from disk every time |
 | `PAT_LOOKBACK_DAYS` / `PAT_FETCH_LIMIT` / `PAT_POLL_MINUTES` | no | 2 / 50 / 30 |
 
-Each cycle reads new mail, then writes any drafts the owner has approved.
+Each cycle reads new mail, then writes any drafts the owner has approved. The model is warmed up once at startup (an empty-prompt request) so the first real message doesn't pay its load time against its own timeout. In `--loop` mode, a cycle that fails on a network error (IMAP or the backend — e.g. Render's free tier waking from its own cold start) never crashes the worker: it backs off before the next cycle (15s, doubling up to the normal `PAT_POLL_MINUTES` interval) instead of waiting the full interval, and resets once a cycle succeeds. A one-shot run (no `--loop`, meant for cron/launchd) still exits non-zero on a failure — the next scheduled run is the retry.
 
 ```bash
 uv run --env-file ~/.config/nexo/worker.env worker/pat_mail_worker.py          # one cycle

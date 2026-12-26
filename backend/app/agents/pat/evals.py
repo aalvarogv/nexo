@@ -18,7 +18,10 @@ def decide(input: dict[str, Any]) -> dict[str, Any]:
         datetime.fromisoformat(input.get("received_at", RECEIVED_AT)),
         frozenset(input.get("important_senders", [])),
     )
-    return {"category": analysis.category, "dates": analysis.dates}
+    return {
+        "category": analysis.category,
+        "dates": classify.date_values(analysis.dates),
+    }
 
 
 @register_eval_scorer("pat")

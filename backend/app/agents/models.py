@@ -334,7 +334,13 @@ class MailMessage(SQLModel, table=True):
     category: str = Field(max_length=20, index=True)
     confidence: float
     summary: str = Field(max_length=280)
-    # {"dates": ["YYYY-MM-DD", ...], "tasks": ["...", ...]}
+    # {"dates": [{"date": "YYYY-MM-DD", "kind": "deadline"|"event"|
+    # "payment_due"|"mentioned", "label": "...", "status": "pending"|
+    # "added"|"dismissed", "task_id": "<uuid>"|None}, ...],
+    # "tasks": [{"text": "...", "status": ..., "task_id": ...}, ...]}.
+    # Rows stored before this shape existed keep their old bare-string
+    # items until acted on (`app.agents.pat.routes.resolve_extracted_item`
+    # normalises both shapes on read).
     extracted: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
     # not_needed (deterministic result was confident) | done (the local
     # model reviewed it) | failed (it tried and failed: deterministic result

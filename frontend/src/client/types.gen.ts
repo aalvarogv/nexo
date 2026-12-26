@@ -1035,6 +1035,47 @@ export type DraftOutcome = {
 };
 
 /**
+ * ExtractedDate
+ *
+ * One date Pat found, with what it's for and a one-line label — see
+ * `classify.extract_dates`. The model's own dates are never trusted
+ * (`classify.parse_llm_result`'s comment), so this always comes from the
+ * deterministic rules, which alone have the sentence context for a kind.
+ */
+export type ExtractedDate = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Kind
+     */
+    kind: 'deadline' | 'event' | 'payment_due' | 'mentioned';
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * ExtractedItemAction
+ */
+export type ExtractedItemAction = {
+    /**
+     * Action
+     */
+    action: 'add_to_plan' | 'dismiss';
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Due Date
+     */
+    due_date?: string | null;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -2077,6 +2118,24 @@ export type PrivateApprovalCreate = {
 };
 
 /**
+ * PrivateDateItem
+ */
+export type PrivateDateItem = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Kind
+     */
+    kind?: 'deadline' | 'event' | 'payment_due' | 'mentioned';
+    /**
+     * Label
+     */
+    label?: string | null;
+};
+
+/**
  * PrivateMailCreate
  */
 export type PrivateMailCreate = {
@@ -2103,7 +2162,7 @@ export type PrivateMailCreate = {
     /**
      * Dates
      */
-    dates?: Array<string>;
+    dates?: Array<PrivateDateItem>;
     /**
      * Tasks
      */
@@ -2229,7 +2288,7 @@ export type ProcessedMail = {
     /**
      * Dates
      */
-    dates?: Array<string>;
+    dates?: Array<ExtractedDate>;
     /**
      * Tasks
      */
@@ -3518,6 +3577,44 @@ export type agentsReadMailMessageResponses = {
 };
 
 export type agentsReadMailMessageResponse = agentsReadMailMessageResponses[keyof agentsReadMailMessageResponses];
+
+export type agentsActOnExtractedItemData = {
+    body: ExtractedItemAction;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+        /**
+         * Group
+         */
+        group: 'tasks' | 'dates';
+        /**
+         * Index
+         */
+        index: number;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/mail/{mail_id}/items/{group}/{index}';
+};
+
+export type agentsActOnExtractedItemErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsActOnExtractedItemError = agentsActOnExtractedItemErrors[keyof agentsActOnExtractedItemErrors];
+
+export type agentsActOnExtractedItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagePublic;
+};
+
+export type agentsActOnExtractedItemResponse = agentsActOnExtractedItemResponses[keyof agentsActOnExtractedItemResponses];
 
 export type agentsIngestMailData = {
     body: MailIngestBatch;

@@ -3,11 +3,11 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, col, delete, select
 
 from app.agents.models import Agent, MailMessage
 from app.core.config import settings
-from app.models import get_datetime_utc
+from app.models import Task, get_datetime_utc
 
 URL = f"{settings.API_V1_STR}/agents/pat/mail"
 
@@ -115,6 +115,145 @@ def test_reads_one_message_or_404(
     assert missing.status_code == 404
 
 
+@pytest.fixture
+def actionable_mail(db: Session) -> Generator[MailMessage]:
+    message = MailMessage(
+        provider_message_id="<actionable@example.com>",
+        sender="ana@example.org",
+        received_at=get_datetime_utc(),
+        category="jobs",
+        confidence=0.9,
+        summary="Please confirm the interview slot",
+        extracted={
+            "dates": [
+                {
+                    "date": "2027-02-01",
+                    "kind": "deadline",
+                    "label": "Reply by 2027-02-01",
+                    "status": "pending",
+                    "task_id": None,
+                }
+            ],
+            "tasks": [
+                {
+                    "text": "test-task: confirm the interview slot",
+                    "status": "pending",
+                    "task_id": None,
+                }
+            ],
+        },
+        llm_status="not_needed",
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    yield message
+    db.exec(delete(MailMessage).where(col(MailMessage.id) == message.id))
+    db.exec(delete(Task).where(col(Task.title).like("test-task%")))
+    db.commit()
+
+
+def test_add_task_item_to_plan_creates_a_task_and_marks_it_added(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/0",
+        headers=superuser_token_headers,
+        json={"action": "add_to_plan", "title": "test-task: confirm the slot"},
+    )
+
+    assert response.status_code == 200
+    item = response.json()["extracted"]["tasks"][0]
+    assert item["status"] == "added"
+    assert item["task_id"] is not None
+
+
+def test_add_date_item_to_plan_creates_a_dated_task(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/dates/0",
+        headers=superuser_token_headers,
+        json={
+            "action": "add_to_plan",
+            "title": "test-task: reply by the deadline",
+            "due_date": "2027-02-01",
+        },
+    )
+
+    assert response.status_code == 200
+    item = response.json()["extracted"]["dates"][0]
+    assert item["status"] == "added"
+    assert item["task_id"] is not None
+
+
+def test_dismissing_an_item_needs_no_title(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/0",
+        headers=superuser_token_headers,
+        json={"action": "dismiss"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["extracted"]["tasks"][0]["status"] == "dismissed"
+
+
+def test_an_already_resolved_item_cannot_be_resolved_again(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/0",
+        headers=superuser_token_headers,
+        json={"action": "dismiss"},
+    )
+
+    again = client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/0",
+        headers=superuser_token_headers,
+        json={"action": "dismiss"},
+    )
+
+    assert again.status_code == 409
+
+
+def test_an_out_of_range_item_is_a_404(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/5",
+        headers=superuser_token_headers,
+        json={"action": "dismiss"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_add_to_plan_without_a_title_is_rejected(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/tasks/0",
+        headers=superuser_token_headers,
+        json={"action": "add_to_plan"},
+    )
+
+    assert response.status_code == 422
+
+
 def _payload(
     message_id: str = "<ing@example.com>", **extra: object
 ) -> dict[str, object]:
@@ -126,7 +265,9 @@ def _payload(
         "category": "jobs",
         "confidence": 0.85,
         "summary": "Recruiter asks for a call",
-        "dates": ["2027-01-20"],
+        "dates": [
+            {"date": "2027-01-20", "kind": "event", "label": "Call on 2027-01-20"}
+        ],
         "tasks": [],
         "llm_status": "done",
     }

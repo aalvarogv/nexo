@@ -98,12 +98,19 @@ test("shows a night greeting", async ({ page }) => {
   ).toBeVisible()
 })
 
-test("Capture renders but Sort into plan stays disabled", async ({ page }) => {
+test("Capture creates a task from quick-add text", async ({ page }) => {
   await page.goto("/")
-  await page.getByLabel(/Write anything/).fill("dentist Tue 16:00")
+  const title = randomTaskTitle()
+
   await expect(
     page.getByRole("button", { name: "Sort into plan" }),
   ).toBeDisabled()
+
+  await page.getByLabel(/Write a task/).fill(`${title} tomorrow 16:00`)
+  await expect(page.getByText(`${title} · Tomorrow · 16:00`)).toBeVisible()
+
+  await page.getByRole("button", { name: "Sort into plan" }).click()
+  await expect(page.getByText("Task created")).toBeVisible()
 })
 
 // Tasks and habits are per-owner, so a fresh user guarantees a clean slate

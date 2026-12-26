@@ -2426,6 +2426,7 @@ export type TaskCreate = {
      * Is Completed
      */
     is_completed?: boolean;
+    recurrence?: TaskRecurrenceCreate | null;
 };
 
 /**
@@ -2468,6 +2469,32 @@ export type TaskPublic = {
      * Completed At
      */
     completed_at?: string | null;
+    /**
+     * Recurrence Id
+     */
+    recurrence_id?: string | null;
+};
+
+/**
+ * TaskRecurrenceCreate
+ */
+export type TaskRecurrenceCreate = {
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Weekdays
+     */
+    weekdays?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * End Count
+     */
+    end_count?: number | null;
 };
 
 /**
@@ -2494,6 +2521,10 @@ export type TaskUpdate = {
      * Is Completed
      */
     is_completed?: boolean | null;
+    /**
+     * Apply To
+     */
+    apply_to?: 'this' | 'future';
 };
 
 /**

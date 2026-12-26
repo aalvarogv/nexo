@@ -1,6 +1,5 @@
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
@@ -14,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useLocalWorkerStatus } from "@/hooks/useLocalWorkerStatus"
 import { formatShortDate, formatTime } from "@/lib/format"
 import { handleError } from "@/utils"
 import {
@@ -144,16 +144,7 @@ function PrepPackSection({
   const pack = readPrepPack(raw)
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const isPending = pack.coverLetterStatus === "pending"
-  // Only polled while a draft is actually pending: a cover letter stuck
-  // "Drafting…" forever looks like nothing is happening, so this is what
-  // tells the owner whether to go start the local worker.
-  const { data: workerStatus } = useQuery({
-    queryKey: ["agents", "llm-jobs", "status"],
-    queryFn: async () =>
-      (await AgentsService.readLocalWorkerStatus()).data ?? null,
-    enabled: isPending,
-    refetchInterval: isPending ? 2 * 60 * 1000 : false,
-  })
+  const { data: workerStatus } = useLocalWorkerStatus(isPending)
   return (
     <section aria-labelledby="prep-heading" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">

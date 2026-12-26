@@ -155,7 +155,16 @@ Units sit next to the number in a smaller size and `muted` colour
 - **Week strip:** seven day pills with weekday, date and load; today is the
   filled one.
 - **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
-  as 16 px squares (7 on phone), and the latest outcome in one sentence.
+  as 16 px squares (7 on phone), and the latest outcome in one sentence — a
+  failed run's own plain-English cause (never its raw error), from the same
+  catalogue as the failure banner below.
+- **Failure banner:** top of an agent's page, above its KPIs — what happened,
+  when, and what happens next (retrying / waiting for you / its next
+  scheduled run / "run it again"), from a fixed catalogue of known causes,
+  never a raw error message. Destructive (red) for an actual failed run;
+  default (grey) for "Needs attention" when the agent is only degraded, e.g.
+  waiting on the local worker. Raw technical detail (`error_type`, the full
+  sanitised message) only with Developer mode on.
 - **Pipeline:** one column per stage on `surface-subtle`, white mini-cards
   inside, with a warning line in `#B3261A` when action is overdue.
 - **Agent detail:** what the agent did for you (KPIs and results) first; the

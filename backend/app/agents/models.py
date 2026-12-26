@@ -58,7 +58,15 @@ class AgentRun(SQLModel, table=True):
     status: str = Field(default="running", max_length=20)
     started_at: datetime = Field(default_factory=get_datetime_utc)
     finished_at: datetime | None = Field(default=None)
+    # A safe, owner-facing message only — see app.agents.core.errors. Never
+    # a raw exception message: the full detail goes to the server log.
     error: str | None = Field(default=None, max_length=255)
+    # Coarse cause bucket for the UI's failure catalogue (rate_limited |
+    # auth | timeout | network | upstream_error | missing_config | stalled),
+    # or None when the error didn't match a known cause — see
+    # app.agents.core.errors.classify_run_error. Rows written before this
+    # column existed keep it None.
+    error_type: str | None = Field(default=None, max_length=30)
     summary: str | None = Field(default=None, max_length=255)
     output: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     # Set only when the failure is `RetryableFetchError` (see
@@ -586,6 +594,9 @@ class AgentRunPublic(SQLModel):
     started_at: datetime
     finished_at: datetime | None
     error: str | None
+    error_type: str | None
+    retryable: bool
+    retry_after_seconds: float | None
     summary: str | None
     output: dict[str, Any] | None
 

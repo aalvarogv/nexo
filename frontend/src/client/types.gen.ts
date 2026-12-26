@@ -227,6 +227,18 @@ export type AgentRunPublic = {
      */
     error: string | null;
     /**
+     * Error Type
+     */
+    error_type: string | null;
+    /**
+     * Retryable
+     */
+    retryable: boolean;
+    /**
+     * Retry After Seconds
+     */
+    retry_after_seconds: number | null;
+    /**
      * Summary
      */
     summary: string | null;
@@ -304,6 +316,18 @@ export type AgentRunWithSteps = {
      * Error
      */
     error: string | null;
+    /**
+     * Error Type
+     */
+    error_type: string | null;
+    /**
+     * Retryable
+     */
+    retryable: boolean;
+    /**
+     * Retry After Seconds
+     */
+    retry_after_seconds: number | null;
     /**
      * Summary
      */
@@ -4626,7 +4650,7 @@ export type agentsReadAgentResponses = {
     /**
      * Successful Response
      */
-    200: AgentPublic;
+    200: AgentOverviewPublic;
 };
 
 export type agentsReadAgentResponse = agentsReadAgentResponses[keyof agentsReadAgentResponses];

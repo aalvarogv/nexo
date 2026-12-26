@@ -58,12 +58,51 @@ def freeze_centinela_now(monkeypatch: pytest.MonkeyPatch) -> datetime:
     return now
 
 
+def _quiet_every_other_scheduled_agent(
+    db: Session, now: datetime, keep_ids: set[uuid.UUID]
+) -> None:
+    """Pushes every schedule-bearing agent not in `keep_ids` to "created
+    just now", so `most_recent_due_at` finds nothing due yet and
+    `check_agent_health` never calls it stalled (see `app.agents.core.
+    health`'s own docstring: "bounded by created_at").
+
+    Without this, a test that asserts an exact notification count for one
+    deliberately-stalled agent is flaky: `db` is session-scoped and never
+    rolled back between tests (ADR 0014, still not fully isolated — see
+    `meteo_agent`'s own comment below), so whether the *other* real
+    seeded agents (meteo, pat, florentino, mourinho, baymax) also read as
+    stalled depends on the real wall-clock time CI happens to run at
+    relative to their `daily_at` slot and `created_at` — and, if any of
+    them is, Centinela's own playbook retriggers a real run of it
+    (`_propose_playbook_action`), which can itself add further
+    notifications nondeterministically. This is exactly what made
+    `test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent` flaky
+    (found 2026-12-26): it occasionally saw 4 notifications instead of 1.
+    """
+    others = db.exec(select(Agent).where(col(Agent.schedule).is_not(None))).all()
+    for other in others:
+        if other.id in keep_ids:
+            continue
+        other.created_at = now
+        db.add(other)
+    db.commit()
+
+
 @pytest.fixture
 def centinela_agent(db: Session) -> Agent:
     # Seeded once per test session by init_db (app.agents.core.seed);
-    # reset its status so tests don't depend on run order.
+    # reset its status *and* mode so tests don't depend on run order.
+    # Missing the `mode` reset is exactly what made
+    # `test_run_centinela_in_dry_run_still_reports_but_never_notifies`
+    # flaky under random test order (found 2026-12-26): an earlier test
+    # that flips this same row to "live" and never flips it back (most
+    # of them do, deliberately, to exercise live-mode behaviour) would
+    # otherwise leak into this one via the shared, unrolled-back session
+    # `db`, and a dry-run test run with mode="live" sends real
+    # notifications instead of simulating them.
     agent = db.exec(select(Agent).where(Agent.slug == "centinela")).one()
     agent.status = "idle"
+    agent.mode = "dry_run"
     db.add(agent)
     # Same reason as `meteo_agent` below: an earlier test's own Centinela
     # run (and the `retrigger_schedule` proposals it logged) would
@@ -100,8 +139,13 @@ def meteo_agent(db: Session) -> Agent:
 def test_run_centinela_in_dry_run_still_reports_but_never_notifies(
     db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    freeze_centinela_now(monkeypatch)
-    create_test_agent(db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO)
+    now = freeze_centinela_now(monkeypatch)
+    stalled_agent = create_test_agent(
+        db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO
+    )
+    _quiet_every_other_scheduled_agent(
+        db, now, keep_ids={centinela_agent.id, stalled_agent.id}
+    )
 
     run = run_agent(db, centinela_agent, trigger="manual")
 
@@ -128,13 +172,16 @@ def test_run_centinela_in_dry_run_still_reports_but_never_notifies(
 def test_run_centinela_in_live_mode_flags_a_freshly_stalled_agent(
     db: Session, centinela_agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    freeze_centinela_now(monkeypatch)
+    now = freeze_centinela_now(monkeypatch)
     centinela_agent.mode = "live"
     db.add(centinela_agent)
     db.commit()
 
     stalled_agent = create_test_agent(
         db, schedule=ALWAYS_DUE_SCHEDULE, created_at=LONG_AGO
+    )
+    _quiet_every_other_scheduled_agent(
+        db, now, keep_ids={centinela_agent.id, stalled_agent.id}
     )
 
     run = run_agent(db, centinela_agent, trigger="manual")

@@ -1887,6 +1887,10 @@ export type MeteoForecastPublic = {
      */
     days: Array<DailyForecast>;
     /**
+     * Provider
+     */
+    provider?: 'open-meteo' | 'met-norway';
+    /**
      * Finished At
      */
     finished_at: string;

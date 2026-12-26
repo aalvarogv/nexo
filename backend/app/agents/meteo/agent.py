@@ -4,7 +4,11 @@ from app.agents.core.runner import StepLogger
 from app.agents.meteo.client import fetch_forecast
 from app.agents.meteo.location import load_location
 from app.agents.meteo.normalise import normalise_forecast
+from app.agents.meteo.providers import normalise_met_norway_forecast
 from app.agents.models import Agent, AgentRun
+
+# docs/agents/meteo.md "Limits and failure handling" / ADR 0019.
+_PROVIDER_NAMES = {"open-meteo": "Open-Meteo", "met-norway": "MET Norway"}
 
 # See docs/agents/meteo.md "Actions and autonomy": anything not listed here
 # (tasks, messages, external changes) falls back to forbidden (level 4) in
@@ -27,17 +31,22 @@ def run_meteo(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunR
             FETCH_FORECAST,
             f"Fetch 3-day forecast for {location.name} from Open-Meteo",
         )
-        raw_forecast = fetch_gate.execute(lambda: fetch_forecast(location))
+        result = fetch_gate.execute(lambda: fetch_forecast(location))
         # Fetching is level 0 (inform only), always executed regardless of
         # mode — see docs/agents/architecture.md §4 — so this never actually
         # happens in practice; it's here for the type checker.
-        if raw_forecast is None:
+        if result is None:
             raise RuntimeError("fetch_forecast was not executed (unexpected)")
-        step.detail = "Fetched 3-day forecast from Open-Meteo"
+        step.detail = f"Fetched 3-day forecast from {_PROVIDER_NAMES[result.provider]}"
 
     with step_logger.step("Validate and normalise data") as step:
-        snapshot = normalise_forecast(raw_forecast, location)
-        step.detail = f"Normalised {len(snapshot.days)} days"
+        normalise = (
+            normalise_forecast
+            if result.provider == "open-meteo"
+            else normalise_met_norway_forecast
+        )
+        snapshot = normalise(result.raw, location)
+        step.detail = f"Normalised {len(snapshot.days)} days ({result.provider})"
 
     with step_logger.step("Save forecast snapshot"):
         store_gate = propose_action(

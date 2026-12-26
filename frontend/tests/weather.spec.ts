@@ -138,3 +138,49 @@ test.describe("before Meteo's first successful run", () => {
     await expect(page.getByText("Couldn't load this")).not.toBeVisible()
   })
 })
+
+// ADR 0019: when Open-Meteo was rate-limited and the run fell back to MET
+// Norway, its own attribution must show wherever the data appears. Mocked
+// via `page.route` rather than the shared seed-run endpoint: Meteo's "latest
+// run" is one global row, and `fullyParallel` means another test seeding its
+// own (provider-less) fixture could otherwise overwrite this one mid-test.
+test("shows the MET Norway attribution when the forecast came from the fallback", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/agents/meteo/forecast", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...FIXTURE_FORECAST,
+        provider: "met-norway",
+        finished_at: new Date().toISOString(),
+        is_stale: false,
+        is_running: false,
+      }),
+    })
+  })
+  await page.goto("/weather")
+  await expect(page.getByText("Based on data from")).toBeVisible()
+  await expect(page.getByRole("link", { name: "MET Norway" })).toBeVisible()
+})
+
+test("shows no attribution for an ordinary Open-Meteo forecast", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/agents/meteo/forecast", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...FIXTURE_FORECAST,
+        provider: "open-meteo",
+        finished_at: new Date().toISOString(),
+        is_stale: false,
+        is_running: false,
+      }),
+    })
+  })
+  await page.goto("/weather")
+  await expect(page.getByText("Based on data from")).not.toBeVisible()
+})

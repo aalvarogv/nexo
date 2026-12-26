@@ -7,6 +7,7 @@ from sqlmodel import Session, col, delete, select
 from app.agents.core.runner import run_agent
 from app.agents.meteo import client
 from app.agents.models import Agent, AgentRun, AgentRunStep
+from tests.utils.met_norway import RAW_MET_NORWAY_FORECAST
 from tests.utils.open_meteo import RAW_FORECAST
 
 
@@ -82,3 +83,26 @@ def test_run_meteo_fails_when_network_is_unavailable(
     ).all()
     assert [s.name for s in steps] == ["Load configuration", "Fetch forecast"]
     assert steps[-1].status == "failed"
+
+
+def test_run_meteo_falls_back_to_met_norway_on_a_429(
+    db: Session, meteo_agent: Agent
+) -> None:
+    response = httpx.Response(429, headers={}, request=httpx.Request("GET", "x"))
+    error = httpx.HTTPStatusError(
+        "rate limited", request=response.request, response=response
+    )
+    with (
+        patch.object(client, "_request", side_effect=error),
+        patch.object(
+            client,
+            "fetch_met_norway_forecast",
+            return_value=RAW_MET_NORWAY_FORECAST,
+        ),
+    ):
+        run = run_agent(db, meteo_agent, trigger="manual")
+
+    assert run.status == "succeeded"
+    assert run.output is not None
+    assert run.output["provider"] == "met-norway"
+    assert len(run.output["days"]) == 3

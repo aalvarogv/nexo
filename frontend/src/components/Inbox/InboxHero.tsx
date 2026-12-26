@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 
 import { HeroCard } from "@/components/ui/hero-card"
+import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
 import { AGENT_NAMES } from "@/lib/mailCategory"
 
 interface InboxHeroProps {
@@ -18,9 +19,16 @@ export function InboxHero({
   patAgentId,
   isPending,
 }: InboxHeroProps) {
-  const routedParts = Object.entries(routed).map(
-    ([slug, count]) => `${count} to ${AGENT_NAMES[slug] ?? slug}`,
-  )
+  const builtAgentSlugs = useBuiltAgentSlugs()
+  // A message routed to an agent that doesn't exist yet (e.g. Casio) was
+  // never delivered — it's held until that agent ships, never worded as
+  // if it already reached somewhere.
+  const routedParts = Object.entries(routed).map(([slug, count]) => {
+    const name = AGENT_NAMES[slug] ?? slug
+    return builtAgentSlugs.has(slug)
+      ? `${count} to ${name}`
+      : `${count} held for ${name} (not built yet)`
+  })
 
   if (isPending) {
     return (

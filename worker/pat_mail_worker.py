@@ -298,14 +298,15 @@ def run_eval(model: str) -> None:
                 senders,
                 model=use_model,
             )
-            ok = {"category": analysis.category, "dates": analysis.dates} == case[
+            date_values = classify.date_values(analysis.dates)
+            ok = {"category": analysis.category, "dates": date_values} == case[
                 "expected"
             ]
             totals[label] += ok
             if label == model and status in ("done", "failed"):
                 latencies_ms.append(latency_ms)
             if label == model and not ok:
-                print(f"  miss: {case['name']} -> {analysis.category} {analysis.dates}")
+                print(f"  miss: {case['name']} -> {analysis.category} {date_values}")
     n = len(cases.PAT_EVAL_CASES)
     for label, passed in totals.items():
         print(f"{label}: {passed}/{n} ({passed / n:.0%})")

@@ -135,7 +135,8 @@ def test_low_confidence_mail_uses_the_model_and_keeps_rule_dates(
 
     assert status == "done"
     assert analysis.category == "important"
-    assert analysis.dates == ["2027-01-20"]  # the model's invented date is dropped
+    # the model's invented date is dropped
+    assert worker.classify.date_values(analysis.dates) == ["2027-01-20"]
     assert latency_ms >= 0
 
 

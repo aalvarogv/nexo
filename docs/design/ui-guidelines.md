@@ -162,6 +162,13 @@ Units sit next to the number in a smaller size and `muted` colour
   owner's preferences next ("Your preferences: roles, locations, CV"); run
   history behind "Show run history". Schedules, autonomy levels, cooldowns and
   other technical settings appear only with Developer mode on (Settings).
+- **Extracted item action ("Add to Plan"):** every item an agent pulls out of
+  raw content (a mail's dates and tasks, today; any similar future extraction)
+  is either actionable or shown as plain text — never a button that does
+  nothing. The action opens a short inline confirm step with pre-filled,
+  editable fields rather than saving straight away; once resolved it shows a
+  final state ("Added to Plan", "Dismissed") and never offers the action
+  again.
 
 ## 7. Motion
 

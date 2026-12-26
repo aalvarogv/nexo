@@ -31,7 +31,7 @@ The owner's **important senders** (`config.important_senders`, a list of address
 1. **Important senders first.** If the sender's address is in `config.important_senders`, classify returns `important` at confidence 1.0 immediately — no scoring, no model. Otherwise:
 2. **Classify** into `important · admin · promotions · jobs · scheduling · travel · other` from weighted signals: sender domain hints and bulk-sender patterns, subject keywords (×2), body keywords (capped at 2 so keyword stuffing can't win), unsubscribe lines, and a weak "personal question from a non-bulk sender" signal. Whole-word matching, English and Spanish. Ties or no signal → `other` with low confidence, never `important`.
 3. **Confidence** from the winning score and its margin over the runner-up (0.4 / 0.65 / 0.85 / 0.95). The threshold is **0.8**.
-4. **Extract dates** (ISO, `dd/mm[/yyyy]`, "18 de enero", "March 3rd", "mañana"/"tomorrow"), resolved against the day the mail arrived, and **tasks** (sentences with a request marker such as "please", "could you", "necesito que"), at most 5 and 3.
+4. **Extract dates** (ISO, `dd/mm[/yyyy]`, "18 de enero", "March 3rd", "mañana"/"tomorrow"), resolved against the day the mail arrived, each tagged with what it's for — **deadline · event · payment due · mentioned**, from nearby words in the same sentence (the most specific kind wins when a date is found more than once) — and a one-line label (the cleaned sentence), and **tasks** (sentences with a request marker such as "please", "could you", "necesito que"), at most 5 and 3. A marker alone isn't enough: a sentence is never a task when it's a conditional suggestion ("contact us *if* you notice…"), the sender describing its own action ("we will investigate…"), or generic advice with no concrete ask ("review your account security regularly", "report fraud to the police") — the same filter applies to the model's own tasks below, as a safety net.
 5. **Summarise** deterministically: subject + first sentence, with links and addresses replaced, at most 280 characters.
 6. **Local model, only below the threshold, only on the worker:** the worker sends the mail to Ollama (`OLLAMA_MODEL`, default `gemma3:4b`) with a prompt that marks the body as data inside `<email>` tags and a strict JSON schema. The answer is validated (`parse_llm_result`); anything off-contract keeps the deterministic result with `llm_status = "failed"`. Dates always come from the rules — in the eval run the model invented dates that weren't in the text.
 
@@ -53,7 +53,14 @@ The owner's **important senders** (`config.important_senders`, a list of address
 - One failing draft (a hostile Message-ID or subject) is reported as failed and the worker moves on; it never stops the cycle.
 
 ### Routing (as data only)
-`routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Since Block 9, mail routed to **Florentino** is also published to it as a `job_mail` agent message (ADR 0009) with only what Pat already stores — sender, cleaned summary, message id and date, never a body — so Florentino can propose application status updates. Nothing is published to Casio yet (Block 11), and Meteo is left out on purpose (trip detection is Meteo v2). The UI shows "For Casio", never "sent to".
+`routed_to` is computed on the backend from the validated category — `jobs → florentino`, `scheduling → casio`, `travel → casio`, everything else none — and stored with the mail. Since Block 9, mail routed to **Florentino** is also published to it as a `job_mail` agent message (ADR 0009) with only what Pat already stores — sender, cleaned summary, message id and date, never a body — so Florentino can propose application status updates. Nothing is published to Casio yet (Block 11), and Meteo is left out on purpose (trip detection is Meteo v2). The UI never implies delivery to an agent that doesn't exist: it checks `routed_to` against the agents overview and shows **"For Florentino"** when the agent is built, or **"Held for Casio (not built yet)"** when it isn't — the same rule for any future agent, not Casio-specific. The Inbox hero's own count follows suit ("N held for Casio (not built yet)", never "N to Casio").
+
+### Inbox actions
+Every task or date Pat extracts is either actionable or shown as plain text — never a button that does nothing:
+- **A task**, or a date whose kind is **deadline, event or payment due** (never a bare "mentioned" date, and never a past one) gets **"Add to Plan"**: a confirm step with an editable, pre-filled title (the task text, or the date's one-line label) and date, then `POST /agents/pat/mail/{id}/items/{tasks|dates}/{index}` with `{"action": "add_to_plan", "title", "due_date"}` — creating a real `Task` through the normal `crud.create_task` path and marking the item `added` with the new task's id.
+- Every item also gets **"Dismiss"** (same endpoint, `{"action": "dismiss"}`), no confirm step.
+- Either action is final: an already-`added` or already-`dismissed` item answers 409 to a repeat call. Both are stored inside the mail's own `extracted` JSON (`status: "pending" | "added" | "dismissed"`, `task_id`) — no new table, and rows stored before this shipped keep their old bare-string items until acted on (read back as `status: "pending"`).
+- A date in the past is shown as past, never offered as an action.
 
 ### Actions and autonomy
 | Action | Level |
@@ -80,12 +87,14 @@ Each draft opens an approval, which notifies through the bell (and Telegram, tit
 
 ## 2. Display in Nexo
 
-- **Agent detail page (`/agents/pat`):** the "Classified mail" list (ui-guidelines "Mail list") above the run history: category filter, one row per message with category badge, review badge where relevant, date badges and tasks.
+- **Agent detail page (`/agents/pat`):** the "Classified mail" list (ui-guidelines "Mail list") above the run history: category filter, one row per message with category badge, review badge where relevant, routing badge, and each date/task either actionable ("Add to Plan" / "Dismiss") or plain text.
+- **Inbox (`/inbox`):** the hero, mail list and mail preview share the same rules — routing never implies delivery to an agent that doesn't exist, and every extracted item is actionable or plain text.
+- A message that looks like it should have a drafted reply (category `important`/`scheduling`, non-bulk sender) but has none shows **"Draft pending: waiting for your local worker"** — a conservative hint computed from already-public fields only (the body is never stored, so this can never be certain), covering the case where Pat's `draft_reply` autonomy isn't at the approval level yet.
 - **Agents overview:** under Communication (violet).
 
 ## 3. Evals
 
-27 synthetic cases in `app/agents/pat/eval_cases.py` (seeded into `eval_case` from code at startup): every category, 4 deliberately ambiguous cases, 3 prompt-injection cases and 1 case checking that an important sender overrides a competing signal. Run the deterministic suite (shows on `/agents/stats`):
+28 synthetic cases in `app/agents/pat/eval_cases.py` (seeded into `eval_case` from code at startup): every category, 4 deliberately ambiguous cases, 3 prompt-injection cases, 1 case checking that an important sender overrides a competing signal, and 1 data-breach notice whose only "asks" are a conditional suggestion, generic advice and the sender's own action — none of which should ever surface as a task (grading compares `category` and `classify.date_values(dates)` only — a case's `expected` never needs a date's kind or label, so every existing case kept its original `expected` unchanged when dates grew a kind and label). Run the deterministic suite (shows on `/agents/stats`):
 
 ```bash
 cd backend && uv run python -m app.agents.core.run_evals pat
@@ -99,6 +108,8 @@ uv run worker/pat_mail_worker.py --eval qwen2.5:7b
 ```
 
 Results on 2026-12-23 (CPU, Ollama): deterministic 24/26 (92%); deterministic + `gemma3:4b` 24/26; deterministic + `qwen2.5:7b` 24/26. Each model solved two of the four ambiguous cases (different ones) and all injection cases passed. `gemma3:4b` stays the default: same accuracy, smaller and faster (latency measurement was added after this run; the next run against a real Ollama prints both models' figures).
+
+Before/after the extraction-quality changes above (2026-12-26, deterministic suite only — classification accuracy is orthogonal to the task-filtering and date-kind work, so the two still-ambiguous cases are unaffected either way): **before** (same 27 cases, pre-dating this change) 25/27 (93%); **after** (28 cases, the new breach-notice case included) 26/28 (93%) — unchanged accuracy, one more case, zero regressions.
 
 ## 4. Running the mail worker
 

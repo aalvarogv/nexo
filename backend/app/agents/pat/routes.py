@@ -2,6 +2,7 @@
 local worker's analysed batches (worker token). See docs/agents/pat.md."""
 
 import uuid
+from datetime import date
 from typing import Annotated, Any, get_args
 
 from fastapi import APIRouter, HTTPException, Query
@@ -26,9 +27,14 @@ from app.agents.pat.store import (
     MAX_DAILY_INGEST,
     MAX_INGEST_BATCH,
     Category,
+    ExtractedItemAlreadyResolvedError,
+    ExtractedItemNotFoundError,
+    ItemAction,
+    ItemGroup,
     MailIngestBatch,
     build_mail_stats,
     important_senders_for,
+    resolve_extracted_item,
     stored_in_last_day,
 )
 from app.api.deps import CurrentUser, SessionDep, WorkerTokenDep
@@ -80,6 +86,50 @@ def read_mail_message(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
     return message
+
+
+class ExtractedItemAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: ItemAction
+    # Required (and only meaningful) for "add_to_plan"; pre-filled by the
+    # frontend from the item's own text/label, editable before confirming.
+    title: Annotated[str, StringConstraints(min_length=1, max_length=255)] | None = None
+    due_date: date | None = None
+
+
+@router.post("/mail/{mail_id}/items/{group}/{index}", response_model=MailMessagePublic)
+def act_on_extracted_item(
+    session: SessionDep,
+    current_user: CurrentUser,
+    mail_id: uuid.UUID,
+    group: ItemGroup,
+    index: int,
+    body: ExtractedItemAction,
+) -> Any:
+    """ "Add to Plan" or "Dismiss" one task or date Pat extracted — every
+    item the Inbox shows is actionable, never a dead button
+    (docs/agents/pat.md "Actions and autonomy")."""
+    message = session.get(MailMessage, mail_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if body.action == "add_to_plan" and not body.title:
+        raise HTTPException(status_code=422, detail="title is required to add to Plan")
+    try:
+        return resolve_extracted_item(
+            session,
+            message,
+            group=group,
+            index=index,
+            action=body.action,
+            owner_id=current_user.id,
+            title=body.title,
+            due_date=body.due_date,
+        )
+    except ExtractedItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ExtractedItemAlreadyResolvedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/mail/ingest", response_model=AgentRunPublic)

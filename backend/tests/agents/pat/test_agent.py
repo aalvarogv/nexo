@@ -154,4 +154,9 @@ def test_a_worker_batch_is_stored_through_the_rules_engine(
         "store_mail": "executed",
     }
     stored = db.exec(select(MailMessage)).one()
-    assert stored.extracted == {"dates": [], "tasks": ["Confirm the new time"]}
+    assert stored.extracted == {
+        "dates": [],
+        "tasks": [
+            {"text": "Confirm the new time", "status": "pending", "task_id": None}
+        ],
+    }

@@ -10,7 +10,14 @@ import type { TaskGroup } from "@/lib/planGroups"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
-function TaskRow({ task }: { task: TaskPublic }) {
+export function TaskRow({
+  task,
+  readOnly = false,
+}: {
+  task: TaskPublic
+  /** Hides edit/delete — the day it's shown for is in the past (§6 "Day summary"). */
+  readOnly?: boolean
+}) {
   const queryClient = useQueryClient()
   const { showErrorToast } = useCustomToast()
   const mutation = useMutation({
@@ -46,7 +53,7 @@ function TaskRow({ task }: { task: TaskPublic }) {
           {task.due_time.slice(0, 5)}
         </span>
       ) : null}
-      <TaskActionsMenu task={task} />
+      {readOnly ? null : <TaskActionsMenu task={task} />}
     </div>
   )
 }

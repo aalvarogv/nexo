@@ -14,6 +14,16 @@ export function toLocalIsoDate(d: Date): string {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * Whether `isoDate` ("YYYY-MM-DD") is a real calendar date — rejects a
+ * shape-only match like "2026-13-40", which `new Date(...)` would otherwise
+ * silently roll over (or turn into `Invalid Date`, whose `toLocalIsoDate`
+ * reads back as the literal string "NaN-NaN-NaN").
+ */
+export function isValidIsoDate(isoDate: string): boolean {
+  return toLocalIsoDate(new Date(`${isoDate}T00:00:00`)) === isoDate
+}
+
 /** Monday of the week containing `isoDate` ("YYYY-MM-DD"), as an ISO date string. */
 export function startOfWeek(isoDate: string): string {
   const d = new Date(`${isoDate}T00:00:00`)
@@ -31,6 +41,23 @@ export function weekDates(isoDate: string): string[] {
     d.setDate(d.getDate() + i)
     return toLocalIsoDate(d)
   })
+}
+
+/** `isoDate` shifted by `days` (negative goes back), as an ISO date string. */
+export function shiftIsoDate(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00`)
+  d.setDate(d.getDate() + days)
+  return toLocalIsoDate(d)
+}
+
+/** Every task due on exactly `isoDate`, done or not, due time first. */
+export function tasksForDate(
+  tasks: TaskPublic[],
+  isoDate: string,
+): TaskPublic[] {
+  return tasks
+    .filter((t) => t.due_date === isoDate)
+    .sort((a, b) => (a.due_time ?? "").localeCompare(b.due_time ?? ""))
 }
 
 export interface TaskGroup {
@@ -126,20 +153,27 @@ export function completedThisWeek(
 }
 
 export interface WeekHeroStats {
-  /** Tasks due this calendar week (Monday-Sunday). */
+  /** Tasks due in the summarised week (Monday-Sunday). */
   total: number
   done: number
-  /** Incomplete tasks due before today, any week. */
+  /** Incomplete tasks due before `todayIso`, any week — always relative to
+   * the real today, even when `weekIso` points at a different week. */
   overdue: number
-  /** Per-day due count for the 7 days of this week, Monday first. */
+  /** Per-day due count for the 7 days of the summarised week, Monday first. */
   dueCountByDate: Record<string, number>
 }
 
+/**
+ * Stats for the calendar week containing `weekIso` — pass a date outside
+ * today's own week to summarise a different week (navigating the strip)
+ * while `overdue` still counts against the real `todayIso`.
+ */
 export function weekHeroStats(
   tasks: TaskPublic[],
-  todayIso: string,
+  weekIso: string,
+  todayIso: string = weekIso,
 ): WeekHeroStats {
-  const week = weekDates(todayIso)
+  const week = weekDates(weekIso)
   const weekSet = new Set(week)
   const dueThisWeek = tasks.filter((t) => t.due_date && weekSet.has(t.due_date))
   const dueCountByDate: Record<string, number> = {}

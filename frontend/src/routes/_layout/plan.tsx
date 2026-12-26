@@ -2,9 +2,11 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { ListChecks } from "lucide-react"
 import { Suspense } from "react"
+import { z } from "zod"
 
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import PendingTasks from "@/components/Pending/PendingTasks"
+import { DaySummary } from "@/components/Plan/DaySummary"
 import {
   CompletedThisWeek,
   TaskGroupSection,
@@ -15,12 +17,26 @@ import { getTasksQueryOptions } from "@/hooks/useTasks"
 import {
   completedThisWeek,
   groupTasksByDueDate,
+  isValidIsoDate,
   toLocalIsoDate,
   weekHeroStats,
 } from "@/lib/planGroups"
 
+// Which day the week strip and day summary focus on; absent = today. A
+// shape-only match (e.g. "2026-13-40") still fails isValidIsoDate and
+// falls back to undefined, same as a malformed string.
+const searchSchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isValidIsoDate)
+    .optional()
+    .catch(undefined),
+})
+
 export const Route = createFileRoute("/_layout/plan")({
   component: Plan,
+  validateSearch: searchSchema,
   head: () => ({
     meta: [
       {
@@ -32,7 +48,9 @@ export const Route = createFileRoute("/_layout/plan")({
 
 function PlanContent() {
   const { data: tasks } = useSuspenseQuery(getTasksQueryOptions())
+  const { date } = Route.useSearch()
   const todayIso = toLocalIsoDate(new Date())
+  const selectedIso = date ?? todayIso
 
   if (tasks.data.length === 0) {
     return (
@@ -48,11 +66,16 @@ function PlanContent() {
 
   const groups = groupTasksByDueDate(tasks.data, todayIso)
   const completed = completedThisWeek(tasks.data, todayIso)
-  const stats = weekHeroStats(tasks.data, todayIso)
+  const stats = weekHeroStats(tasks.data, selectedIso, todayIso)
 
   return (
     <div className="flex flex-col gap-5">
-      <WeekHero stats={stats} todayIso={todayIso} />
+      <WeekHero stats={stats} todayIso={todayIso} selectedIso={selectedIso} />
+      <DaySummary
+        selectedIso={selectedIso}
+        todayIso={todayIso}
+        tasks={tasks.data}
+      />
       {groups.length === 0 && completed.length === 0 && (
         <p className="text-center text-muted-foreground py-6">
           Nothing due, and nothing completed in the last 7 days.

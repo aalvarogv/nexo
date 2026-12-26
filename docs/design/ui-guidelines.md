@@ -152,8 +152,16 @@ Units sit next to the number in a smaller size and `muted` colour
   show "Expired" and no actions.
 - **Draft reply:** text in a `surface-subtle` block, and a line saying what
   approving does ("Saves it to your Gmail drafts. Pat never sends.").
-- **Week strip:** seven day pills with weekday, date and load; today is the
-  filled one.
+- **Week strip:** seven day pills with weekday, date and load; the selected
+  day is the filled one, today gets a small dot when it isn't the selection.
+  On Plan the strip is navigable — tap a day, arrows move a full week, a
+  "Jump to today" pill appears once you've moved off the current week.
+- **Day summary:** below Plan's week strip, the selected day's own Tasks,
+  Habits and Events, each its own card. A day before today is read-only
+  except for ticking a task (no edit/delete); habit check-ins only exist
+  for today, since the habit API has no past-day check-in. Events is a
+  fixed "waiting for Casio" placeholder until that agent exists — same
+  never-invent rule as any other not-yet-built integration.
 - **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
   as 16 px squares (7 on phone), and the latest outcome in one sentence.
 - **Pipeline:** one column per stage on `surface-subtle`, white mini-cards

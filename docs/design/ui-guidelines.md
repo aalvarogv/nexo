@@ -40,8 +40,10 @@ but it has one home section.
 
 - **Desktop:** top bar of white pills — logo (left), section navigation
   (centre), user (right). The active section is a black pill with white text;
-  every section shows a 7 px dot in its colour. A narrow floating rail on the
-  left holds quick actions: add task, capture, approvals, settings.
+  every section shows a 7 px dot in its colour. No separate quick-action rail:
+  adding a task lives in Plan, approvals in the Agents section (and its own
+  "View approvals" link), settings in the user menu — each already one click
+  away, so a second path to the same place would only be redundant chrome.
 - **Phone:** floating bottom bar with Today, Plan, Inbox, Work, Health
   (active = black pill). Agents is reached from an icon in the top-right corner,
   which shows a red dot when something has failed. A floating black "+"

@@ -1,6 +1,13 @@
 from datetime import date, datetime
+from typing import Literal
 
 from sqlmodel import SQLModel
+
+# "open-meteo" is the default and the only provider tried on anything
+# other than a 429 (ADR 0019); "met-norway" means this snapshot came
+# from the fallback, which needs its own attribution wherever it's shown
+# ("Based on data from MET Norway", NLOD 2.0 / CC BY 4.0).
+ForecastProvider = Literal["open-meteo", "met-norway"]
 
 
 class LocationConfig(SQLModel):
@@ -43,6 +50,7 @@ class MeteoSnapshot(SQLModel):
     current: CurrentConditions
     # Today, tomorrow and the day after, in that order.
     days: list[DailyForecast]
+    provider: ForecastProvider = "open-meteo"
 
 
 class MeteoForecastPublic(MeteoSnapshot):

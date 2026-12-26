@@ -1,6 +1,6 @@
 # ADR 0019 — A fallback weather provider for Meteo, behind the same interface
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 
 ## Context
@@ -17,9 +17,9 @@ A free, no-card fallback provider, used only when Open-Meteo itself returns 429,
    - Rate limit: keep total traffic under 20 requests/second per application, and don't repeat an identical request more often than every 30 minutes (Nordic locations) or 3 hours (elsewhere) — honouring `Expires`/`If-Modified-Since` is expected. Far looser than what Meteo needs (two slots a day, one retry).
    - Data is under NLOD 2.0 / CC BY 4.0 — **attribution is required** ("Based on data from MET Norway", linking to the source) wherever its data is shown, separate from whatever Open-Meteo itself requires.
    - No restriction found on using it as a fallback behind another provider's interface, or on non-Nordic locations (coverage is global, Nordic locations just get a tighter repeat-request limit) — but the response shape is entirely different from Open-Meteo's (a timeseries of instant/period values per the Locationforecast schema, not Open-Meteo's `daily`/`hourly` arrays), so it needs its own normalisation into `MeteoSnapshot`, not a drop-in swap.
-2. **Same interface, provider as an implementation detail.** `app.agents.meteo.client.fetch_forecast` keeps its current signature (`LocationConfig -> dict`); a provider behind it is chosen internally, never exposed to `app.agents.meteo.agent` or the API. Open-Meteo stays the default and the only provider tried on anything other than a 429 (a timeout or connection error says nothing about whether the *other* provider is also down, and doubles the external calls for every ordinary blip).
+2. **Same interface, provider as an implementation detail.** `app.agents.meteo.client.fetch_forecast` still takes just a `LocationConfig`; which HTTP call it makes is chosen internally, never exposed to the API. It now returns a small `FetchResult(raw, provider)` rather than a bare dict — the two providers' raw shapes are different enough that `app.agents.meteo.agent` needs to know which normaliser to call (`normalise_forecast` or `providers.normalise_met_norway_forecast`), which is also exactly what lets it record `provider` in the run's own output. Open-Meteo stays the default and the only provider tried on anything other than a 429 (a timeout or connection error says nothing about whether the *other* provider is also down, and doubles the external calls for every ordinary blip).
 3. **Only on a 429, and only once.** A 429 from Open-Meteo triggers one MET Norway attempt in the same run, in place of raising `RetryableFetchError` immediately. If MET Norway also fails, the run fails as today (`RetryableFetchError`, the schedule's own retry applies next). This caps worst-case external calls per run at two, not an alternating chain.
-4. **Not implemented in this change.** This ADR records the decision and its constraints for whenever it's built; `app.agents.meteo.client` still raises `RetryableFetchError` on every Open-Meteo failure today, 429 included.
+4. **Implemented.** `app.agents.meteo.providers` normalises MET Norway's Locationforecast response straight into `MeteoSnapshot`; `app.agents.meteo.client.fetch_forecast` tries it once on a 429 before raising `RetryableFetchError`, and `MeteoSnapshot.provider` records which one actually answered.
 
 ## Alternatives considered
 
@@ -31,4 +31,4 @@ A free, no-card fallback provider, used only when Open-Meteo itself returns 429,
 
 - **Positive:** a genuine Open-Meteo outage or rate-limit episode recovers within one run instead of waiting for the next scheduled slot; zero cost; no new secret (no API key to manage).
 - **Negative:** a second response shape to normalise and keep in sync with `MeteoSnapshot`; a second attribution line to show wherever Meteo's data appears, whenever MET Norway's data was actually used; a second provider's own outages or rate limits to reason about, however unlikely both failing at once.
-- **Follow-up:** build it once this ADR is approved — a `app.agents.meteo.providers` module normalising MET Norway's Locationforecast response into `MeteoSnapshot`, wired into `fetch_forecast`'s 429 branch, with its own recorded-response tests (no live calls) the same way Open-Meteo's are tested today. Track whenever a run actually used the fallback (e.g. in the run's own output) so Centinela's and the owner's own view of Meteo's health stays accurate about which provider actually answered.
+- **Follow-up:** none outstanding — built as described above, with recorded-response tests (no live calls) the same way Open-Meteo's are tested today, and the UI shows the required attribution only when the fallback was actually used.

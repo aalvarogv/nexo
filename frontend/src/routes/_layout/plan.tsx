@@ -7,6 +7,7 @@ import { z } from "zod"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import PendingTasks from "@/components/Pending/PendingTasks"
 import { DaySummary } from "@/components/Plan/DaySummary"
+import { QuickAddTask } from "@/components/Plan/QuickAddTask"
 import {
   CompletedThisWeek,
   TaskGroupSection,
@@ -99,6 +100,7 @@ function Plan() {
         </div>
         <AddTask />
       </div>
+      <QuickAddTask />
       <QueryErrorCard>
         <Suspense fallback={<PendingTasks />}>
           <PlanContent />

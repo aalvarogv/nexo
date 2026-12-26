@@ -354,6 +354,84 @@ test.describe("Day summary and week navigation", () => {
   })
 })
 
+test.describe("Quick add", () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  let email: string
+  const password = randomPassword()
+
+  test.beforeAll(async () => {
+    email = randomEmail()
+    await createUser({ email, password })
+  })
+
+  test.beforeEach(async ({ page }) => {
+    await logInUser(page, email, password)
+    await page.goto("/plan")
+  })
+
+  test("a plain title creates a task with no date", async ({ page }) => {
+    const title = randomTaskTitle()
+    await page.getByLabel("Quick add a task").fill(title)
+    await page.getByLabel("Submit quick add").click()
+
+    await expect(page.getByText("Task created")).toBeVisible()
+    await expect(page.getByLabel("Quick add a task")).toHaveValue("")
+    const group = page.getByTestId("task-group").filter({
+      has: page.getByRole("heading", { name: "No date", exact: true }),
+    })
+    await expect(group.getByText(title)).toBeVisible()
+  })
+
+  test("typing a date and time shows a preview before saving", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    await page.getByLabel("Quick add a task").fill(`${title} tomorrow 16:00`)
+
+    await expect(page.getByText(`${title} · Tomorrow · 16:00`)).toBeVisible()
+
+    await page.getByLabel("Submit quick add").click()
+    await expect(page.getByText("Task created")).toBeVisible()
+
+    const row = page.getByTestId("task-row").filter({ hasText: title })
+    await expect(row).toBeVisible()
+    await expect(row.getByText("16:00")).toBeVisible()
+  })
+
+  test("a recurrence trigger creates one task per generated date", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    await page
+      .getByLabel("Quick add a task")
+      .fill(`${title} every day for 3 days`)
+    await expect(
+      page.getByText(`${title} · Today · every day, 3 times`),
+    ).toBeVisible()
+
+    await page.getByLabel("Submit quick add").click()
+    await expect(page.getByText("Recurring task created")).toBeVisible()
+
+    // Today's instance also shows in the day summary above — scope to the
+    // weekly group sections so it isn't counted twice.
+    await expect(
+      page
+        .getByTestId("task-group")
+        .getByTestId("task-row")
+        .filter({ hasText: title }),
+    ).toHaveCount(3)
+  })
+
+  test("a title-less input is rejected instead of silently saved", async ({
+    page,
+  }) => {
+    await page.getByLabel("Quick add a task").fill("tomorrow")
+    await page.getByLabel("Submit quick add").click()
+
+    await expect(page.getByText("Add a title")).toBeVisible()
+  })
+})
+
 test.describe("Tasks empty state", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 

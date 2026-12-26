@@ -162,6 +162,24 @@ Units sit next to the number in a smaller size and `muted` colour
   for today, since the habit API has no past-day check-in. Events is a
   fixed "waiting for Casio" placeholder until that agent exists — same
   never-invent rule as any other not-yet-built integration.
+- **Quick add:** a single-line box (Plan) or textarea (Today's Capture) that
+  parses natural language deterministically — no LLM — into a title plus an
+  optional date, time and recurrence (e.g. "dentist tue 16:00", "gym mon wed
+  fri until 31 jan"). As soon as the text parses to more than a plain title,
+  a one-line preview appears below the box ("dentist · Tue · 16:00") showing
+  exactly what will be created; nothing saves until the user presses the
+  button. The full Add Task dialog stays available alongside it for anyone
+  who wants the complete form (description field, no parsing ambiguity).
+  Capture only sorts into tasks so far — events and habits still route to
+  their own screens.
+- **Recurring tasks vs. habits:** both repeat, but they answer different
+  questions. A recurring task (quick add's "every day" / "mon wed fri") is a
+  concrete to-do that happens to repeat — each occurrence is its own `Task`
+  row with its own due date, independently completable, editable "this one"
+  or "all future" instances. A habit is the thing being tracked over time —
+  one `Habit` row with a streak computed across its daily entries, never a
+  per-day task. Use a recurring task for "take the bins out every Tuesday";
+  use a habit for "meditate daily" where the point is the streak itself.
 - **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
   as 16 px squares (7 on phone), and the latest outcome in one sentence.
 - **Pipeline:** one column per stage on `surface-subtle`, white mini-cards

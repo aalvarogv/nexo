@@ -1,22 +1,19 @@
-import {
-  useMutation,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
+import { useSuspenseQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
+import { ArrowRight } from "lucide-react"
 import { Suspense } from "react"
 
-import { type TaskPublic, TasksService } from "@/client"
+import type { TaskPublic } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
-import { DueDateBadge } from "@/components/Tasks/DueDateBadge"
-import { Checkbox } from "@/components/ui/checkbox"
+import { ScrollCard } from "@/components/Layout/OneScreenPage"
+import { TaskRow } from "@/components/Plan/TaskGroups"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
-import useCustomToast from "@/hooks/useCustomToast"
+import { SurfaceCardHeader } from "@/components/ui/surface-card"
+import { useQuickAddTask } from "@/hooks/useQuickAddTask"
 import { getTasksQueryOptions } from "@/hooks/useTasks"
 import { toLocalIsoDate } from "@/lib/planGroups"
-import { cn } from "@/lib/utils"
-import { handleError } from "@/utils"
 
 // Unlike the hero's denominator (which must count a completed overdue task
 // to get an honest ratio), this list is a to-do list: a task completed on
@@ -27,36 +24,48 @@ function onTodaysPlan(task: TaskPublic, todayIso: string): boolean {
   return task.is_completed ? task.due_date === todayIso : true
 }
 
-function PlanRow({ task }: { task: TaskPublic }) {
-  const queryClient = useQueryClient()
-  const { showErrorToast } = useCustomToast()
-  const mutation = useMutation({
-    mutationFn: (is_completed: boolean) =>
-      TasksService.updateTask({
-        path: { id: task.id },
-        body: { is_completed },
-      }),
-    onError: handleError.bind(showErrorToast),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
-  })
+/**
+ * Natural-language capture, inline at the top of Today's plan card — the
+ * only add path on Today, the separate Capture card is removed
+ * (docs/design/ui-review-decisions.md fix pass, "Today"). Shares its
+ * parser and submit logic with Plan's own quick-add box.
+ */
+function TodayQuickAdd() {
+  const { value, setValue, parsed, preview, submit, isPending } =
+    useQuickAddTask()
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault()
+    submit()
+  }
 
   return (
-    <div className="flex min-h-[50px] items-center gap-3.5 border-t border-rd-divider">
-      <Checkbox
-        checked={task.is_completed}
-        onCheckedChange={(checked) => mutation.mutate(checked === true)}
-        aria-label={`Mark "${task.title}" as completed`}
-      />
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate text-sm",
-          task.is_completed ? "text-rd-done line-through" : "text-rd-ink",
-        )}
-      >
-        {task.title}
-      </span>
-      <DueDateBadge dueDate={task.due_date} isCompleted={task.is_completed} />
-    </div>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
+      <div className="flex gap-2">
+        <Input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Quick add — e.g. dentist tue 16:00"
+          aria-label="Quick add a task"
+          className="flex-1"
+        />
+        <Button
+          type="submit"
+          size="icon"
+          variant="outline"
+          disabled={!value.trim() || isPending}
+          aria-label="Add task"
+        >
+          <ArrowRight />
+        </Button>
+      </div>
+      {parsed && (parsed.dueDate || parsed.dueTime || parsed.recurrence) && (
+        <p className="pl-1 text-xs text-rd-muted">
+          {parsed.title ? `${parsed.title} · ` : ""}
+          {preview}
+        </p>
+      )}
+    </form>
   )
 }
 
@@ -68,26 +77,33 @@ function PlanCardContent() {
     .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""))
 
   return (
-    <SurfaceCard>
-      <SurfaceCardHeader
-        title="Today's plan"
-        trailing={
-          <Link to="/plan" className="text-[13px] text-rd-muted">
-            Open plan
-          </Link>
-        }
-      />
+    <ScrollCard
+      className="h-full"
+      header={
+        <div className="flex flex-col gap-3">
+          <SurfaceCardHeader
+            title="Today's plan"
+            trailing={
+              <Link to="/plan" className="text-[13px] text-rd-muted">
+                Open plan
+              </Link>
+            }
+          />
+          <TodayQuickAdd />
+        </div>
+      }
+    >
       {dueTasks.length === 0 ? (
         <p className="py-4 text-sm text-rd-muted">Nothing due today.</p>
       ) : (
-        dueTasks.map((task) => <PlanRow key={task.id} task={task} />)
+        dueTasks.map((task) => <TaskRow key={task.id} task={task} />)
       )}
-    </SurfaceCard>
+    </ScrollCard>
   )
 }
 
 function PlanCardFallback() {
-  return <Skeleton className="h-64 rounded-3xl" />
+  return <Skeleton className="h-full rounded-3xl" />
 }
 
 export function PlanCard() {

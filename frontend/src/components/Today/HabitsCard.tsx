@@ -9,10 +9,11 @@ import type { HabitWithProgressPublic } from "@/client"
 import { HabitsService } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { getHabitsQueryOptions } from "@/components/Habits/HabitList"
+import { ScrollCard } from "@/components/Layout/OneScreenPage"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
+import { SurfaceCardHeader } from "@/components/ui/surface-card"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
@@ -92,6 +93,9 @@ function HabitRow({ habit }: { habit: HabitWithProgressPublic }) {
         />
       )}
       <span className="flex-1 truncate text-sm text-rd-ink">{habit.name}</span>
+      <span className="shrink-0 text-[13px] text-rd-muted">
+        {habit.current_streak}d streak
+      </span>
       <WeekStrip habit={habit} />
     </div>
   )
@@ -102,26 +106,30 @@ function HabitsCardContent() {
   const doneToday = habits.data.filter((habit) => habit.today?.done).length
 
   return (
-    <SurfaceCard>
-      <SurfaceCardHeader
-        title="Habits"
-        trailing={
-          <span className="text-[13px] text-rd-muted">
-            {doneToday} of {habits.data.length} today
-          </span>
-        }
-      />
+    <ScrollCard
+      className="h-full"
+      header={
+        <SurfaceCardHeader
+          title="Habits"
+          trailing={
+            <span className="text-[13px] text-rd-muted">
+              {doneToday} of {habits.data.length} today
+            </span>
+          }
+        />
+      }
+    >
       {habits.data.length === 0 ? (
         <p className="py-4 text-sm text-rd-muted">No habits yet.</p>
       ) : (
         habits.data.map((habit) => <HabitRow key={habit.id} habit={habit} />)
       )}
-    </SurfaceCard>
+    </ScrollCard>
   )
 }
 
 function HabitsCardFallback() {
-  return <Skeleton className="h-64 rounded-3xl" />
+  return <Skeleton className="h-full rounded-3xl" />
 }
 
 export function HabitsCard() {

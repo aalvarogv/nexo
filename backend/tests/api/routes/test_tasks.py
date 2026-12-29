@@ -3,7 +3,9 @@ import uuid
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.agents.models import MailMessage
 from app.core.config import settings
+from app.models import get_datetime_utc
 from tests.utils.task import create_random_task
 from tests.utils.utils import random_lower_string
 
@@ -213,6 +215,52 @@ def test_read_tasks_orders_by_due_date(
     ids = [item["id"] for item in response.json()["data"]]
     assert ids.index(str(sooner.id)) < ids.index(str(later.id))
     assert ids.index(str(later.id)) < ids.index(str(no_due_date.id))
+
+
+def test_read_tasks_filters_by_source_mail_id(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    mail = MailMessage(
+        provider_message_id="<linked-task@example.com>",
+        sender="ana@example.org",
+        received_at=get_datetime_utc(),
+        category="admin",
+        confidence=0.9,
+        summary="A bill to pay",
+        llm_status="not_needed",
+    )
+    db.add(mail)
+    db.commit()
+    db.refresh(mail)
+
+    linked = create_random_task(db)
+    create_random_task(db)
+    linked.source_mail_id = mail.id
+    db.add(linked)
+    db.commit()
+
+    response = client.get(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        params={"source_mail_id": str(mail.id)},
+    )
+    assert response.status_code == 200
+    content = response.json()
+    assert [item["id"] for item in content["data"]] == [str(linked.id)]
+
+
+def test_read_tasks_filters_by_source_mail_id_with_no_match(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    create_random_task(db)
+
+    response = client.get(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        params={"source_mail_id": str(uuid.uuid4())},
+    )
+    assert response.status_code == 200
+    assert response.json()["data"] == []
 
 
 def test_update_task(

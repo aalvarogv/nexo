@@ -805,12 +805,16 @@ class MailMessagesPublic(SQLModel):
 
 
 class MailStatsPublic(SQLModel):
-    """Counts for the Inbox screen's "by category" panel and hero subtext
-    — grouped aggregates only, never a second way to list messages."""
+    """Counts for the Inbox screen's filter chips and subtext — grouped
+    aggregates only, never a second way to list messages."""
 
     total: int
     by_category: dict[str, int]
     routed: dict[str, int]
+    # How many stored messages are from a VIP sender (store.is_vip_sender),
+    # 0 with no VIP senders configured. Capped the same way
+    # vip_unhandled_mail is, for the same reason.
+    vip_count: int
 
 
 class AgentRunWithSteps(AgentRunPublic):

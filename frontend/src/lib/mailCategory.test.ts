@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import {
   canRequestDraft,
+  configSenderList,
   draftLabel,
   isPastDate,
+  isVipSender,
   normaliseExtractedDates,
   normaliseExtractedTasks,
   reviewLabel,
@@ -186,5 +188,42 @@ describe("canRequestDraft", () => {
         canRequestDraft({ category: "important", draft_status: status }),
       ).toBe(true)
     }
+  })
+})
+
+describe("configSenderList", () => {
+  test("keeps only strings from the array", () => {
+    expect(
+      configSenderList(["a@example.com", 1, null, "b@example.com"]),
+    ).toEqual(["a@example.com", "b@example.com"])
+  })
+
+  test("returns an empty list for anything else", () => {
+    expect(configSenderList(undefined)).toEqual([])
+    expect(configSenderList("a@example.com")).toEqual([])
+  })
+})
+
+describe("isVipSender", () => {
+  test("matches a full address", () => {
+    expect(isVipSender("boss@example.com", new Set(["boss@example.com"]))).toBe(
+      true,
+    )
+  })
+
+  test("matches a whole domain written as @domain", () => {
+    expect(isVipSender("anyone@example.com", new Set(["@example.com"]))).toBe(
+      true,
+    )
+  })
+
+  test("does not match an unrelated sender", () => {
+    expect(
+      isVipSender("stranger@other.com", new Set(["boss@example.com"])),
+    ).toBe(false)
+  })
+
+  test("is false with no VIP senders configured", () => {
+    expect(isVipSender("boss@example.com", new Set())).toBe(false)
   })
 })

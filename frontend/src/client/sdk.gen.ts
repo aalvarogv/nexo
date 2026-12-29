@@ -289,6 +289,10 @@ export class TasksService {
      * Read Tasks
      *
      * Retrieve tasks, soonest due date first (tasks without a due date last).
+     *
+     * `source_mail_id` narrows to the task(s) created from one mail message —
+     * one per extracted item the owner added to Plan, so usually zero or one
+     * but possibly more. Inbox's linked-task block.
      */
     public static readTasks<ThrowOnError extends boolean = true>(options?: Options<tasksReadTasksData, ThrowOnError>) {
         return (options?.client ?? client).get<tasksReadTasksResponses, tasksReadTasksErrors, ThrowOnError>({
@@ -499,8 +503,8 @@ export class AgentsService {
     /**
      * Read Mail Stats
      *
-     * Grouped counts for the Inbox screen's "by category" panel and hero
-     * subtext — placed before /mail/{mail_id} so "stats" isn't read as an id.
+     * Grouped counts for the Inbox screen's filter chips and subtext —
+     * placed before /mail/{mail_id} so "stats" isn't read as an id.
      */
     public static readMailStats<ThrowOnError extends boolean = true>(options?: Options<agentsReadMailStatsData, ThrowOnError>) {
         return (options?.client ?? client).get<agentsReadMailStatsResponses, unknown, ThrowOnError>({

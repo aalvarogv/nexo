@@ -2021,8 +2021,8 @@ export type MailMessagesPublic = {
 /**
  * MailStatsPublic
  *
- * Counts for the Inbox screen's "by category" panel and hero subtext
- * — grouped aggregates only, never a second way to list messages.
+ * Counts for the Inbox screen's filter chips and subtext — grouped
+ * aggregates only, never a second way to list messages.
  */
 export type MailStatsPublic = {
     /**
@@ -2041,6 +2041,10 @@ export type MailStatsPublic = {
     routed: {
         [key: string]: number;
     };
+    /**
+     * Vip Count
+     */
+    vip_count: number;
 };
 
 /**
@@ -2325,6 +2329,10 @@ export type PrivateMailCreate = {
      * Category
      */
     category: 'important' | 'admin' | 'promotions' | 'jobs' | 'scheduling' | 'travel' | 'other';
+    /**
+     * Sender
+     */
+    sender?: string;
     /**
      * Subject
      */
@@ -3478,6 +3486,10 @@ export type tasksReadTasksData = {
          * Limit
          */
         limit?: number;
+        /**
+         * Source Mail Id
+         */
+        source_mail_id?: string | null;
     };
     url: '/api/v1/tasks/';
 };

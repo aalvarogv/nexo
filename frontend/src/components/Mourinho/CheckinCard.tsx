@@ -98,9 +98,9 @@ function CheckinContent() {
 
 /** Work's one dark section card (ADR 0021) — Mourinho's daily check-in,
  * moved here from Today (docs/design/ui-review-decisions.md "Work"). */
-export function CheckinCard() {
+export function CheckinCard({ className }: { className?: string }) {
   return (
-    <DarkSectionCard section="work">
+    <DarkSectionCard section="work" className={className}>
       <DarkSectionCardHeader title="Check-in with Mourinho" />
       <QueryErrorCard>
         <Suspense fallback={<Skeleton className="h-32 w-full bg-white/10" />}>

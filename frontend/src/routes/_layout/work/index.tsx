@@ -1,16 +1,59 @@
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { AgentsService, type JobApplicationPublic } from "@/client"
 import { ApplicationList } from "@/components/Applications/ApplicationList"
+import { OneScreenPage, ScrollCard } from "@/components/Layout/OneScreenPage"
 import { CheckinCard } from "@/components/Mourinho/CheckinCard"
-import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { SurfaceCardHeader } from "@/components/ui/surface-card"
 import { CompanyNewsCard } from "@/components/Work/CompanyNewsCard"
 import { ContentPlanCard } from "@/components/Work/ContentPlanCard"
-import { IndustryNewsCard } from "@/components/Work/IndustryNewsCard"
 import { NewOffersList } from "@/components/Work/NewOffersList"
 import { SkillsDemandCard } from "@/components/Work/SkillsDemandCard"
 import { WorkHero } from "@/components/Work/WorkHero"
+
+const WORK_VIEWS = ["jobs", "brand"] as const
+type WorkView = (typeof WORK_VIEWS)[number]
+
+const searchSchema = z.object({
+  view: z.enum(WORK_VIEWS).optional().catch(undefined),
+})
+
+export const Route = createFileRoute("/_layout/work/")({
+  component: Work,
+  validateSearch: searchSchema,
+  head: () => ({ meta: [{ title: "Work - Nexo" }] }),
+})
+
+const VIEW_LABELS: Record<WorkView, string> = {
+  jobs: "Jobs",
+  brand: "Brand",
+}
+
+function ViewSwitcher({ view }: { view: WorkView }) {
+  const navigate = useNavigate({ from: "/work/" })
+  return (
+    <SegmentedControl
+      label="Work view"
+      value={view}
+      onChange={(next) =>
+        navigate({
+          search: (prev) => ({
+            ...prev,
+            view: next === "jobs" ? undefined : next,
+          }),
+          replace: true,
+        })
+      }
+      options={WORK_VIEWS.map((candidate) => ({
+        value: candidate,
+        label: VIEW_LABELS[candidate],
+      }))}
+    />
+  )
+}
 
 function topOfferQueryOptions() {
   return {
@@ -44,32 +87,19 @@ function pickSpotlight(applications: JobApplicationPublic[] | undefined) {
   )
 }
 
-function Work() {
+function JobsView() {
   const {
     data: topOffers,
     isPending: isTopOfferPending,
     isError: isTopOfferError,
     refetch: refetchTopOffer,
   } = useQuery(topOfferQueryOptions())
-  const {
-    data: applications,
-    isPending: isApplicationsPending,
-    isError: isApplicationsError,
-    refetch: refetchApplications,
-  } = useQuery(spotlightQueryOptions())
   const topOffer = topOffers?.data[0]
-  const spotlight = pickSpotlight(applications?.data)
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Work</h1>
-        <p className="text-muted-foreground">
-          Job offers and applications, tracked with Florentino
-        </p>
-      </div>
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
-        <div className="min-w-0 flex-1">
+    <>
+      <div className="flex shrink-0 flex-col gap-3.5 lg:flex-row lg:items-stretch">
+        <div className="min-w-0 flex-1" data-testid="work-hero">
           <WorkHero
             offer={topOffer}
             isPending={isTopOfferPending}
@@ -77,31 +107,73 @@ function Work() {
             onRetry={refetchTopOffer}
           />
         </div>
-        <NewOffersList skip={topOffer?.id} />
+        <div data-testid="new-offers">
+          <NewOffersList skip={topOffer?.id} />
+        </div>
       </div>
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
-        <CheckinCard />
-        <SkillsDemandCard />
+      <div className="grid min-h-0 grid-cols-1 gap-3.5 desk:grid-cols-[1fr_320px]">
+        <ScrollCard
+          header={<SurfaceCardHeader title="Applications" />}
+          data-testid="applications-board"
+        >
+          <ApplicationList />
+        </ScrollCard>
+        <div data-testid="skills-demand" className="flex min-h-0 flex-col">
+          <SkillsDemandCard />
+        </div>
       </div>
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
+    </>
+  )
+}
+
+function BrandView() {
+  const {
+    data: applications,
+    isPending: isApplicationsPending,
+    isError: isApplicationsError,
+    refetch: refetchApplications,
+  } = useQuery(spotlightQueryOptions())
+  const spotlight = pickSpotlight(applications?.data)
+
+  return (
+    <>
+      <div className="flex shrink-0 flex-col gap-3.5 lg:flex-row lg:items-stretch">
+        <div data-testid="checkin-card" className="lg:flex-1">
+          <CheckinCard className="h-full" />
+        </div>
+        <div data-testid="content-plan">
+          <ContentPlanCard />
+        </div>
+      </div>
+      <div data-testid="company-news" className="flex min-h-0 flex-col">
         <CompanyNewsCard
           application={spotlight}
           isPending={isApplicationsPending}
           isError={isApplicationsError}
           onRetry={refetchApplications}
+          className="min-h-0 flex-1"
         />
-        <ContentPlanCard />
       </div>
-      <IndustryNewsCard />
-      <SurfaceCard>
-        <SurfaceCardHeader title="Applications" />
-        <ApplicationList />
-      </SurfaceCard>
-    </div>
+    </>
   )
 }
 
-export const Route = createFileRoute("/_layout/work/")({
-  component: Work,
-  head: () => ({ meta: [{ title: "Work - Nexo" }] }),
-})
+function Work() {
+  const { view } = Route.useSearch()
+  const activeView = view ?? "jobs"
+
+  return (
+    <OneScreenPage
+      title="Work"
+      subline={
+        activeView === "jobs"
+          ? "Job offers and applications, tracked with Florentino"
+          : "Content and check-ins with Mourinho"
+      }
+      controls={<ViewSwitcher view={activeView} />}
+      gridClassName="desk:grid-rows-[auto_minmax(0,1fr)]"
+    >
+      {activeView === "jobs" ? <JobsView /> : <BrandView />}
+    </OneScreenPage>
+  )
+}

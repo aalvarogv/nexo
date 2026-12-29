@@ -2654,6 +2654,10 @@ export type SkillDemandItem = {
      */
     offers_pct: number;
     /**
+     * Count
+     */
+    count: number;
+    /**
      * On Cv
      */
     on_cv: boolean;
@@ -2667,6 +2671,10 @@ export type SkillDemandPublic = {
      * Data
      */
     data: Array<SkillDemandItem>;
+    /**
+     * Counted Offers
+     */
+    counted_offers: number;
 };
 
 /**

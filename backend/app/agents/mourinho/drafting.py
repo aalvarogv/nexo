@@ -71,11 +71,21 @@ def hashtag(theme: str) -> str | None:
     return f"#{tag}" if tag else None
 
 
-def _first_sentence(text: str, limit: int) -> str:
-    sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+def _split_first_sentence(text: str, limit: int) -> tuple[str, str]:
+    """The hook (first sentence, truncated with an ellipsis to fit `limit`
+    if needed) and whatever of `text` isn't shown in it — always the
+    truncated-off tail of that sentence plus anything after it, computed
+    from `text` itself rather than compared against the ellipsis-bearing
+    hook, so a truncated hook's content is never also repeated in the
+    body (the previous `text.startswith(hook)` check always failed once
+    `hook` had its own "…" appended, repeating the whole answer there)."""
+    split = re.split(r"(?<=[.!?])\s", text, maxsplit=1)
+    sentence, after = split[0], split[1] if len(split) > 1 else ""
     if len(sentence) <= limit:
-        return sentence
-    return sentence[: limit - 1].rsplit(" ", 1)[0] + "…"
+        return sentence, after
+    cut = sentence[: limit - 1].rsplit(" ", 1)[0]
+    rest = f"{sentence[len(cut) :]} {after}".strip() if after else sentence[len(cut) :]
+    return cut + "…", rest.strip()
 
 
 _OPENERS = {
@@ -89,7 +99,7 @@ _OPENERS = {
 def build_draft(fmt: str, answer: str, themes: list[str]) -> str:
     text = clean_answer(answer)
     prefix = _OPENERS[fmt]
-    hook = _first_sentence(text, HOOK_MAX_CHARS - len(prefix))
+    hook, body = _split_first_sentence(text, HOOK_MAX_CHARS - len(prefix))
     tags = [t for t in (hashtag(theme) for theme in themes[:MAX_HASHTAGS]) if t]
     closing = {
         "lesson": "What's a mistake that taught you more than a success?",
@@ -98,13 +108,17 @@ def build_draft(fmt: str, answer: str, themes: list[str]) -> str:
         "question": "How would you approach it?",
     }[fmt]
     opener = prefix + hook
-    body = text[len(hook) :].strip() if text.startswith(hook) else text
     parts = [opener]
     if body:
         parts.append(body)
-    parts.append(
-        "[Add one concrete detail: a number, a result, a name you may mention.]"
-    )
+    # Only nudge for a concrete detail when the answer doesn't already have
+    # one — a number is the one kind reliably detectable without a model;
+    # a name or result isn't, so this only ever suppresses the nudge, never
+    # wrongly shows it as missing when one slipped past this check.
+    if not _NUMBER.search(text):
+        parts.append(
+            "[Add one concrete detail: a number, a result, a name you may mention.]"
+        )
     parts.append(closing)
     if tags:
         parts.append(" ".join(tags))

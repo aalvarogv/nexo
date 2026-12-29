@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 
 import { HealthService } from "@/client"
-import { HabitList } from "@/components/Habits/HabitList"
-import { HealthHero } from "@/components/Health/HealthHero"
-import { HealthMetricsGrid } from "@/components/Health/HealthMetricsGrid"
-import { SleepChart } from "@/components/Health/SleepChart"
-import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
+import { HabitHistoryCard } from "@/components/Health/HabitHistoryCard"
+import { HealthTrends } from "@/components/Health/HealthTrends"
+import { MovementCard } from "@/components/Health/MovementCard"
+import { SleepCard } from "@/components/Health/SleepCard"
+import { SurfaceCard } from "@/components/ui/surface-card"
 
-const SAMPLE_DAYS = 14
+// 90 days covers the widest trend range selector (HealthTrends' 7/28/90).
+const SAMPLE_DAYS = 90
 
 function samplesQueryOptions() {
   return {
@@ -27,7 +28,7 @@ function Health() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Health</h1>
         <p className="text-muted-foreground">
-          Habits, and Apple Health data synced by Baymax
+          Sleep, movement, trends and habits — synced by Baymax
         </p>
       </div>
       {isError && (
@@ -44,13 +45,12 @@ function Health() {
           </div>
         </SurfaceCard>
       )}
-      <HealthHero samples={samples} isPending={isPending} />
-      <HealthMetricsGrid samples={samples} isPending={isPending} />
-      <SleepChart samples={samples} isPending={isPending} />
-      <SurfaceCard>
-        <SurfaceCardHeader title="Habits" />
-        <HabitList />
-      </SurfaceCard>
+      <div className="grid gap-4 md:grid-cols-2">
+        <SleepCard samples={samples} isPending={isPending} />
+        <MovementCard samples={samples} isPending={isPending} />
+      </div>
+      <HealthTrends samples={samples} isPending={isPending} />
+      <HabitHistoryCard />
     </div>
   )
 }

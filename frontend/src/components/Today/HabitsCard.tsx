@@ -3,13 +3,14 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
-import { Suspense } from "react"
+import { Suspense, useState } from "react"
 
 import type { HabitWithProgressPublic } from "@/client"
 import { HabitsService } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { getHabitsQueryOptions } from "@/components/Habits/HabitList"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
 import useCustomToast from "@/hooks/useCustomToast"
@@ -44,25 +45,51 @@ function WeekStrip({ habit }: { habit: HabitWithProgressPublic }) {
 function HabitRow({ habit }: { habit: HabitWithProgressPublic }) {
   const queryClient = useQueryClient()
   const { showErrorToast } = useCustomToast()
+  const [value, setValue] = useState(habit.today?.value?.toString() ?? "")
   const checkIn = useMutation({
-    mutationFn: (done: boolean) =>
-      HabitsService.checkInHabit({ path: { id: habit.id }, body: { done } }),
+    mutationFn: (body: { done?: boolean; value?: number }) =>
+      HabitsService.checkInHabit({ path: { id: habit.id }, body }),
     onError: handleError.bind(showErrorToast),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["habits"] }),
   })
 
+  const commitValue = () => {
+    const parsed = Number(value)
+    if (value === "" || Number.isNaN(parsed) || parsed === habit.today?.value) {
+      return
+    }
+    checkIn.mutate({ value: parsed })
+  }
+
   return (
-    <div className="flex min-h-[48px] items-center gap-3 border-t border-rd-divider">
+    <div
+      data-testid="habit-row"
+      className="flex min-h-[48px] items-center gap-3 border-t border-rd-divider"
+    >
       {habit.type === "boolean" ? (
         <Checkbox
           checked={habit.today?.done ?? false}
-          onCheckedChange={(checked) => checkIn.mutate(checked === true)}
+          onCheckedChange={(checked) =>
+            checkIn.mutate({ done: checked === true })
+          }
           aria-label={`Check in "${habit.name}"`}
         />
       ) : (
-        <span className="w-5 text-center text-xs font-semibold text-rd-muted">
-          {habit.today?.value ?? "–"}
-        </span>
+        <Input
+          type="number"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={commitValue}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              commitValue()
+            }
+          }}
+          placeholder="0"
+          className="h-8 w-14 px-1.5 text-center"
+          aria-label={`Log ${habit.unit ?? ""} for "${habit.name}"`}
+        />
       )}
       <span className="flex-1 truncate text-sm text-rd-ink">{habit.name}</span>
       <WeekStrip habit={habit} />

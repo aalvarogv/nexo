@@ -13,7 +13,7 @@ test("Health page is accessible and shows correct title", async ({ page }) => {
     page.getByRole("heading", { name: "Health", exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByText("Habits, and Apple Health data synced by Baymax"),
+    page.getByText("Sleep, movement, trends and habits — synced by Baymax"),
   ).toBeVisible()
 })
 
@@ -32,7 +32,13 @@ test.describe("Habits management", () => {
     await page.goto("/health")
   })
 
-  test("Create a boolean habit and check it in", async ({ page }) => {
+  // Ticking (boolean check-in and numeric value logging) moved to Today,
+  // the habit's one check-in point — see tests/today.spec.ts. Health keeps
+  // only creation, a read-only history and management (edit/delete) below.
+
+  test("Create a boolean habit, shown with its completion history", async ({
+    page,
+  }) => {
     const name = randomHabitName()
 
     await page.getByRole("button", { name: "Add habit" }).click()
@@ -41,31 +47,8 @@ test.describe("Habits management", () => {
 
     await expect(page.getByText("Habit created successfully")).toBeVisible()
     const row = page.getByTestId("habit-row").filter({ hasText: name })
-    await row.getByRole("checkbox").click()
-
-    await expect(row.getByRole("checkbox")).toHaveAttribute(
-      "data-state",
-      "checked",
-    )
-  })
-
-  test("Create a numeric habit and log a value", async ({ page }) => {
-    const name = randomHabitName()
-
-    await page.getByRole("button", { name: "Add habit" }).click()
-    await page.getByLabel("Name").fill(name)
-    await page.getByLabel("Type").click()
-    await page.getByRole("option", { name: "Numeric" }).click()
-    await page.getByLabel("Target").fill("8000")
-    await page.getByLabel("Unit").fill("steps")
-    await page.getByRole("button", { name: "Save" }).click()
-
-    await expect(page.getByText("Habit created successfully")).toBeVisible()
-    const row = page.getByTestId("habit-row").filter({ hasText: name })
-    await row.getByRole("spinbutton").fill("9000")
-    await row.getByRole("spinbutton").blur()
-
-    await expect(row.getByText("/ 8000 steps")).toBeVisible()
+    await expect(row.getByText("0%")).toBeVisible()
+    await expect(row.getByRole("checkbox")).toHaveCount(0)
   })
 
   test("Numeric habit requires a target and unit", async ({ page }) => {
@@ -133,7 +116,7 @@ test.describe("Habits empty state", () => {
 
     await expect(page.getByText("You don't have any habits yet")).toBeVisible()
     await expect(
-      page.getByText("Add a habit to start tracking it"),
+      page.getByText("Add one to start tracking its 28-day history"),
     ).toBeVisible()
   })
 })

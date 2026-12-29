@@ -8,10 +8,17 @@ import { Skeleton } from "@/components/ui/skeleton"
 import AddHabit from "./AddHabit"
 import { HabitRow } from "./HabitRow"
 
-export function getHabitsQueryOptions() {
+/** `days` controls how much `recent_days` history comes back (Today's week
+ * strip needs 7; Health's read-only history asks for 28) — the query key
+ * includes it so the two don't share a cache entry, but `["habits"]`
+ * invalidation (used after every check-in/create/update/delete) still
+ * matches both, since TanStack Query's default invalidation is a prefix
+ * match. */
+export function getHabitsQueryOptions(days = 7) {
   return {
-    queryFn: async () => (await HabitsService.readHabits()).data,
-    queryKey: ["habits"],
+    queryFn: async () =>
+      (await HabitsService.readHabits({ query: { days } })).data,
+    queryKey: ["habits", days],
   }
 }
 

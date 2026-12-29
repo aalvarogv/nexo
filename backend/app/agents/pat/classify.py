@@ -189,13 +189,90 @@ _TASK_MARKERS = re.compile(
 )
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
+# A conditional suggestion ("contact us if...") is advice for a situation
+# that may never happen, not something to do now.
+_CONDITIONAL = re.compile(r"\b(if|in case|should you|si\b|en caso de)\b", re.IGNORECASE)
+# The sender describing what *it* will do is not a task for the recipient.
+_SENDER_SELF_ACTION = re.compile(
+    r"^\s*(we|our team|our company|nosotros|nuestro equipo)\b", re.IGNORECASE
+)
+# A short, explicit list of generic, no-concrete-ask advice phrasing —
+# common in security notices and newsletters ("review your account
+# regularly", "report fraud to the police"). Deliberately narrow: a false
+# negative (a real task slips through) is safer than a false positive (a
+# real task gets dropped), so this only catches clear-cut cases.
+_GENERIC_ADVICE = re.compile(
+    r"^\s*(?:please|por favor|kindly)?\s*"
+    r"(review|monitor|check|update|change|keep|report|be aware|stay alert|"
+    r"revisa|actualiza|cambia|mantente|informa)\b.{0,40}"
+    r"(regularly|periodically|from time to time|often|security|password|"
+    r"account|systems?|fraud|police|authorit|activity|"
+    r"regularmente|periódicamente|seguridad|contraseñ|fraude|polic)",
+    re.IGNORECASE,
+)
+
+
+def _is_task_candidate(text: str) -> bool:
+    """A task is a concrete action addressed to the recipient that needs
+    something from them (reply, pay, submit, attend) — never a
+    conditional suggestion, the sender describing its own actions, or
+    generic advice with no concrete ask (docs/agents/pat.md)."""
+    return not (
+        _CONDITIONAL.search(text)
+        or _SENDER_SELF_ACTION.search(text)
+        or _GENERIC_ADVICE.search(text)
+    )
+
+
+# What a date found in the mail is for — the most specific kind found
+# anywhere it's mentioned wins (see `extract_dates`).
+_DATE_KIND_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "payment_due",
+        re.compile(
+            r"\b(payment|invoice|bill|amount due|pay by|pago|factura|importe|"
+            r"cargo|plazo de pago)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "deadline",
+        re.compile(
+            r"\b(deadline|due by|expires?|before|vence|fecha límite|plazo|"
+            r"antes del)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "event",
+        re.compile(
+            r"\b(meeting|appointment|interview|call|flight|booking|scheduled|"
+            r"check-?in|reuni[oó]n|cita|entrevista|vuelo|reserva|tren)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+_DATE_KIND_RANK = {"payment_due": 3, "deadline": 2, "event": 1, "mentioned": 0}
+
+
+def _date_kind(sentence: str) -> str:
+    for kind, pattern in _DATE_KIND_PATTERNS:
+        if pattern.search(sentence):
+            return kind
+    return "mentioned"
+
+
+# {"date": "YYYY-MM-DD", "kind": "deadline"|"event"|"payment_due"|"mentioned",
+# "label": "<one-line context, cleaned>"}.
+DateItem = dict[str, str]
+
 
 @dataclass
 class MailAnalysis:
     category: str
     confidence: float
     summary: str
-    dates: list[str] = field(default_factory=list)
+    dates: list[DateItem] = field(default_factory=list)
     tasks: list[str] = field(default_factory=list)
 
 
@@ -302,38 +379,65 @@ def _resolve_year(month: int, day: int, reference: date) -> date | None:
     return candidate
 
 
-def extract_dates(text: str, reference: date) -> list[str]:
-    """ISO dates mentioned in `text`, resolved against `reference` (the
-    day the mail was received). Day/month order is European (dd/mm)."""
-    found: list[date] = []
-    for match in _ISO_DATE.finditer(text):
-        try:
-            found.append(date(int(match[1]), int(match[2]), int(match[3])))
-        except ValueError:
-            continue
-    for match in _NUMERIC_DATE.finditer(text):
-        day, month = int(match[1]), int(match[2])
-        if match[3]:
-            year = int(match[3])
-            year = year + 2000 if year < 100 else year
+def date_values(dates: list[DateItem]) -> list[str]:
+    """Just the ISO date strings — what matters for grading an eval case,
+    which cares about which dates were found, not their presentation
+    kind/label."""
+    return [d["date"] for d in dates]
+
+
+def extract_dates(text: str, reference: date) -> list[DateItem]:
+    """Every date mentioned in `text`, resolved against `reference` (the
+    day the mail was received), each tagged with what it's for ("deadline"
+    | "event" | "payment_due" | "mentioned", from nearby words in the same
+    sentence) and a one-line label — the cleaned sentence it was found in.
+    Day/month order is European (dd/mm). When the same date is found in
+    more than one sentence, the most specific kind wins."""
+    best: dict[str, DateItem] = {}
+
+    def consider(found: date, sentence: str) -> None:
+        iso = found.isoformat()
+        kind = _date_kind(sentence)
+        existing = best.get(iso)
+        if (
+            existing is None
+            or _DATE_KIND_RANK[kind] > _DATE_KIND_RANK[existing["kind"]]
+        ):
+            best[iso] = {
+                "date": iso,
+                "kind": kind,
+                "label": clean_text(sentence)[:TASK_MAX_CHARS],
+            }
+
+    for sentence in _SENTENCE_SPLIT.split(text):
+        for match in _ISO_DATE.finditer(sentence):
             try:
-                found.append(date(year, month, day))
+                consider(date(int(match[1]), int(match[2]), int(match[3])), sentence)
             except ValueError:
                 continue
-        elif (resolved := _resolve_year(month, day, reference)) is not None:
-            found.append(resolved)
-    for match in _NAMED_DATE.finditer(text):
-        if match[1]:
-            day, month = int(match[1]), _MONTHS[match[2].lower()]
-        else:
-            day, month = int(match[4]), _MONTHS[match[3].lower()]
-        if (resolved := _resolve_year(month, day, reference)) is not None:
-            found.append(resolved)
-    if _RELATIVE_DATE.search(text):
-        found.append(reference + timedelta(days=1))
+        for match in _NUMERIC_DATE.finditer(sentence):
+            day, month = int(match[1]), int(match[2])
+            if match[3]:
+                year = int(match[3])
+                year = year + 2000 if year < 100 else year
+                try:
+                    consider(date(year, month, day), sentence)
+                except ValueError:
+                    continue
+            elif (resolved := _resolve_year(month, day, reference)) is not None:
+                consider(resolved, sentence)
+        for match in _NAMED_DATE.finditer(sentence):
+            if match[1]:
+                day, month = int(match[1]), _MONTHS[match[2].lower()]
+            else:
+                day, month = int(match[4]), _MONTHS[match[3].lower()]
+            if (resolved := _resolve_year(month, day, reference)) is not None:
+                consider(resolved, sentence)
+        if _RELATIVE_DATE.search(sentence):
+            consider(reference + timedelta(days=1), sentence)
 
-    unique = sorted({d.isoformat() for d in found})
-    return unique[:MAX_DATES]
+    ordered = sorted(best.values(), key=lambda d: d["date"])
+    return ordered[:MAX_DATES]
 
 
 def clean_text(text: str) -> str:
@@ -349,7 +453,7 @@ def clean_text(text: str) -> str:
 def extract_tasks(body: str) -> list[str]:
     tasks: list[str] = []
     for sentence in _SENTENCE_SPLIT.split(body):
-        if _TASK_MARKERS.search(sentence):
+        if _TASK_MARKERS.search(sentence) and _is_task_candidate(sentence):
             cleaned = clean_text(sentence)
             if cleaned:
                 tasks.append(cleaned[:TASK_MAX_CHARS])
@@ -419,7 +523,12 @@ Return JSON with: "category" (one of the categories above),
 "confidence" (0 to 1), "summary" (one neutral sentence, at most 200
 characters, no links or addresses), "dates" (ISO dates YYYY-MM-DD
 mentioned as deadlines, meetings or travel, at most 5; today is {today}),
-"tasks" (at most 3 short things the recipient is asked to do)."""
+"tasks" (at most 3 concrete things the recipient must personally do that
+need something from them — reply, pay, submit, attend, confirm, send.
+Never generic advice or security tips ("review your account regularly"),
+never the sender describing its own actions ("we will investigate"), and
+never a conditional suggestion ("contact us if you notice..."). If there
+is no such concrete ask, return an empty list)."""
 
 LLM_RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -483,13 +592,21 @@ def parse_llm_result(raw: Any) -> MailAnalysis | None:
     clean_tasks = [
         clean_text(t)[:TASK_MAX_CHARS]
         for t in tasks[:MAX_TASKS]
-        if isinstance(t, str) and clean_text(t)
+        if isinstance(t, str) and clean_text(t) and _is_task_candidate(t)
     ]
+    # The model's own dates are a placeholder here — the caller
+    # (worker/pat_mail_worker.py's `analyse_message`) always replaces them
+    # with the deterministic `extract_dates` result, which alone has the
+    # sentence context needed for a kind and label; dates are never
+    # trusted from the model (docs/agents/pat.md).
     return MailAnalysis(
         category=category,
         confidence=float(confidence),
         summary=clean_text(summary)[:SUMMARY_MAX_CHARS],
-        dates=sorted(set(clean_dates)),
+        dates=[
+            {"date": d, "kind": "mentioned", "label": d}
+            for d in sorted(set(clean_dates))
+        ],
         tasks=clean_tasks,
     )
 

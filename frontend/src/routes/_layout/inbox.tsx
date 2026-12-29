@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 
-import type { MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
 import { CategoryBreakdown } from "@/components/Inbox/CategoryBreakdown"
 import { InboxHero } from "@/components/Inbox/InboxHero"
@@ -20,9 +19,7 @@ function mailStatsQueryOptions() {
 
 function Inbox() {
   const [category, setCategory] = useState<string | null>(null)
-  const [selected, setSelected] = useState<MailMessagePublic | undefined>(
-    undefined,
-  )
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const pat = useAgentBySlug("pat")
   // usePendingApprovals(undefined) means "every agent" — only meaningful
   // once Pat's id has actually resolved, so until then this is 0, not
@@ -65,11 +62,11 @@ function Inbox() {
         <InboxMailList
           category={category}
           onCategoryChange={setCategory}
-          selectedId={selected?.id}
-          onSelect={setSelected}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
         />
-        <div className="lg:w-[380px] lg:flex-none">
-          <MailPreview message={selected} />
+        <div className="lg:w-[380px] lg:flex-none" data-testid="mail-preview">
+          <MailPreview messageId={selectedId} />
         </div>
       </div>
     </div>

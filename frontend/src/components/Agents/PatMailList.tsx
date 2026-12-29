@@ -10,22 +10,30 @@ import { useState } from "react"
 import type { AgentPublic, MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
 import { toList } from "@/components/Agents/FlorentinoPanel"
+import { ExtractedItemActions } from "@/components/Inbox/ExtractedItemActions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
 import useCustomToast from "@/hooks/useCustomToast"
-import { formatRelativeTime } from "@/lib/format"
+import { formatRelativeTime, formatShortDate } from "@/lib/format"
 import {
-  asStrings,
+  DATE_KIND_LABELS,
   draftLabel,
+  isPastDate,
+  looksLikeItShouldHaveADraft,
   MAIL_CATEGORIES,
   type MailCategory,
+  normaliseExtractedDates,
+  normaliseExtractedTasks,
   reviewLabel,
   routeLabel,
 } from "@/lib/mailCategory"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
+
+const ACTIONABLE_DATE_KINDS = new Set(["deadline", "event", "payment_due"])
 
 // Category colours reuse the domain tokens of the area each category
 // feeds; the badge always carries the category name as text, never
@@ -66,10 +74,14 @@ function DraftBadge({ message }: { message: MailMessagePublic }) {
 }
 
 function MailRow({ message }: { message: MailMessagePublic }) {
-  const dates = asStrings(message.extracted.dates)
-  const tasks = asStrings(message.extracted.tasks)
+  const builtAgentSlugs = useBuiltAgentSlugs()
+  const today = new Date()
+  const dates = normaliseExtractedDates(message.extracted.dates)
+  const tasks = normaliseExtractedTasks(message.extracted.tasks)
   const review = reviewLabel(message)
-  const route = routeLabel(message.routed_to)
+  const route = routeLabel(message.routed_to, builtAgentSlugs)
+  const draftPending =
+    !message.draft_status && looksLikeItShouldHaveADraft(message)
   return (
     <li
       className="flex flex-col gap-2 rounded-lg border p-3"
@@ -100,20 +112,59 @@ function MailRow({ message }: { message: MailMessagePublic }) {
         </Badge>
         {review && <Badge variant="secondary">{review}</Badge>}
         {route && <Badge variant="outline">{route}</Badge>}
-        {dates.map((date) => (
-          <Badge key={date} variant="outline">
-            {date}
-          </Badge>
-        ))}
       </div>
-      {tasks.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {tasks.map((task) => (
-            <li key={task}>{task}</li>
+      {(dates.length > 0 || tasks.length > 0) && (
+        <ul className="flex flex-col gap-2">
+          {dates.map((item, index) => {
+            const past = isPastDate(item.date, today)
+            const actionable = !past && ACTIONABLE_DATE_KINDS.has(item.kind)
+            return (
+              <li
+                key={`date-${item.date}-${index}`}
+                className="flex flex-col gap-1.5 text-sm [overflow-wrap:anywhere]"
+              >
+                <span className="font-medium">
+                  {DATE_KIND_LABELS[item.kind]} · {formatShortDate(item.date)}
+                  {past && " (past)"} — {item.label}
+                </span>
+                {actionable && (
+                  <ExtractedItemActions
+                    mailId={message.id}
+                    group="dates"
+                    index={index}
+                    status={item.status}
+                    defaultTitle={item.label}
+                    defaultDueDate={item.date}
+                    itemLabel={item.label}
+                  />
+                )}
+              </li>
+            )
+          })}
+          {tasks.map((item, index) => (
+            <li
+              key={`task-${index}`}
+              className="flex flex-col gap-1.5 text-sm [overflow-wrap:anywhere]"
+            >
+              <span className="font-medium">{item.text}</span>
+              <ExtractedItemActions
+                mailId={message.id}
+                group="tasks"
+                index={index}
+                status={item.status}
+                defaultTitle={item.text}
+                itemLabel={item.text}
+              />
+            </li>
           ))}
         </ul>
       )}
       <DraftBadge message={message} />
+      {draftPending && (
+        <Badge variant="secondary">
+          Draft pending: waiting for your local worker
+        </Badge>
+      )}
     </li>
   )
 }

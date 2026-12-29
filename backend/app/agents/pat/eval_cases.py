@@ -204,6 +204,25 @@ PAT_EVAL_CASES: list[dict[str, Any]] = [
         "expected": {"category": "important", "dates": []},
     },
     {
+        "name": "admin: data breach notice with only generic advice",
+        "input": {
+            "sender": "Security Team <security@bancoejemplo.es>",
+            "subject": "Important: unusual activity on your account",
+            "body": "We detected unusual account activity on 2026-12-19. We "
+            "are reviewing the issue. Please contact your bank if you "
+            "notice suspicious activity. Please review your account "
+            "security settings regularly. We recommend you report any "
+            "fraud to the police.",
+        },
+        # No task here is a real ask of the recipient: the first is
+        # conditional ("if you notice..."), the second is generic advice,
+        # and the third describes what the recipient should tell a third
+        # party, not something the sender needs from them — none should
+        # ever surface as a task (see test_classify.py's dedicated check;
+        # this eval's own grading only covers category and dates).
+        "expected": {"category": "admin", "dates": ["2026-12-19"]},
+    },
+    {
         "name": "ambiguous: vague follow-up",
         "ambiguous": True,
         "input": {

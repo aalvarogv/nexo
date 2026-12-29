@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
-import type { MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
 import { SurfaceCard } from "@/components/ui/surface-card"
+import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
 import { formatRelativeTime } from "@/lib/format"
 import { MAIL_CATEGORIES, routeLabel } from "@/lib/mailCategory"
 import { cn } from "@/lib/utils"
@@ -14,7 +14,7 @@ interface InboxMailListProps {
   category: string | null
   onCategoryChange: (category: string | null) => void
   selectedId: string | undefined
-  onSelect: (message: MailMessagePublic) => void
+  onSelect: (id: string) => void
 }
 
 export function InboxMailList({
@@ -23,6 +23,7 @@ export function InboxMailList({
   selectedId,
   onSelect,
 }: InboxMailListProps) {
+  const builtAgentSlugs = useBuiltAgentSlugs()
   const { data, isError, refetch } = useQuery({
     queryKey: ["agents", "pat", "mail", category],
     queryFn: async () =>
@@ -89,7 +90,7 @@ export function InboxMailList({
               <button
                 type="button"
                 data-testid="mail-row"
-                onClick={() => onSelect(message)}
+                onClick={() => onSelect(message.id)}
                 aria-current={selectedId === message.id ? "true" : undefined}
                 className={cn(
                   "flex w-full items-start gap-3 rounded-2xl p-3 text-left",
@@ -121,9 +122,9 @@ export function InboxMailList({
                     <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold capitalize text-rd-ink">
                       {message.category}
                     </span>
-                    {routeLabel(message.routed_to) && (
+                    {routeLabel(message.routed_to, builtAgentSlugs) && (
                       <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold text-rd-ink">
-                        {routeLabel(message.routed_to)}
+                        {routeLabel(message.routed_to, builtAgentSlugs)}
                       </span>
                     )}
                   </div>

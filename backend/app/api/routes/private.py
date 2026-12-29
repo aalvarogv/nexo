@@ -266,13 +266,19 @@ def seed_approval(
     return {"ok": True, "approval_id": str(approval.id)}
 
 
+class PrivateDateItem(BaseModel):
+    date: str
+    kind: Literal["deadline", "event", "payment_due", "mentioned"] = "mentioned"
+    label: str | None = None
+
+
 class PrivateMailCreate(BaseModel):
     category: Category
     subject: str | None = Field(default=None, max_length=255)
     summary: str = Field(max_length=280)
     confidence: float = Field(default=0.9, ge=0, le=1)
     llm_status: LlmStatus = "not_needed"
-    dates: list[str] = Field(default_factory=list)
+    dates: list[PrivateDateItem] = Field(default_factory=list)
     tasks: list[str] = Field(default_factory=list)
     routed_to: str | None = None
     # Opens a real pending draft approval (Pat's own code path).
@@ -282,7 +288,10 @@ class PrivateMailCreate(BaseModel):
 @router.post("/agents/pat/seed-mail")
 def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]:
     """Synthetic mail for e-2-e tests (development only, like the rest of
-    this router). A unique id per call: tests run in parallel."""
+    this router). A unique id per call: tests run in parallel. `extracted`
+    is built in the same shape `app.agents.pat.store.store_messages` uses
+    for real mail, so the Inbox's "Add to Plan"/"Dismiss" actions work on
+    seeded mail exactly as they do in production."""
     message = MailMessage(
         provider_message_id=f"<{uuid.uuid4()}@e2e.nexo>",
         sender="sender@example.com",
@@ -291,7 +300,21 @@ def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]
         category=mail_in.category,
         confidence=mail_in.confidence,
         summary=mail_in.summary,
-        extracted={"dates": mail_in.dates, "tasks": mail_in.tasks},
+        extracted={
+            "dates": [
+                {
+                    "date": d.date,
+                    "kind": d.kind,
+                    "label": d.label or d.date,
+                    "status": "pending",
+                    "task_id": None,
+                }
+                for d in mail_in.dates
+            ],
+            "tasks": [
+                {"text": t, "status": "pending", "task_id": None} for t in mail_in.tasks
+            ],
+        },
         llm_status=mail_in.llm_status,
         routed_to=mail_in.routed_to,
     )

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -52,7 +52,7 @@ function OneScreenPage({
   )
 }
 
-interface ScrollCardProps {
+interface ScrollCardProps extends Omit<ComponentProps<"div">, "className"> {
   children: ReactNode
   className?: string
   /** Pinned above the scrolling body, e.g. a `SurfaceCardHeader`. */
@@ -62,12 +62,14 @@ interface ScrollCardProps {
 
 /** A card whose own body scrolls once its content outgrows it — the card's
  * outer box never grows (the one-screen rule). `header` stays visible while
- * `children` scrolls underneath it. */
+ * `children` scrolls underneath it. Any other div prop (e.g. `data-testid`)
+ * forwards straight onto the root element, as `SurfaceCard` already does. */
 function ScrollCard({
   children,
   className,
   header,
   bodyClassName,
+  ...rest
 }: ScrollCardProps) {
   return (
     <div
@@ -76,6 +78,7 @@ function ScrollCard({
         "flex min-h-0 flex-col overflow-hidden rounded-3xl bg-rd-surface",
         className,
       )}
+      {...rest}
     >
       {header ? (
         <div className="shrink-0 px-4 pt-4 md:px-[22px] md:pt-[22px]">

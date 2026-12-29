@@ -48,6 +48,35 @@ def test_drafts_pass_the_knowledge_base_checks() -> None:
     assert draft.endswith("#DataEngineer")
 
 
+def test_a_long_single_sentence_answer_is_never_repeated_in_the_body() -> None:
+    # No punctuation until the very end: _split_first_sentence must truncate
+    # the hook and still account for every word exactly once in the body,
+    # not repeat the whole answer again once the hook needed an ellipsis.
+    answer = (
+        "I spent the whole week migrating the legacy batch job to a "
+        "streaming pipeline and it finally passed every test this afternoon"
+    )
+    draft = build_draft("win", answer, [])
+
+    assert draft.count("migrating the legacy batch job") == 1
+    assert "this afternoon" in draft
+
+
+def test_a_short_answer_has_no_duplicated_body() -> None:
+    answer = "Shipped it."
+    draft = build_draft("win", answer, [])
+
+    assert draft.count("Shipped it") == 1
+
+
+def test_the_concrete_detail_nudge_is_skipped_once_the_answer_has_a_number() -> None:
+    with_number = build_draft("win", "Caching cut page load from 3.2s to 0.8s.", [])
+    without_number = build_draft("win", "Caching made the app feel faster.", [])
+
+    assert "Add one concrete detail" not in with_number
+    assert "Add one concrete detail" in without_number
+
+
 def test_quality_checks_catch_each_problem() -> None:
     assert "engagement bait" in quality_issues("Like if you agree")
     assert "more than 3 hashtags" in quality_issues("x #a #b #c #d")

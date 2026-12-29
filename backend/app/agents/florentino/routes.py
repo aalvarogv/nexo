@@ -428,11 +428,18 @@ def company_brief(session: SessionDep, application_id: uuid.UUID) -> Any:
 class SkillDemandItem(BaseModel):
     skill: str
     offers_pct: int
+    # How many of `counted_offers` actually mention it — the frontend's
+    # fallback for a small `counted_offers` shows this instead of
+    # `offers_pct`, since "100% of offers" from a single tracked offer
+    # reads as a much stronger signal than it is.
+    count: int
     on_cv: bool
 
 
 class SkillDemandPublic(BaseModel):
     data: list[SkillDemandItem]
+    # How many offers any percentage/count above was computed from.
+    counted_offers: int
 
 
 MAX_SKILLS_DEMAND = 12
@@ -467,12 +474,13 @@ def skills_demand(session: SessionDep) -> Any:
             labels.setdefault(key, label)
             on_cv[key] = on_cv.get(key, False) or key in matched_lower
     if counted_offers == 0:
-        return SkillDemandPublic(data=[])
+        return SkillDemandPublic(data=[], counted_offers=0)
     items = sorted(
         (
             SkillDemandItem(
                 skill=labels[key],
                 offers_pct=round(100 * count / counted_offers),
+                count=count,
                 on_cv=on_cv[key],
             )
             for key, count in mentions.items()
@@ -480,7 +488,9 @@ def skills_demand(session: SessionDep) -> Any:
         key=lambda item: item.offers_pct,
         reverse=True,
     )
-    return SkillDemandPublic(data=items[:MAX_SKILLS_DEMAND])
+    return SkillDemandPublic(
+        data=items[:MAX_SKILLS_DEMAND], counted_offers=counted_offers
+    )
 
 
 @router.get("/profile", response_model=RequirementsProfile)

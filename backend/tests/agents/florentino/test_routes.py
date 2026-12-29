@@ -401,10 +401,12 @@ def test_skills_demand_reads_matched_and_missing_from_fit_explanation(
     db.add(offer)
     db.commit()
 
-    data = client.get(f"{URL}/skills-demand", headers=superuser_token_headers).json()[
-        "data"
-    ]
-    by_skill = {item["skill"].lower(): item for item in data}
+    body = client.get(f"{URL}/skills-demand", headers=superuser_token_headers).json()
+    by_skill = {item["skill"].lower(): item for item in body["data"]}
     assert by_skill["sql"]["on_cv"] is True
     assert by_skill["airflow"]["on_cv"] is False
     assert by_skill["sql"]["offers_pct"] == 100
+    assert by_skill["sql"]["count"] == 1
+    # Counted_offers lets the frontend show "1 of 1 tracked offer" instead
+    # of a misleadingly confident "100% of offers" from a single data point.
+    assert body["counted_offers"] == 1

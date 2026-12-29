@@ -36,7 +36,7 @@ export function NewOffersList({ skip }: { skip: string | undefined }) {
   const offers = (data?.data ?? []).filter((offer) => offer.id !== skip)
 
   return (
-    <SurfaceCard className="lg:w-[340px] lg:flex-none">
+    <SurfaceCard className="desk:max-h-[200px] desk:overflow-hidden lg:w-[340px] lg:flex-none">
       <SurfaceCardHeader title="New offers" />
       {isPending ? (
         <div className="flex flex-col gap-2">
@@ -61,7 +61,7 @@ export function NewOffersList({ skip }: { skip: string | undefined }) {
       ) : offers.length === 0 ? (
         <p className="text-sm text-rd-muted">Nothing new right now.</p>
       ) : (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="rd-scroll-thin flex flex-col gap-2.5 desk:min-h-0 desk:flex-1 desk:overflow-y-auto">
           {offers.map((offer) => (
             <OfferRow
               key={offer.id}

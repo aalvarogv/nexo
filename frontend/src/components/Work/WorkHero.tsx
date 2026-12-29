@@ -16,6 +16,11 @@ interface WorkHeroProps {
   onRetry: () => void
 }
 
+// The hero is capped at 200px tall (HeroCard, the one-screen rule) and
+// doesn't clip overflow, so an offer with many matched/missing skills must
+// still fit: shown chips are capped, with the rest folded into a count.
+const MAX_FIT_CHIPS = 6
+
 function fitChips(offer: JobOfferPublic): { text: string; matched: boolean }[] {
   const matched = Array.isArray(offer.fit_explanation.matched)
     ? (offer.fit_explanation.matched as unknown[]).filter(
@@ -27,10 +32,15 @@ function fitChips(offer: JobOfferPublic): { text: string; matched: boolean }[] {
         (t): t is string => typeof t === "string",
       )
     : []
-  return [
+  const all = [
     ...matched.map((t) => ({ text: `${t} · match`, matched: true })),
     ...missing.map((t) => ({ text: `${t} · missing`, matched: false })),
   ]
+  const shown = all.slice(0, MAX_FIT_CHIPS)
+  const hidden = all.length - shown.length
+  return hidden > 0
+    ? [...shown, { text: `+${hidden} more`, matched: false }]
+    : shown
 }
 
 export function WorkHero({

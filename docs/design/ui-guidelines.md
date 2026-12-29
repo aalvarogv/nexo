@@ -30,8 +30,9 @@ this document and a reference screen disagree, this document wins.
 | Plan | Tasks, calendar, week | Casio | Week strip, natural-language add, tasks grouped by date, week in numbers, by section |
 | Inbox | Mail and replies | Pat | Drafts waiting, category filters, mail list with summaries and extracted items, mail detail with draft reply |
 | Work | Job search and personal brand | Florentino, Mourinho | Best match, company news, applications pipeline, new offers, LinkedIn plan and drafts |
-| Health | Body, habits, training | Baymax, Rocky | Readiness, sleep vs baseline, key metrics, weekly training plan, habits with streaks |
-| Agents | Control room | All | Health summary, run grid (last 14 runs), hand-offs between agents, agent detail drawer |
+| Health | Body, habits | Baymax | Sleep, movement, 28-day trend charts, habits with streaks |
+| Training | Weekly training plan | Rocky | Placeholder for now ("Coming soon: your training calendar") — see ADR 0022 |
+| Agents | Control room | All | Today's timeline, your PC, per-agent controls, decisions log, cost and usage |
 
 An agent may surface items in other sections (Pat's job emails appear in Work),
 but it has one home section.
@@ -40,14 +41,16 @@ but it has one home section.
 
 - **Desktop:** top bar of white pills — logo (left), section navigation
   (centre), user (right). The active section is a black pill with white text;
-  every section shows a 7 px dot in its colour. No separate quick-action rail:
+  every section shows a 7 px dot in its colour. Training sits as its own pill
+  directly before Agents (ADR 0022). No separate quick-action rail:
   adding a task lives in Plan, approvals in the Agents section (and its own
   "View approvals" link), settings in the user menu — each already one click
   away, so a second path to the same place would only be redundant chrome.
 - **Phone:** floating bottom bar with Today, Plan, Inbox, Work, Health
-  (active = black pill). Agents is reached from an icon in the top-right corner,
-  which shows a red dot when something has failed. A floating black "+"
-  button above the bar opens capture.
+  (active = black pill) — unchanged at five slots. Agents and Training are
+  both reached from icons in the top-right corner instead (ADR 0022);
+  Agents' icon shows a red dot when something has failed. A floating black
+  "+" button above the bar opens capture.
 - **Command palette:** Ctrl/Cmd + K to jump to any section or create a task.
 - Agent detail is a drawer or page reached from the control room or the
   agent's section; there is no sidebar.
@@ -82,8 +85,13 @@ hero gradient is for the section's hero card (white text on it passes 4.5:1).
 | Inbox | `#7C5CFF` | `#5B3FD6` | `#EFEAFF` | `#6A4BF0 → #4A2FC0` |
 | Work | `#E07A12` | `#9A4A06` | `#FDF0E2` | `#B5530A → #7E3A06` |
 | Health | `#1F9A63` | `#136B47` | `#E3F5EC` | `#137F50 → #0C5536` |
+| Training | `#0E97A8` | `#0B6B78` | `#E0F4F6` | `#0E97A8 → #0B6B78` |
 | Agents | `#C8285E` | `#9C1D4A` | `#FBE6EE` | `#C8285E → #8E1A45` |
 | Environment (weather) | `#0E97A8` | `#0B6B78` | `#E0F4F6` | — |
+
+Training deliberately reuses the Environment/weather hue (ADR 0022) — it is
+its own section with its own hero gradient, unlike Environment, which has no
+nav entry or hero card of its own.
 
 Hero cards add a soft radial highlight in a lighter version of the section
 colour (top right, about 50% opacity, fading to transparent).
@@ -136,6 +144,11 @@ Units sit next to the number in a smaller size and `muted` colour
 
 ## 6. Components
 
+- **Card mixing (ADR 0021):** a section page uses exactly one gradient hero
+  card, one near-black card tinted with the section's `accent` colour, and
+  one light `tint` card — never more than one of each. Every other card on
+  the page is plain white. Red/coral is never borrowed as a section's own
+  dark/tint colour; it stays reserved for warnings and out-of-range values.
 - **Hero card:** section gradient, white text, a tag pill top left
   ("Your day", "Readiness · Amber"), one large number with a short label, an
   optional progress bar (white on 22% white), one white pill button with

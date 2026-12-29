@@ -1,7 +1,8 @@
 # ADR 0018 — Redesign navigation: pill nav, quick-action rail, bottom bar
 
 - **Status:** Accepted
-  Amended by ADR 0020 (point 1, the desktop quick-action rail, removed)
+  Amended by ADR 0020 (point 1, the desktop quick-action rail, removed) and
+  ADR 0022 (point 2, the phone header icon area now holds two icons)
 - **Date:** 2026-12-24
 
 ## Context

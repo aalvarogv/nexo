@@ -12,6 +12,8 @@ from app.models import (
     UserCreate,
     UserUpdate,
     validate_task_due_time,
+    validate_task_life_area,
+    validate_task_priority,
     validate_task_recurrence,
 )
 from app.tasks.recurrence import MAX_INSTANCES, recurrence_dates
@@ -72,6 +74,8 @@ def authenticate(*, session: Session, email: str, password: str) -> User | None:
 
 def create_task(*, session: Session, task_in: TaskCreate, owner_id: uuid.UUID) -> Task:
     validate_task_due_time(task_in.due_date, task_in.due_time)
+    validate_task_priority(task_in.priority)
+    validate_task_life_area(task_in.life_area)
     if task_in.recurrence is not None:
         return create_recurring_tasks(
             session=session, task_in=task_in, owner_id=owner_id
@@ -119,6 +123,8 @@ def create_recurring_tasks(
             description=task_in.description,
             due_date=due_date,
             due_time=task_in.due_time,
+            priority=task_in.priority,
+            life_area=task_in.life_area,
             owner_id=owner_id,
             recurrence_id=db_recurrence.id,
         )

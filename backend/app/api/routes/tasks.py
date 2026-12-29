@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
+from app.agents.models import MailMessage
 from app.api.deps import CurrentUser, SessionDep
 from app.crud import create_task as crud_create_task
 from app.models import (
@@ -15,6 +16,8 @@ from app.models import (
     TaskUpdate,
     get_datetime_utc,
     validate_task_due_time,
+    validate_task_life_area,
+    validate_task_priority,
 )
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -109,6 +112,10 @@ def update_task(
     effective_due_time = update_dict.get("due_time", task.due_time)
     try:
         validate_task_due_time(effective_due_date, effective_due_time)
+        if "priority" in update_dict:
+            validate_task_priority(update_dict["priority"])
+        if "life_area" in update_dict:
+            validate_task_life_area(update_dict["life_area"])
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     if (
@@ -118,6 +125,15 @@ def update_task(
         update_dict["completed_at"] = (
             get_datetime_utc() if update_dict["is_completed"] else None
         )
+        # Completing a task created from an email ("Add to Plan") marks that
+        # email's thread handled, once — never un-marked by re-opening the
+        # task, same "resolved once" rule as the extracted item itself
+        # (app.agents.pat.store.resolve_extracted_item).
+        if update_dict["is_completed"] and task.source_mail_id is not None:
+            mail = session.get(MailMessage, task.source_mail_id)
+            if mail is not None and mail.handled_at is None:
+                mail.handled_at = get_datetime_utc()
+                session.add(mail)
 
     if apply_to_future and task.recurrence_id is not None and task.due_date is not None:
         future_fields = {

@@ -345,7 +345,8 @@ class MailMessage(SQLModel, table=True):
     # {"dates": [{"date": "YYYY-MM-DD", "kind": "deadline"|"event"|
     # "payment_due"|"mentioned", "label": "...", "status": "pending"|
     # "added"|"dismissed", "task_id": "<uuid>"|None}, ...],
-    # "tasks": [{"text": "...", "status": ..., "task_id": ...}, ...]}.
+    # "tasks": [{"text": "...", "status": ..., "task_id": ...,
+    # "task_due_date": "YYYY-MM-DD"|None}, ...]}.
     # Rows stored before this shape existed keep their old bare-string
     # items until acted on (`app.agents.pat.routes.resolve_extracted_item`
     # normalises both shapes on read).
@@ -368,6 +369,10 @@ class MailMessage(SQLModel, table=True):
     )
     draft_approved_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=get_datetime_utc)
+    # Set once, when a task created from this mail (Task.source_mail_id) is
+    # completed (app.api.routes.tasks.update_task) — Inbox shows "Task ·
+    # <date>" either way, this only lets it also show the thread as handled.
+    handled_at: datetime | None = Field(default=None)
 
 
 class JobOffer(SQLModel, table=True):
@@ -713,6 +718,7 @@ class MailMessagePublic(SQLModel):
     draft_status: str | None
     draft_approval_id: uuid.UUID | None
     created_at: datetime
+    handled_at: datetime | None
 
 
 class MailMessagesPublic(SQLModel):

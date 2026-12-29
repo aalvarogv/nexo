@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
+import { z } from "zod"
 
 import { AgentsService } from "@/client"
 import { CategoryBreakdown } from "@/components/Inbox/CategoryBreakdown"
@@ -17,9 +18,16 @@ function mailStatsQueryOptions() {
   }
 }
 
+// Lets Plan's "From email" link open Inbox with that message preselected
+// (`/inbox?mail=<id>`); a bad/missing id just falls back to nothing selected.
+const searchSchema = z.object({
+  mail: z.string().uuid().optional().catch(undefined),
+})
+
 function Inbox() {
+  const { mail } = Route.useSearch()
   const [category, setCategory] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [selectedId, setSelectedId] = useState<string | undefined>(mail)
   const pat = useAgentBySlug("pat")
   // usePendingApprovals(undefined) means "every agent" — only meaningful
   // once Pat's id has actually resolved, so until then this is 0, not
@@ -75,5 +83,6 @@ function Inbox() {
 
 export const Route = createFileRoute("/_layout/inbox")({
   component: Inbox,
+  validateSearch: searchSchema,
   head: () => ({ meta: [{ title: "Inbox - Nexo" }] }),
 })

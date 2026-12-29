@@ -5,16 +5,21 @@ import { type TaskCreate, TasksService } from "@/client"
 import useCustomToast from "@/hooks/useCustomToast"
 import { toLocalIsoDate } from "@/lib/planGroups"
 import { describeParsedQuickAdd, parseQuickAdd } from "@/lib/quickAddParser"
+import type { TaskPriority } from "@/lib/taskPriority"
 import { handleError } from "@/utils"
 
 /**
  * Shared behaviour behind Plan's quick-add box and Today's Capture card:
  * parse as you type, create on explicit confirm. See quickAddParser.ts for
  * the supported syntax, documented for users in
- * docs/design/ui-guidelines.md's "Quick add" section.
+ * docs/design/ui-guidelines.md's "Quick add" section. `priority` defaults to
+ * "medium" (the backend's own default) — only Plan's quick-add box exposes
+ * a control to change it; Today's Capture card never shows it and always
+ * creates at the default.
  */
 export function useQuickAddTask() {
   const [value, setValue] = useState("")
+  const [priority, setPriority] = useState<TaskPriority>("medium")
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const today = useMemo(() => new Date(), [])
@@ -31,6 +36,7 @@ export function useQuickAddTask() {
         parsed?.recurrence ? "Recurring task created" : "Task created",
       )
       setValue("")
+      setPriority("medium")
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -47,6 +53,7 @@ export function useQuickAddTask() {
       title: parsed.title,
       due_date: parsed.dueDate,
       due_time: parsed.dueTime,
+      priority,
       recurrence: parsed.recurrence
         ? {
             frequency: parsed.recurrence.frequency,
@@ -65,6 +72,8 @@ export function useQuickAddTask() {
   return {
     value,
     setValue,
+    priority,
+    setPriority,
     parsed,
     preview,
     submit,

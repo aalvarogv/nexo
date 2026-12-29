@@ -191,6 +191,39 @@ def test_add_date_item_to_plan_creates_a_dated_task(
     assert item["task_id"] is not None
 
 
+def test_added_task_links_back_to_its_mail_and_completing_it_marks_the_mail_handled(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    actionable_mail: MailMessage,
+    db: Session,
+) -> None:
+    response = client.post(
+        f"{URL}/{actionable_mail.id}/items/dates/0",
+        headers=superuser_token_headers,
+        json={
+            "action": "add_to_plan",
+            "title": "test-task: reply by the deadline",
+            "due_date": "2027-02-01",
+        },
+    )
+    item = response.json()["extracted"]["dates"][0]
+    assert item["task_due_date"] == "2027-02-01"
+
+    task = db.get(Task, item["task_id"])
+    assert task is not None
+    assert str(task.source_mail_id) == str(actionable_mail.id)
+
+    complete = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"is_completed": True},
+    )
+    assert complete.status_code == 200
+
+    db.refresh(actionable_mail)
+    assert actionable_mail.handled_at is not None
+
+
 def test_dismissing_an_item_needs_no_title(
     client: TestClient,
     superuser_token_headers: dict[str, str],

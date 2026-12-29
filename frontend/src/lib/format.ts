@@ -44,6 +44,10 @@ const dateWithYearFormatter = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "numeric",
 })
+const monthYearFormatter = new Intl.DateTimeFormat(LOCALE, {
+  month: "long",
+  year: "numeric",
+})
 const numberFormatter = new Intl.NumberFormat(LOCALE)
 
 /** "3 hours ago" / "in 2 days", falling back to "just now" under a minute. */
@@ -112,6 +116,13 @@ export function formatWeekdayShort(date: Date | string): string {
 /** "24 Dec 2026" */
 export function formatDateWithYear(date: Date | string): string {
   return dateWithYearFormatter.format(
+    typeof date === "string" ? new Date(date) : date,
+  )
+}
+
+/** "December 2026" */
+export function formatMonthYear(date: Date | string): string {
+  return monthYearFormatter.format(
     typeof date === "string" ? new Date(date) : date,
   )
 }

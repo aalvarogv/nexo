@@ -136,6 +136,8 @@ function MailRow({ message }: { message: MailMessagePublic }) {
                     defaultTitle={item.label}
                     defaultDueDate={item.date}
                     itemLabel={item.label}
+                    taskId={item.taskId}
+                    taskDueDate={item.taskDueDate}
                   />
                 )}
               </li>
@@ -154,6 +156,8 @@ function MailRow({ message }: { message: MailMessagePublic }) {
                 status={item.status}
                 defaultTitle={item.text}
                 itemLabel={item.text}
+                taskId={item.taskId}
+                taskDueDate={item.taskDueDate}
               />
             </li>
           ))}

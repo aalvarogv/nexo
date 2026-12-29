@@ -1866,6 +1866,10 @@ export type MailMessagePublic = {
      * Created At
      */
     created_at: string;
+    /**
+     * Handled At
+     */
+    handled_at: string | null;
 };
 
 /**
@@ -2485,7 +2489,19 @@ export type TaskCreate = {
      * Is Completed
      */
     is_completed?: boolean;
+    /**
+     * Priority
+     */
+    priority?: string;
+    /**
+     * Life Area
+     */
+    life_area?: string | null;
     recurrence?: TaskRecurrenceCreate | null;
+    /**
+     * Source Mail Id
+     */
+    source_mail_id?: string | null;
 };
 
 /**
@@ -2513,6 +2529,14 @@ export type TaskPublic = {
      */
     is_completed?: boolean;
     /**
+     * Priority
+     */
+    priority?: string;
+    /**
+     * Life Area
+     */
+    life_area?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -2532,6 +2556,10 @@ export type TaskPublic = {
      * Recurrence Id
      */
     recurrence_id?: string | null;
+    /**
+     * Source Mail Id
+     */
+    source_mail_id?: string | null;
 };
 
 /**
@@ -2580,6 +2608,14 @@ export type TaskUpdate = {
      * Is Completed
      */
     is_completed?: boolean | null;
+    /**
+     * Priority
+     */
+    priority?: string | null;
+    /**
+     * Life Area
+     */
+    life_area?: string | null;
     /**
      * Apply To
      */

@@ -196,10 +196,11 @@ Units sit next to the number in a smaller size and `muted` colour
   fri until 31 jan"). As soon as the text parses to more than a plain title,
   a one-line preview appears below the box ("dentist · Tue · 16:00") showing
   exactly what will be created; nothing saves until the user presses the
-  button. The full Add Task dialog stays available alongside it for anyone
-  who wants the complete form (description field, no parsing ambiguity).
-  Capture only sorts into tasks so far — events and habits still route to
-  their own screens.
+  button. On Plan it is the only way to add a task — the field-based dialog
+  is removed, and a priority control (High/Medium/Low, Medium default) sits
+  next to it; a description can still be added afterwards from a task's own
+  edit dialog. Capture only sorts into tasks so far — events and habits
+  still route to their own screens.
 - **Recurring tasks vs. habits:** both repeat, but they answer different
   questions. A recurring task (quick add's "every day" / "mon wed fri") is a
   concrete to-do that happens to repeat — each occurrence is its own `Task`

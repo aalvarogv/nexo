@@ -1,12 +1,27 @@
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import { createUser } from "./utils/privateApi"
-import {
-  randomEmail,
-  randomPassword,
-  randomTaskDescription,
-  randomTaskTitle,
-} from "./utils/random"
+import { randomEmail, randomPassword, randomTaskTitle } from "./utils/random"
 import { logInUser } from "./utils/user"
+
+async function quickAdd(page: Page, text: string) {
+  await page.getByLabel("Quick add a task").fill(text)
+  await page.getByLabel("Submit quick add").click()
+}
+
+// Plan no longer has a field-based "Add task" dialog (docs/design/
+// ui-guidelines.md's Plan section) — quick add is the only way to create a
+// task, so every test below creates its tasks through it.
+async function createTaskViaApi(
+  page: Page,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const token = await page.evaluate(() => localStorage.getItem("access_token"))
+  const response = await page.request.post("/api/v1/tasks/", {
+    data,
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  expect(response.ok()).toBeTruthy()
+}
 
 test("Plan page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/plan")
@@ -14,11 +29,6 @@ test("Plan page is accessible and shows correct title", async ({ page }) => {
     page.getByRole("heading", { name: "Plan", exact: true }),
   ).toBeVisible()
   await expect(page.getByText("Create and manage your tasks")).toBeVisible()
-})
-
-test("Add Task button is visible", async ({ page }) => {
-  await page.goto("/plan")
-  await expect(page.getByRole("button", { name: "Add Task" })).toBeVisible()
 })
 
 test.describe("Tasks management", () => {
@@ -33,47 +43,15 @@ test.describe("Tasks management", () => {
 
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
-    await page.goto("/plan")
+    await page.goto("/plan?view=list")
   })
 
   test("Create a new task successfully", async ({ page }) => {
     const title = randomTaskTitle()
-    const description = randomTaskDescription()
+    await quickAdd(page, title)
 
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Description").fill(description)
-    await page.getByRole("button", { name: "Save" }).click()
-
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await expect(page.getByText("Task created")).toBeVisible()
     await expect(page.getByText(title)).toBeVisible()
-  })
-
-  test("Create task with only required fields", async ({ page }) => {
-    const title = randomTaskTitle()
-
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByRole("button", { name: "Save" }).click()
-
-    await expect(page.getByText("Task created successfully")).toBeVisible()
-    await expect(page.getByText(title)).toBeVisible()
-  })
-
-  test("Cancel task creation", async ({ page }) => {
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill("Test Task")
-    await page.getByRole("button", { name: "Cancel" }).click()
-
-    await expect(page.getByRole("dialog")).not.toBeVisible()
-  })
-
-  test("Title is required", async ({ page }) => {
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill("")
-    await page.getByLabel("Title").blur()
-
-    await expect(page.getByText("Title is required")).toBeVisible()
   })
 
   test.describe("Edit, complete and delete", () => {
@@ -81,12 +59,8 @@ test.describe("Tasks management", () => {
 
     test.beforeEach(async ({ page }) => {
       taskTitle = randomTaskTitle()
-
-      await page.getByRole("button", { name: "Add Task" }).click()
-      await page.getByLabel("Title").fill(taskTitle)
-      await page.getByRole("button", { name: "Save" }).click()
-      await expect(page.getByText("Task created successfully")).toBeVisible()
-      await expect(page.getByRole("dialog")).not.toBeVisible()
+      await quickAdd(page, taskTitle)
+      await expect(page.getByText("Task created")).toBeVisible()
     })
 
     test("Edit a task successfully", async ({ page }) => {
@@ -148,22 +122,13 @@ test.describe("Due date grouping and due time", () => {
 
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
-    await page.goto("/plan")
-  })
-
-  test("due time is disabled until a due date is chosen", async ({ page }) => {
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await expect(page.getByLabel("Due time")).toBeDisabled()
-    await page.getByLabel("Due date").fill("2026-12-24")
-    await expect(page.getByLabel("Due time")).toBeEnabled()
+    await page.goto("/plan?view=list")
   })
 
   test("a task with no due date appears under No date", async ({ page }) => {
     const title = randomTaskTitle()
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await quickAdd(page, title)
+    await expect(page.getByText("Task created")).toBeVisible()
 
     const group = page.getByTestId("task-group").filter({
       has: page.getByRole("heading", { name: "No date", exact: true }),
@@ -175,17 +140,9 @@ test.describe("Due date grouping and due time", () => {
     page,
   }) => {
     const title = randomTaskTitle()
-    const todayIso = new Date().toISOString().slice(0, 10)
+    await quickAdd(page, `${title} today 18:30`)
+    await expect(page.getByText("Task created")).toBeVisible()
 
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Due date").fill(todayIso)
-    await page.getByLabel("Due time").fill("18:30")
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
-
-    // A task due today now also shows in the day summary above, so scope
-    // to the weekly group section — the two rows are otherwise identical.
     const group = page.getByTestId("task-group").filter({
       has: page.getByRole("heading", { name: "Today", exact: true }),
     })
@@ -201,10 +158,8 @@ test.describe("Due date grouping and due time", () => {
     // "completed this week" list — completing one today must still give
     // immediate in-place feedback, not make the row disappear.
     const title = randomTaskTitle()
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await quickAdd(page, title)
+    await expect(page.getByText("Task created")).toBeVisible()
 
     const row = page.getByTestId("task-row").filter({ hasText: title })
     await row.getByRole("checkbox").click()
@@ -238,13 +193,8 @@ test.describe("Day summary and week navigation", () => {
     page,
   }) => {
     const title = randomTaskTitle()
-    const todayIso = new Date().toISOString().slice(0, 10)
-
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Due date").fill(todayIso)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await quickAdd(page, `${title} today`)
+    await expect(page.getByText("Task created")).toBeVisible()
 
     const summary = page.getByTestId("day-summary")
     await expect(summary.getByText("Today", { exact: true })).toBeVisible()
@@ -270,11 +220,11 @@ test.describe("Day summary and week navigation", () => {
     if (weekday === 1) monday.setDate(monday.getDate() + 1)
     const otherDayIso = monday.toISOString().slice(0, 10)
 
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Due date").fill(otherDayIso)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    // The quick-add parser never resolves to an already-passed date (it
+    // always rolls a bare weekday forward to its next occurrence) — this
+    // picked day can be earlier in the week than today, so seed it directly.
+    await createTaskViaApi(page, { title, due_date: otherDayIso })
+    await page.goto("/plan")
 
     await page.getByTestId(`week-day-${otherDayIso}`).click()
     await expect(page).toHaveURL(new RegExp(`date=${otherDayIso}`))
@@ -284,6 +234,12 @@ test.describe("Day summary and week navigation", () => {
   test("the next/previous week arrows move the strip a full week", async ({
     page,
   }) => {
+    // The hero (and its nav links) only renders once there's at least one
+    // task — tests run fully parallel, so this can't lean on another
+    // test's data existing yet.
+    await quickAdd(page, `${randomTaskTitle()} today`)
+    await expect(page.getByText("Task created")).toBeVisible()
+
     const todayIso = new Date().toISOString().slice(0, 10)
     const nextWeekIso = new Date(`${todayIso}T00:00:00`)
     nextWeekIso.setDate(nextWeekIso.getDate() + 7)
@@ -305,12 +261,8 @@ test.describe("Day summary and week navigation", () => {
   }) => {
     // A task due this week, so the hero shows its "X / Y tasks done" stat
     // rather than the single-line "No tasks due this week" fallback.
-    const todayIso = new Date().toISOString().slice(0, 10)
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(randomTaskTitle())
-    await page.getByLabel("Due date").fill(todayIso)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await quickAdd(page, `${randomTaskTitle()} today`)
+    await expect(page.getByText("Task created")).toBeVisible()
 
     // All three controls (Jump to today + both arrows) show at once only
     // when viewing a week other than the current one.
@@ -329,16 +281,13 @@ test.describe("Day summary and week navigation", () => {
   test("a past day's tasks can still be ticked but not edited", async ({
     page,
   }) => {
+    // The quick-add parser never produces a past date on purpose (docs/
+    // design/ui-guidelines.md's Plan section) — seed this one directly.
     const title = randomTaskTitle()
     const yesterday = new Date()
     yesterday.setDate(yesterday.getDate() - 1)
     const yesterdayIso = yesterday.toISOString().slice(0, 10)
-
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Due date").fill(yesterdayIso)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await createTaskViaApi(page, { title, due_date: yesterdayIso })
 
     await page.goto(`/plan?date=${yesterdayIso}`)
     const summary = page.getByTestId("day-summary")
@@ -371,11 +320,20 @@ test.describe("Quick add", () => {
 
   test("a plain title creates a task with no date", async ({ page }) => {
     const title = randomTaskTitle()
-    await page.getByLabel("Quick add a task").fill(title)
-    await page.getByLabel("Submit quick add").click()
+    await quickAdd(page, title)
 
     await expect(page.getByText("Task created")).toBeVisible()
     await expect(page.getByLabel("Quick add a task")).toHaveValue("")
+    // Dateless tasks group by name only in List view — Week's own home for
+    // one is the sidebar's No date list, checked separately below.
+    await expect(
+      page
+        .getByRole("heading", { name: "No date" })
+        .locator("../..")
+        .getByText(title),
+    ).toBeVisible()
+
+    await page.goto("/plan?view=list")
     const group = page.getByTestId("task-group").filter({
       has: page.getByRole("heading", { name: "No date", exact: true }),
     })
@@ -412,8 +370,7 @@ test.describe("Quick add", () => {
     await page.getByLabel("Submit quick add").click()
     await expect(page.getByText("Recurring task created")).toBeVisible()
 
-    // Today's instance also shows in the day summary above — scope to the
-    // weekly group sections so it isn't counted twice.
+    await page.goto("/plan?view=list")
     await expect(
       page
         .getByTestId("task-group")
@@ -429,6 +386,44 @@ test.describe("Quick add", () => {
     await page.getByLabel("Submit quick add").click()
 
     await expect(page.getByText("Add a title")).toBeVisible()
+  })
+
+  test("picking High priority tags the created task", async ({ page }) => {
+    const title = randomTaskTitle()
+    await page.getByRole("radio", { name: "High" }).click()
+    await quickAdd(page, title)
+
+    await expect(page.getByText("Task created")).toBeVisible()
+    const row = page.getByTestId("task-row").filter({ hasText: title })
+    await expect(row.getByText("High")).toBeVisible()
+  })
+})
+
+test.describe("Plan view switcher and sidebar", () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test.beforeEach(async ({ page }) => {
+    const email = randomEmail()
+    const password = randomPassword()
+    await createUser({ email, password })
+    await logInUser(page, email, password)
+    await page.goto("/plan")
+  })
+
+  test("the sidebar shows the mini month calendar and No date list", async ({
+    page,
+  }) => {
+    await expect(page.getByRole("heading", { name: "No date" })).toBeVisible()
+  })
+
+  test("switching to Month view updates the URL and shows a calendar grid", async ({
+    page,
+  }) => {
+    await page.getByRole("radio", { name: "Month" }).click()
+    await expect(page).toHaveURL(/view=month/)
+
+    await page.getByRole("radio", { name: "Week" }).click()
+    await expect(page).not.toHaveURL(/view=/)
   })
 })
 

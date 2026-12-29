@@ -6,7 +6,6 @@ import { HabitList } from "@/components/Habits/HabitList"
 import { HealthHero } from "@/components/Health/HealthHero"
 import { HealthMetricsGrid } from "@/components/Health/HealthMetricsGrid"
 import { SleepChart } from "@/components/Health/SleepChart"
-import { TrainingPlaceholder } from "@/components/Health/TrainingPlaceholder"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
 
 const SAMPLE_DAYS = 14
@@ -47,10 +46,7 @@ function Health() {
       )}
       <HealthHero samples={samples} isPending={isPending} />
       <HealthMetricsGrid samples={samples} isPending={isPending} />
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
-        <SleepChart samples={samples} isPending={isPending} />
-        <TrainingPlaceholder />
-      </div>
+      <SleepChart samples={samples} isPending={isPending} />
       <SurfaceCard>
         <SurfaceCardHeader title="Habits" />
         <HabitList />

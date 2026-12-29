@@ -1,10 +1,11 @@
-/** The redesign's 7 section identities (docs/design/ui-guidelines.md §3). */
+/** The redesign's 8 section identities (docs/design/ui-guidelines.md §3). */
 export type Section =
   | "today"
   | "plan"
   | "inbox"
   | "work"
   | "health"
+  | "training"
   | "agents"
   | "environment"
 
@@ -14,6 +15,7 @@ const SECTIONS: readonly Section[] = [
   "inbox",
   "work",
   "health",
+  "training",
   "agents",
   "environment",
 ]
@@ -31,6 +33,7 @@ const TINT_CLASSES: Record<Section, string> = {
   inbox: "bg-rd-inbox-tint text-rd-inbox-strong",
   work: "bg-rd-work-tint text-rd-work-strong",
   health: "bg-rd-health-tint text-rd-health-strong",
+  training: "bg-rd-training-tint text-rd-training-strong",
   agents: "bg-rd-agents-tint text-rd-agents-strong",
   environment: "bg-rd-environment-tint text-rd-environment-strong",
 }
@@ -41,6 +44,7 @@ const ACCENT_CLASSES: Record<Section, string> = {
   inbox: "bg-rd-inbox-accent",
   work: "bg-rd-work-accent",
   health: "bg-rd-health-accent",
+  training: "bg-rd-training-accent",
   agents: "bg-rd-agents-accent",
   environment: "bg-rd-environment-accent",
 }

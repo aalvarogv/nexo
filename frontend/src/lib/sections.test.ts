@@ -7,10 +7,21 @@ import {
 } from "./sections"
 
 describe("sections", () => {
-  test("isSection accepts the seven defined sections", () => {
+  test("isSection accepts the eight defined sections", () => {
     expect(isSection("today")).toBe(true)
+    expect(isSection("training")).toBe(true)
     expect(isSection("environment")).toBe(true)
     expect(isSection("made-up")).toBe(false)
+  })
+
+  test("training reuses the environment/weather hue but has its own gradient", () => {
+    expect(sectionTintClasses("training")).toBe(
+      "bg-rd-training-tint text-rd-training-strong",
+    )
+    expect(sectionAccentClasses("training")).toBe("bg-rd-training-accent")
+    expect(sectionGradient("training")).toContain(
+      "var(--rd-training-gradient-from) 0%, var(--rd-training-gradient-to) 100%)",
+    )
   })
 
   test("sectionTintClasses returns a literal, section-specific class string", () => {

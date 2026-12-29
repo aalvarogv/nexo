@@ -1,15 +1,17 @@
 import { Link as RouterLink } from "@tanstack/react-router"
-import { Bot } from "lucide-react"
+import { Bot, Dumbbell } from "lucide-react"
 
 import { UserMenu } from "@/components/Nav/UserMenu"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 
 /**
- * The phone header (§4): logo, Agents, and the user menu. No search or
- * notifications bell on phone, matching TodayM.dc.html. The Agents icon's
- * dot uses pending approvals as its signal — the nearest existing proxy
- * for "something in Agents needs you" — rather than a literal agent-failed
- * state, which nothing currently computes.
+ * The phone header (§4): logo, Training, Agents, and the user menu. No
+ * search or notifications bell on phone, matching TodayM.dc.html. The
+ * header icon area holds two icons since ADR 0022 (Training has no signal
+ * of its own yet, so it gets no badge, unlike Agents' approvals dot).
+ * Agents' dot uses pending approvals as its signal — the nearest existing
+ * proxy for "something in Agents needs you" — rather than a literal
+ * agent-failed state, which nothing currently computes.
  */
 function MobileHeader() {
   const { count: pendingApprovals } = usePendingApprovals()
@@ -23,6 +25,13 @@ function MobileHeader() {
         <span className="font-bold text-rd-ink">Nexo</span>
       </RouterLink>
       <div className="flex items-center gap-2">
+        <RouterLink
+          to="/training"
+          aria-label="Training"
+          className="flex size-11 items-center justify-center rounded-full bg-rd-surface"
+        >
+          <Dumbbell className="size-4.5 text-rd-ink" aria-hidden="true" />
+        </RouterLink>
         <RouterLink
           to="/agents"
           aria-label="Agents control room"

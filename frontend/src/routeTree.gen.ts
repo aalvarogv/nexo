@@ -22,6 +22,7 @@ import { Route as LayoutInboxRouteImport } from './routes/_layout/inbox'
 import { Route as LayoutPlanRouteImport } from './routes/_layout/plan'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTasksRouteImport } from './routes/_layout/tasks'
+import { Route as LayoutTrainingRouteImport } from './routes/_layout/training'
 import { Route as LayoutWeatherRouteImport } from './routes/_layout/weather'
 import { Route as LayoutAgentsIndexRouteImport } from './routes/_layout/agents/index'
 import { Route as LayoutAgentsAgentIdRouteImport } from './routes/_layout/agents/$agentId'
@@ -96,6 +97,11 @@ const LayoutTasksRoute = LayoutTasksRouteImport.update({
   path: '/tasks',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutTrainingRoute = LayoutTrainingRouteImport.update({
+  id: '/training',
+  path: '/training',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutWeatherRoute = LayoutWeatherRouteImport.update({
   id: '/weather',
   path: '/weather',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/plan': typeof LayoutPlanRoute
   '/settings': typeof LayoutSettingsRoute
   '/tasks': typeof LayoutTasksRoute
+  '/training': typeof LayoutTrainingRoute
   '/weather': typeof LayoutWeatherRoute
   '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
   '/agents/approvals': typeof LayoutAgentsApprovalsRoute
@@ -178,6 +185,7 @@ export interface FileRoutesByTo {
   '/plan': typeof LayoutPlanRoute
   '/settings': typeof LayoutSettingsRoute
   '/tasks': typeof LayoutTasksRoute
+  '/training': typeof LayoutTrainingRoute
   '/weather': typeof LayoutWeatherRoute
   '/': typeof LayoutIndexRoute
   '/agents/$agentId': typeof LayoutAgentsAgentIdRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/_layout/plan': typeof LayoutPlanRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/tasks': typeof LayoutTasksRoute
+  '/_layout/training': typeof LayoutTrainingRoute
   '/_layout/weather': typeof LayoutWeatherRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/agents/$agentId': typeof LayoutAgentsAgentIdRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
     | '/plan'
     | '/settings'
     | '/tasks'
+    | '/training'
     | '/weather'
     | '/agents/$agentId'
     | '/agents/approvals'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/plan'
     | '/settings'
     | '/tasks'
+    | '/training'
     | '/weather'
     | '/'
     | '/agents/$agentId'
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | '/_layout/plan'
     | '/_layout/settings'
     | '/_layout/tasks'
+    | '/_layout/training'
     | '/_layout/weather'
     | '/_layout/'
     | '/_layout/agents/$agentId'
@@ -388,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutTasksRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/training': {
+      id: '/_layout/training'
+      path: '/training'
+      fullPath: '/training'
+      preLoaderRoute: typeof LayoutTrainingRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/weather': {
       id: '/_layout/weather'
       path: '/weather'
@@ -462,6 +481,7 @@ interface LayoutRouteChildren {
   LayoutPlanRoute: typeof LayoutPlanRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTasksRoute: typeof LayoutTasksRoute
+  LayoutTrainingRoute: typeof LayoutTrainingRoute
   LayoutWeatherRoute: typeof LayoutWeatherRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutAgentsAgentIdRoute: typeof LayoutAgentsAgentIdRoute
@@ -482,6 +502,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutPlanRoute: LayoutPlanRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTasksRoute: LayoutTasksRoute,
+  LayoutTrainingRoute: LayoutTrainingRoute,
   LayoutWeatherRoute: LayoutWeatherRoute,
   LayoutIndexRoute: LayoutIndexRoute,
   LayoutAgentsAgentIdRoute: LayoutAgentsAgentIdRoute,

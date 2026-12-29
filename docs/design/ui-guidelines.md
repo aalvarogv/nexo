@@ -149,6 +149,19 @@ Units sit next to the number in a smaller size and `muted` colour
   one light `tint` card — never more than one of each. Every other card on
   the page is plain white. Red/coral is never borrowed as a section's own
   dark/tint colour; it stays reserved for warnings and out-of-range values.
+- **Chart components** (`components/charts/`), each with light/dark/tint
+  themes to match whichever of the four card treatments hosts it, and a
+  real `aria-label` summarising the data in one sentence (never a chart
+  with no text equivalent):
+  - **Trend line:** x/y axes with labels, gridlines, a shaded usual-range
+    band, a dashed average line, out-of-range points marked with a hollow
+    warning-coloured ring (shape, not only colour, per §8), today's value
+    labelled inline, and a tooltip per point.
+  - **Bar chart:** axis plus an optional dashed goal line; a bar can be
+    marked in the warning colour instead of the section's accent (e.g. a
+    night under a sleep goal).
+  - **Progress ring:** a value against a goal as a percentage ring, with
+    the value centred inside it.
 - **Hero card:** section gradient, white text, a tag pill top left
   ("Your day", "Readiness · Amber"), one large number with a short label, an
   optional progress bar (white on 22% white), one white pill button with

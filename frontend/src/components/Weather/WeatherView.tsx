@@ -49,6 +49,20 @@ function WeatherViewContent() {
           </TabsContent>
         ))}
       </Tabs>
+      {forecast.provider === "met-norway" && (
+        <p className="text-xs text-muted-foreground">
+          Based on data from{" "}
+          <a
+            href="https://www.met.no/"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            MET Norway
+          </a>{" "}
+          — Open-Meteo was briefly unavailable.
+        </p>
+      )}
     </div>
   )
 }

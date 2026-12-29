@@ -43,7 +43,7 @@ function WeatherCardContent() {
         label="Now"
         value={Math.round(forecast.current.temperature_c)}
         suffix="°C"
-        context={`${label} · ${Math.round(today.temperature_min_c)}° / ${Math.round(today.temperature_max_c)}° · Updated ${formatAge(forecast.finished_at)}`}
+        context={`${label} · ${Math.round(today.temperature_min_c)}° / ${Math.round(today.temperature_max_c)}° · Updated ${formatAge(forecast.finished_at)}${forecast.provider === "met-norway" ? " · via MET Norway" : ""}`}
       />
     </Link>
   )

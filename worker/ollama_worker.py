@@ -13,10 +13,20 @@ docs/decisions/0011-local-worker.md. Run with:
     NEXO_BACKEND_URL=https://... AGENT_WORKER_TOKEN=... uv run worker/ollama_worker.py
 
 Optional: `OLLAMA_MODEL`, `WORKER_POLL_INTERVAL_SECONDS`, and
-`OLLAMA_TIMEOUT_SECONDS` (default 120 — raise it for CPU-only inference).
-The timeout must stay below the backend's claim lease, or every slow job
+`OLLAMA_TIMEOUT_SECONDS` (default 120 — on a CPU-only machine, where a
+single inference can take minutes, set this to 300 or higher). The
+timeout must stay below the backend's claim lease, or every slow job
 would be reclaimed mid-run; the worker checks that at startup and exits
 otherwise.
+
+A flaky connection to the backend (dropped Wi-Fi, or Render's free tier
+waking from its own cold start, which can take upwards of 30s) never
+crashes the worker: it backs off (`backoff_seconds`, 5s doubling up to a
+5-minute cap) and keeps polling. `OLLAMA_KEEP_ALIVE` (default "30m") is
+passed to every Ollama call so the model stays loaded between jobs
+instead of reloading from disk each time; the worker also warms it up
+once at startup (an empty-prompt request, Ollama's own idiom) so the
+first real job doesn't pay that load time against its own timeout.
 
 `uv run` reads the inline dependency block above and installs `httpx`
 into a throwaway environment — no shared `pyproject.toml`/`uv.lock` entry
@@ -32,8 +42,12 @@ import httpx
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
 POLL_INTERVAL_SECONDS = int(os.environ.get("WORKER_POLL_INTERVAL_SECONDS", "15"))
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "120"))
+BACKOFF_BASE_SECONDS = 5
+BACKOFF_MAX_SECONDS = 300
+STARTUP_RETRY_ATTEMPTS = 6  # ~5 minutes of backoff — covers a cold start
 
 
 def _env(name: str) -> str:
@@ -61,12 +75,38 @@ def check_timeout_fits_lease(timeout_seconds: float, lease_seconds: int) -> None
         )
 
 
+def backoff_seconds(attempt: int) -> float:
+    """5s, 10s, 20s, ... capped at `BACKOFF_MAX_SECONDS` — `attempt` is
+    1-based (the first retry)."""
+    return float(min(BACKOFF_BASE_SECONDS * (2 ** (attempt - 1)), BACKOFF_MAX_SECONDS))
+
+
 def fetch_lease_seconds(backend_url: str, headers: dict[str, str]) -> int:
-    response = httpx.get(
-        f"{backend_url}/api/v1/agents/llm-jobs/settings", headers=headers, timeout=30
-    )
-    response.raise_for_status()
-    return int(response.json()["lease_seconds"])
+    """Retries on a connection error (e.g. Render waking from its own
+    cold start) rather than failing the whole worker before it even
+    starts polling; gives up after `STARTUP_RETRY_ATTEMPTS` in case the
+    URL or token is simply wrong."""
+    attempt = 0
+    while True:
+        try:
+            response = httpx.get(
+                f"{backend_url}/api/v1/agents/llm-jobs/settings",
+                headers=headers,
+                timeout=30,
+            )
+            response.raise_for_status()
+            return int(response.json()["lease_seconds"])
+        except httpx.HTTPError as error:
+            attempt += 1
+            if attempt > STARTUP_RETRY_ATTEMPTS:
+                raise
+            delay = backoff_seconds(attempt)
+            print(
+                f"backend unreachable ({type(error).__name__}); retrying in "
+                f"{delay:g}s — likely a Render cold start",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
 
 
 def claim_job(backend_url: str, headers: dict[str, str]) -> dict | None:
@@ -75,6 +115,33 @@ def claim_job(backend_url: str, headers: dict[str, str]) -> dict | None:
     )
     response.raise_for_status()
     return response.json()
+
+
+def warm_up_ollama() -> None:
+    """Pre-loads the model into memory before the first real job arrives,
+    with an empty-prompt request (Ollama's own idiom) and the same
+    `keep_alive` every real call uses. On a CPU-only machine the model's
+    first load can take long enough to blow a job's own timeout
+    otherwise. Best-effort: a failure here never stops the worker from
+    starting — it just means the first real job pays the cold-load cost
+    instead."""
+    try:
+        httpx.post(
+            OLLAMA_URL,
+            json={
+                "model": OLLAMA_MODEL,
+                "prompt": "",
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+            },
+            timeout=OLLAMA_TIMEOUT_SECONDS,
+        )
+        print(f"warmed up {OLLAMA_MODEL} (keep_alive={OLLAMA_KEEP_ALIVE})")
+    except httpx.HTTPError as error:
+        print(
+            f"could not warm up {OLLAMA_MODEL} ({type(error).__name__}); it "
+            "will load on first use instead",
+            file=sys.stderr,
+        )
 
 
 def run_on_ollama(prompt: str, response_schema: dict) -> tuple[dict | None, str | None]:
@@ -90,6 +157,7 @@ def run_on_ollama(prompt: str, response_schema: dict) -> tuple[dict | None, str 
                 "prompt": schema_prompt,
                 "format": "json",
                 "stream": False,
+                "keep_alive": OLLAMA_KEEP_ALIVE,
             },
             timeout=OLLAMA_TIMEOUT_SECONDS,
         )
@@ -140,19 +208,42 @@ def main() -> None:
         print(f"refusing to start: {error}", file=sys.stderr)
         sys.exit(1)
 
+    warm_up_ollama()
+
     print(
         f"polling {backend_url} every {POLL_INTERVAL_SECONDS}s for private LLM jobs..."
     )
+    failures = 0
     while True:
-        job = claim_job(backend_url, headers)
+        try:
+            job = claim_job(backend_url, headers)
+        except httpx.HTTPError as error:
+            failures += 1
+            delay = backoff_seconds(failures)
+            print(
+                f"claim failed ({type(error).__name__}); retrying in {delay:g}s",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+            continue
+        failures = 0
         if job is None:
             time.sleep(POLL_INTERVAL_SECONDS)
             continue
         print(f"claimed job {job['id']}")
         result, error = run_on_ollama(job["prompt"], job["response_schema"])
-        if not complete_job(
-            backend_url, headers, job["id"], result=result, error=error
-        ):
+        try:
+            completed = complete_job(
+                backend_url, headers, job["id"], result=result, error=error
+            )
+        except httpx.HTTPError as http_error:
+            print(
+                f"complete failed ({type(http_error).__name__}); job will be "
+                "reclaimed once its lease expires",
+                file=sys.stderr,
+            )
+            continue
+        if not completed:
             print(f"job {job['id']} was reclaimed (lease expired); result discarded")
             continue
         print(f"completed job {job['id']}" + (f" (failed: {error})" if error else ""))

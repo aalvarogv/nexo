@@ -19,7 +19,18 @@ logged, and not sent to the backend. This script prints counts only.
 
 Optional: GMAIL_IMAP_HOST (imap.gmail.com), PAT_LOOKBACK_DAYS (2),
 PAT_FETCH_LIMIT (50), PAT_POLL_MINUTES (30), OLLAMA_MODEL (gemma3:4b),
-OLLAMA_TIMEOUT_SECONDS (120).
+OLLAMA_TIMEOUT_SECONDS (120 — on a CPU-only machine, where a single
+inference can take minutes, set this to 300 or higher), OLLAMA_KEEP_ALIVE
+(30m, so the model stays loaded between cycles instead of reloading from
+disk each time).
+
+In `--loop` mode, a cycle that fails on a network error (IMAP or the
+backend — e.g. Render's free tier waking from its own cold start) never
+crashes the worker: it backs off before the next cycle instead of
+waiting the full `PAT_POLL_MINUTES`, doubling from 15s up to that normal
+interval, and resets once a cycle succeeds. The model is also warmed up
+once at startup (an empty-prompt request, Ollama's own idiom) so the
+first real message doesn't pay its load time against its own timeout.
 
 `classify.py`, `imap.py` and `eval_cases.py` are loaded by path from the
 backend's source tree: they are standard-library-only on purpose, so this
@@ -41,11 +52,14 @@ import httpx
 PAT_SOURCE = Path(__file__).resolve().parents[1] / "backend" / "app" / "agents" / "pat"
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "120"))
 LOOKBACK_DAYS = int(os.environ.get("PAT_LOOKBACK_DAYS", "2"))
 FETCH_LIMIT = int(os.environ.get("PAT_FETCH_LIMIT", "50"))
 POLL_MINUTES = int(os.environ.get("PAT_POLL_MINUTES", "30"))
 INGEST_BATCH = 50
+BACKOFF_BASE_SECONDS = 15
+BACKOFF_MAX_SECONDS = POLL_MINUTES * 60
 
 
 def _load(name: str) -> ModuleType:
@@ -89,6 +103,7 @@ def ask_local_model(
                 "format": schema or classify.LLM_RESPONSE_SCHEMA,
                 "stream": False,
                 "options": {"temperature": 0},
+                "keep_alive": OLLAMA_KEEP_ALIVE,
             },
             timeout=OLLAMA_TIMEOUT_SECONDS,
         )
@@ -101,6 +116,35 @@ def ask_local_model(
         return json.loads(response.json().get("response", "")), None
     except ValueError:
         return None, "invalid JSON"
+
+
+def warm_up_ollama(model: str = OLLAMA_MODEL) -> None:
+    """Pre-loads `model` into memory before the first real message is
+    analysed, with an empty-prompt request (Ollama's own idiom) and the
+    same `keep_alive` every real call uses. On a CPU-only machine the
+    model's first load can take long enough to blow a message's own
+    timeout otherwise. Best-effort: a failure here never stops the
+    worker from starting — the first real call just pays the cold-load
+    cost instead."""
+    try:
+        httpx.post(
+            OLLAMA_URL,
+            json={"model": model, "prompt": "", "keep_alive": OLLAMA_KEEP_ALIVE},
+            timeout=OLLAMA_TIMEOUT_SECONDS,
+        )
+        print(f"warmed up {model} (keep_alive={OLLAMA_KEEP_ALIVE})")
+    except httpx.HTTPError as error:
+        print(
+            f"could not warm up {model} ({type(error).__name__}); it will "
+            "load on first use instead",
+            file=sys.stderr,
+        )
+
+
+def backoff_seconds(attempt: int) -> float:
+    """15s, 30s, 60s, ... capped at `BACKOFF_MAX_SECONDS` (the normal
+    poll interval) — `attempt` is 1-based (the first retry)."""
+    return float(min(BACKOFF_BASE_SECONDS * (2 ** (attempt - 1)), BACKOFF_MAX_SECONDS))
 
 
 def analyse_message(
@@ -331,6 +375,9 @@ def main(argv: list[str]) -> None:
     def reader_factory() -> Any:
         return imap.GmailImapReader(user, password, host=host)
 
+    warm_up_ollama()
+
+    failures = 0
     while True:
         try:
             counts = run_cycle(backend, reader_factory)
@@ -340,11 +387,20 @@ def main(argv: list[str]) -> None:
                 f"model-reviewed {counts['reviewed']}, stored {counts['stored']}, "
                 f"drafts written {drafts}"
             )
+            failures = 0
         except (imap.ImapError, httpx.HTTPError) as error:
             # Type and short text only: never a body or a credential.
             print(f"cycle failed: {type(error).__name__}: {error}", file=sys.stderr)
             if "--loop" not in argv:
                 sys.exit(1)
+            failures += 1
+            delay = backoff_seconds(failures)
+            print(
+                f"retrying in {delay:g}s (consecutive failures: {failures})",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+            continue
         if "--loop" not in argv:
             return
         time.sleep(POLL_MINUTES * 60)

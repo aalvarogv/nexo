@@ -8,7 +8,10 @@ import { Suspense, useState } from "react"
 import { AgentsService, type CheckinQuestionPublic } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import {
+  DarkSectionCard,
+  DarkSectionCardHeader,
+} from "@/components/ui/dark-section-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
@@ -35,54 +38,52 @@ function CheckinForm({ checkin }: { checkin: CheckinQuestionPublic }) {
   })
 
   return (
-    <Card className="border-domain-business">
-      <CardContent className="flex flex-col gap-3">
-        <p className="font-medium" id="checkin-question">
-          {checkin.question}
-        </p>
-        {editing ? (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              save.mutate()
-            }}
+    <div className="flex flex-col gap-3">
+      <p className="font-medium" id="checkin-question">
+        {checkin.question}
+      </p>
+      {editing ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save.mutate()
+          }}
+        >
+          <textarea
+            aria-labelledby="checkin-question"
+            value={answer}
+            maxLength={ANSWER_MAX_CHARS}
+            rows={3}
+            onChange={(event) => setAnswer(event.target.value)}
+            className="rounded-md border border-white/15 bg-white/10 p-3 text-sm text-white placeholder:text-white/50"
+          />
+          <p className="text-xs text-white/70">
+            Private. It only becomes a draft you edit and post yourself.
+          </p>
+          <Button
+            type="submit"
+            className="min-h-11 self-start bg-white text-rd-work-strong hover:bg-white/90"
+            disabled={!answer.trim() || save.isPending}
           >
-            <textarea
-              aria-labelledby="checkin-question"
-              value={answer}
-              maxLength={ANSWER_MAX_CHARS}
-              rows={3}
-              onChange={(event) => setAnswer(event.target.value)}
-              className="rounded-md border bg-background p-3 text-sm"
-            />
-            <p className="text-xs text-muted-foreground">
-              Private. It only becomes a draft you edit and post yourself.
-            </p>
-            <Button
-              type="submit"
-              className="min-h-11 self-start"
-              disabled={!answer.trim() || save.isPending}
-            >
-              Save answer
-            </Button>
-          </form>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {checkin.answer}
-            </p>
-            <Button
-              variant="outline"
-              className="min-h-11 self-start"
-              onClick={() => setEditing(true)}
-            >
-              Edit answer
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+            Save answer
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm whitespace-pre-wrap text-white/90 [overflow-wrap:anywhere]">
+            {checkin.answer}
+          </p>
+          <Button
+            variant="outline"
+            className="min-h-11 self-start border-white/30 bg-transparent text-white hover:bg-white/10"
+            onClick={() => setEditing(true)}
+          >
+            Edit answer
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -95,17 +96,17 @@ function CheckinContent() {
   return <CheckinForm key={`${data.day}-${data.answer ?? ""}`} checkin={data} />
 }
 
+/** Work's one dark section card (ADR 0021) — Mourinho's daily check-in,
+ * moved here from Today (docs/design/ui-review-decisions.md "Work"). */
 export function CheckinCard() {
   return (
-    <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-muted-foreground">
-        Check-in with Mourinho
-      </h2>
+    <DarkSectionCard section="work">
+      <DarkSectionCardHeader title="Check-in with Mourinho" />
       <QueryErrorCard>
-        <Suspense fallback={<Skeleton className="h-32 w-full" />}>
+        <Suspense fallback={<Skeleton className="h-32 w-full bg-white/10" />}>
           <CheckinContent />
         </Suspense>
       </QueryErrorCard>
-    </div>
+    </DarkSectionCard>
   )
 }

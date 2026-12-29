@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { agentsActOnExtractedItemData, agentsActOnExtractedItemErrors, agentsActOnExtractedItemResponses, agentsAnswerCheckinData, agentsAnswerCheckinErrors, agentsAnswerCheckinResponses, agentsApplicationStatsData, agentsApplicationStatsResponses, agentsClaimLlmJobData, agentsClaimLlmJobResponses, agentsCompanyBriefData, agentsCompanyBriefErrors, agentsCompanyBriefResponses, agentsCompleteLlmJobNowData, agentsCompleteLlmJobNowErrors, agentsCompleteLlmJobNowResponses, agentsCreateApplicationData, agentsCreateApplicationErrors, agentsCreateApplicationResponses, agentsCreateReferenceData, agentsCreateReferenceErrors, agentsCreateReferenceResponses, agentsDecideApprovalNowData, agentsDecideApprovalNowErrors, agentsDecideApprovalNowResponses, agentsDeleteApplicationData, agentsDeleteApplicationErrors, agentsDeleteApplicationResponses, agentsDeleteCvData, agentsDeleteCvResponses, agentsDeleteReferenceData, agentsDeleteReferenceErrors, agentsDeleteReferenceResponses, agentsIngestMailData, agentsIngestMailErrors, agentsIngestMailResponses, agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentHandoffsData, agentsReadAgentHandoffsResponses, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadApplicationData, agentsReadApplicationErrors, agentsReadApplicationResponses, agentsReadApplicationsData, agentsReadApplicationsErrors, agentsReadApplicationsResponses, agentsReadApprovalsData, agentsReadApprovalsErrors, agentsReadApprovalsResponses, agentsReadApprovedDraftsData, agentsReadApprovedDraftsResponses, agentsReadCheckinData, agentsReadCheckinResponses, agentsReadCvData, agentsReadCvResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadKnowledgeData, agentsReadKnowledgeResponses, agentsReadKnownMailData, agentsReadKnownMailErrors, agentsReadKnownMailResponses, agentsReadLlmJobSettingsData, agentsReadLlmJobSettingsResponses, agentsReadLocalWorkerStatusData, agentsReadLocalWorkerStatusResponses, agentsReadMailData, agentsReadMailErrors, agentsReadMailMessageData, agentsReadMailMessageErrors, agentsReadMailMessageResponses, agentsReadMailResponses, agentsReadMailStatsData, agentsReadMailStatsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsReadOffersData, agentsReadOffersErrors, agentsReadOffersResponses, agentsReadPlanData, agentsReadPlanErrors, agentsReadPlanResponses, agentsReadProfileData, agentsReadProfileResponses, agentsReadPromotionsDigestData, agentsReadPromotionsDigestResponses, agentsReadReferencesData, agentsReadReferencesErrors, agentsReadReferencesResponses, agentsReadVipUnhandledMailData, agentsReadVipUnhandledMailResponses, agentsReadWorkerConfigData, agentsReadWorkerConfigResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRefreshPrepPackData, agentsRefreshPrepPackErrors, agentsRefreshPrepPackResponses, agentsReportDraftOutcomeData, agentsReportDraftOutcomeErrors, agentsReportDraftOutcomeResponses, agentsRequestMailDraftReplyData, agentsRequestMailDraftReplyErrors, agentsRequestMailDraftReplyResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsTrackOfferData, agentsTrackOfferErrors, agentsTrackOfferResponses, agentsTriggerDueAgentsData, agentsTriggerDueAgentsResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, agentsUpdateApplicationData, agentsUpdateApplicationErrors, agentsUpdateApplicationResponses, agentsUpdateOfferData, agentsUpdateOfferErrors, agentsUpdateOfferResponses, agentsUpdateProfileData, agentsUpdateProfileErrors, agentsUpdateProfileResponses, agentsUpdateSlotData, agentsUpdateSlotErrors, agentsUpdateSlotResponses, agentsUploadCvData, agentsUploadCvErrors, agentsUploadCvPdfData, agentsUploadCvPdfErrors, agentsUploadCvPdfResponses, agentsUploadCvResponses, habitsCheckInHabitData, habitsCheckInHabitErrors, habitsCheckInHabitResponses, habitsCreateHabitData, habitsCreateHabitErrors, habitsCreateHabitResponses, habitsDeleteHabitData, habitsDeleteHabitErrors, habitsDeleteHabitResponses, habitsReadHabitsData, habitsReadHabitsResponses, habitsUpdateHabitData, habitsUpdateHabitErrors, habitsUpdateHabitResponses, healthIngestData, healthIngestErrors, healthIngestResponses, healthReadSamplesData, healthReadSamplesErrors, healthReadSamplesResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedApprovalData, privateSeedApprovalErrors, privateSeedApprovalResponses, privateSeedMailData, privateSeedMailErrors, privateSeedMailResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, privateSeedOfferData, privateSeedOfferErrors, privateSeedOfferResponses, privateSeedSlotData, privateSeedSlotErrors, privateSeedSlotResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { agentsActOnExtractedItemData, agentsActOnExtractedItemErrors, agentsActOnExtractedItemResponses, agentsAnswerCheckinData, agentsAnswerCheckinErrors, agentsAnswerCheckinResponses, agentsApplicationStatsData, agentsApplicationStatsResponses, agentsClaimLlmJobData, agentsClaimLlmJobResponses, agentsCompanyBriefData, agentsCompanyBriefErrors, agentsCompanyBriefResponses, agentsCompleteLlmJobNowData, agentsCompleteLlmJobNowErrors, agentsCompleteLlmJobNowResponses, agentsCreateApplicationData, agentsCreateApplicationErrors, agentsCreateApplicationResponses, agentsCreateFollowupTaskData, agentsCreateFollowupTaskErrors, agentsCreateFollowupTaskResponses, agentsCreateReferenceData, agentsCreateReferenceErrors, agentsCreateReferenceResponses, agentsDecideApprovalNowData, agentsDecideApprovalNowErrors, agentsDecideApprovalNowResponses, agentsDeleteApplicationData, agentsDeleteApplicationErrors, agentsDeleteApplicationResponses, agentsDeleteCvData, agentsDeleteCvResponses, agentsDeleteReferenceData, agentsDeleteReferenceErrors, agentsDeleteReferenceResponses, agentsDraftFollowupData, agentsDraftFollowupErrors, agentsDraftFollowupResponses, agentsIngestMailData, agentsIngestMailErrors, agentsIngestMailResponses, agentsMarkNotificationReadData, agentsMarkNotificationReadErrors, agentsMarkNotificationReadResponses, agentsReadAgentData, agentsReadAgentErrors, agentsReadAgentHandoffsData, agentsReadAgentHandoffsResponses, agentsReadAgentResponses, agentsReadAgentRunData, agentsReadAgentRunErrors, agentsReadAgentRunResponses, agentsReadAgentRunsData, agentsReadAgentRunsErrors, agentsReadAgentRunsResponses, agentsReadAgentsData, agentsReadAgentsOverviewData, agentsReadAgentsOverviewResponses, agentsReadAgentsResponses, agentsReadAgentsStatsData, agentsReadAgentsStatsErrors, agentsReadAgentsStatsResponses, agentsReadApplicationData, agentsReadApplicationErrors, agentsReadApplicationResponses, agentsReadApplicationsData, agentsReadApplicationsErrors, agentsReadApplicationsResponses, agentsReadApprovalsData, agentsReadApprovalsErrors, agentsReadApprovalsResponses, agentsReadApprovedDraftsData, agentsReadApprovedDraftsResponses, agentsReadCheckinData, agentsReadCheckinResponses, agentsReadCvData, agentsReadCvResponses, agentsReadDepartmentsData, agentsReadDepartmentsResponses, agentsReadKnowledgeData, agentsReadKnowledgeResponses, agentsReadKnownMailData, agentsReadKnownMailErrors, agentsReadKnownMailResponses, agentsReadLlmJobSettingsData, agentsReadLlmJobSettingsResponses, agentsReadLocalWorkerStatusData, agentsReadLocalWorkerStatusResponses, agentsReadMailData, agentsReadMailErrors, agentsReadMailMessageData, agentsReadMailMessageErrors, agentsReadMailMessageResponses, agentsReadMailResponses, agentsReadMailStatsData, agentsReadMailStatsResponses, agentsReadMeteoForecastData, agentsReadMeteoForecastResponses, agentsReadNotificationsData, agentsReadNotificationsErrors, agentsReadNotificationsResponses, agentsReadOffersData, agentsReadOffersErrors, agentsReadOffersResponses, agentsReadPlanData, agentsReadPlanErrors, agentsReadPlanResponses, agentsReadProfileData, agentsReadProfileResponses, agentsReadPromotionsDigestData, agentsReadPromotionsDigestResponses, agentsReadReferencesData, agentsReadReferencesErrors, agentsReadReferencesResponses, agentsReadVipUnhandledMailData, agentsReadVipUnhandledMailResponses, agentsReadWorkerConfigData, agentsReadWorkerConfigResponses, agentsRefreshAgentData, agentsRefreshAgentErrors, agentsRefreshAgentResponses, agentsRefreshPrepPackData, agentsRefreshPrepPackErrors, agentsRefreshPrepPackResponses, agentsReportDraftOutcomeData, agentsReportDraftOutcomeErrors, agentsReportDraftOutcomeResponses, agentsRequestMailDraftReplyData, agentsRequestMailDraftReplyErrors, agentsRequestMailDraftReplyResponses, agentsRunAgentNowData, agentsRunAgentNowErrors, agentsRunAgentNowResponses, agentsSkillsDemandData, agentsSkillsDemandResponses, agentsSnoozeFollowupData, agentsSnoozeFollowupErrors, agentsSnoozeFollowupResponses, agentsTrackOfferData, agentsTrackOfferErrors, agentsTrackOfferResponses, agentsTriggerDueAgentsData, agentsTriggerDueAgentsResponses, agentsUpdateAgentData, agentsUpdateAgentErrors, agentsUpdateAgentResponses, agentsUpdateApplicationData, agentsUpdateApplicationErrors, agentsUpdateApplicationResponses, agentsUpdateOfferData, agentsUpdateOfferErrors, agentsUpdateOfferResponses, agentsUpdateProfileData, agentsUpdateProfileErrors, agentsUpdateProfileResponses, agentsUpdateSlotData, agentsUpdateSlotErrors, agentsUpdateSlotResponses, agentsUploadCvData, agentsUploadCvErrors, agentsUploadCvPdfData, agentsUploadCvPdfErrors, agentsUploadCvPdfResponses, agentsUploadCvResponses, habitsCheckInHabitData, habitsCheckInHabitErrors, habitsCheckInHabitResponses, habitsCreateHabitData, habitsCreateHabitErrors, habitsCreateHabitResponses, habitsDeleteHabitData, habitsDeleteHabitErrors, habitsDeleteHabitResponses, habitsReadHabitsData, habitsReadHabitsResponses, habitsUpdateHabitData, habitsUpdateHabitErrors, habitsUpdateHabitResponses, healthIngestData, healthIngestErrors, healthIngestResponses, healthReadSamplesData, healthReadSamplesErrors, healthReadSamplesResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, privateSeedAgentRunData, privateSeedAgentRunErrors, privateSeedAgentRunResponses, privateSeedApplicationData, privateSeedApplicationErrors, privateSeedApplicationResponses, privateSeedApprovalData, privateSeedApprovalErrors, privateSeedApprovalResponses, privateSeedMailData, privateSeedMailErrors, privateSeedMailResponses, privateSeedNotificationData, privateSeedNotificationErrors, privateSeedNotificationResponses, privateSeedOfferData, privateSeedOfferErrors, privateSeedOfferResponses, privateSeedSlotData, privateSeedSlotErrors, privateSeedSlotResponses, tasksCreateTaskData, tasksCreateTaskErrors, tasksCreateTaskResponses, tasksDeleteTaskData, tasksDeleteTaskErrors, tasksDeleteTaskResponses, tasksReadTaskData, tasksReadTaskErrors, tasksReadTaskResponses, tasksReadTasksData, tasksReadTasksErrors, tasksReadTasksResponses, tasksUpdateTaskData, tasksUpdateTaskErrors, tasksUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -817,6 +817,54 @@ export class AgentsService {
     }
     
     /**
+     * Create Followup Task
+     *
+     * Owner-triggered (the Work page's Pipeline shows this once
+     * `needs_followup` is true) rather than created by Florentino unattended —
+     * a personal to-do, not an external action, so it needs no approval, but
+     * still only happens on request, never silently in the background.
+     */
+    public static createFollowupTask<ThrowOnError extends boolean = true>(options: Options<agentsCreateFollowupTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsCreateFollowupTaskResponses, agentsCreateFollowupTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}/followup-task',
+            ...options
+        });
+    }
+    
+    /**
+     * Snooze Followup
+     */
+    public static snoozeFollowup<ThrowOnError extends boolean = true>(options: Options<agentsSnoozeFollowupData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsSnoozeFollowupResponses, agentsSnoozeFollowupErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}/snooze-followup',
+            ...options
+        });
+    }
+    
+    /**
+     * Draft Followup
+     *
+     * A deterministic template, like the existing prep pack — not an Ollama
+     * job (ADR 0015's "private data, local model only" pattern is for mail
+     * bodies and CV text; this draft only ever uses the application's own
+     * role/company, which the owner already typed in). Generated on request
+     * only, same as Pat's "Draft a reply": it is never sent, only ever a
+     * starting point the owner edits and sends themselves.
+     */
+    public static draftFollowup<ThrowOnError extends boolean = true>(options: Options<agentsDraftFollowupData, ThrowOnError>) {
+        return (options.client ?? client).post<agentsDraftFollowupResponses, agentsDraftFollowupErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/applications/{application_id}/draft-followup',
+            ...options
+        });
+    }
+    
+    /**
      * Company Brief
      *
      * Facts from the offer itself plus the news Florentino retrieved.
@@ -827,6 +875,26 @@ export class AgentsService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/agents/florentino/applications/{application_id}/brief',
+            ...options
+        });
+    }
+    
+    /**
+     * Skills Demand
+     *
+     * "What the market asks for": each skill's share of offers Florentino
+     * is still considering (not discarded) that mention it, from the
+     * matched/missing lists `fit_explanation` already stores per offer
+     * (app.agents.florentino.matching) — a read-side aggregation, no new
+     * matching logic. A skill counts as "on your CV" if it was ever matched
+     * for any offer; extraction noise aside, once it's on the CV it stays
+     * there.
+     */
+    public static skillsDemand<ThrowOnError extends boolean = true>(options?: Options<agentsSkillsDemandData, ThrowOnError>) {
+        return (options?.client ?? client).get<agentsSkillsDemandResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agents/florentino/skills-demand',
             ...options
         });
     }
@@ -1440,6 +1508,24 @@ export class PrivateService {
         return (options.client ?? client).post<privateSeedOfferResponses, privateSeedOfferErrors, ThrowOnError>({
             responseType: 'json',
             url: '/api/v1/private/agents/florentino/seed-offer',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Seed Application
+     *
+     * A synthetic application for e-2-e tests, optionally backdated to
+     * exercise the "no reply for over a week" rule.
+     */
+    public static seedApplication<ThrowOnError extends boolean = true>(options: Options<privateSeedApplicationData, ThrowOnError>) {
+        return (options.client ?? client).post<privateSeedApplicationResponses, privateSeedApplicationErrors, ThrowOnError>({
+            responseType: 'json',
+            url: '/api/v1/private/agents/florentino/seed-application',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

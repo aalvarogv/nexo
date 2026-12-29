@@ -188,6 +188,12 @@ class TaskCreate(TaskBase):
     # POST /tasks/ endpoint also accepts it, but nothing in the UI sets it
     # directly; ownership of the task itself is still owner_id-gated.
     source_mail_id: uuid.UUID | None = None
+    # Set only by app.agents.florentino.routes' follow-up-task endpoint, for
+    # a "Follow up: <role> at <company>" task created from an application
+    # that's gone 7+ days without a reply (docs/design/ui-guidelines.md
+    # "Pipeline"). Same not-directly-settable-from-the-UI pattern as
+    # source_mail_id above.
+    source_application_id: uuid.UUID | None = None
 
 
 # Properties to receive on task update
@@ -230,6 +236,12 @@ class Task(TaskBase, table=True):
     source_mail_id: uuid.UUID | None = Field(
         default=None, foreign_key="mail_message.id", ondelete="SET NULL"
     )
+    # The job_application this "Follow up" task was created for, if any. No
+    # Python relationship to app.agents.models.JobApplication for the same
+    # circular-import reason as source_mail_id above.
+    source_application_id: uuid.UUID | None = Field(
+        default=None, foreign_key="job_application.id", ondelete="SET NULL"
+    )
 
 
 # Properties to return via API, id is always required
@@ -240,6 +252,7 @@ class TaskPublic(TaskBase):
     completed_at: datetime | None = None
     recurrence_id: uuid.UUID | None = None
     source_mail_id: uuid.UUID | None = None
+    source_application_id: uuid.UUID | None = None
 
 
 class TasksPublic(SQLModel):

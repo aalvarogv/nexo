@@ -3,10 +3,13 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { AgentsService, type JobApplicationPublic } from "@/client"
 import { ApplicationList } from "@/components/Applications/ApplicationList"
+import { CheckinCard } from "@/components/Mourinho/CheckinCard"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
 import { CompanyNewsCard } from "@/components/Work/CompanyNewsCard"
 import { ContentPlanCard } from "@/components/Work/ContentPlanCard"
+import { IndustryNewsCard } from "@/components/Work/IndustryNewsCard"
 import { NewOffersList } from "@/components/Work/NewOffersList"
+import { SkillsDemandCard } from "@/components/Work/SkillsDemandCard"
 import { WorkHero } from "@/components/Work/WorkHero"
 
 function topOfferQueryOptions() {
@@ -77,6 +80,10 @@ function Work() {
         <NewOffersList skip={topOffer?.id} />
       </div>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
+        <CheckinCard />
+        <SkillsDemandCard />
+      </div>
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
         <CompanyNewsCard
           application={spotlight}
           isPending={isApplicationsPending}
@@ -85,6 +92,7 @@ function Work() {
         />
         <ContentPlanCard />
       </div>
+      <IndustryNewsCard />
       <SurfaceCard>
         <SurfaceCardHeader title="Applications" />
         <ApplicationList />

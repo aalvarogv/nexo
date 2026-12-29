@@ -898,6 +898,10 @@ export type ContentSlotPublic = {
      * Issues
      */
     issues?: Array<string>;
+    /**
+     * Publish Task Id
+     */
+    publish_task_id?: string | null;
 };
 
 /**
@@ -1107,6 +1111,16 @@ export type ExtractedItemAction = {
      * Due Date
      */
     due_date?: string | null;
+};
+
+/**
+ * FollowupDraftPublic
+ */
+export type FollowupDraftPublic = {
+    /**
+     * Draft
+     */
+    draft: string;
 };
 
 /**
@@ -1534,6 +1548,10 @@ export type JobApplicationPublic = {
      * Updated At
      */
     updated_at: string;
+    /**
+     * Needs Followup
+     */
+    needs_followup?: boolean;
 };
 
 /**
@@ -2128,6 +2146,28 @@ export type PrivateAgentRunStepCreate = {
 };
 
 /**
+ * PrivateApplicationCreate
+ */
+export type PrivateApplicationCreate = {
+    /**
+     * Company
+     */
+    company: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Status
+     */
+    status?: string;
+    /**
+     * Applied Days Ago
+     */
+    applied_days_ago?: number;
+};
+
+/**
  * PrivateApprovalCreate
  */
 export type PrivateApprovalCreate = {
@@ -2494,6 +2534,34 @@ export type RequirementsProfile = {
 };
 
 /**
+ * SkillDemandItem
+ */
+export type SkillDemandItem = {
+    /**
+     * Skill
+     */
+    skill: string;
+    /**
+     * Offers Pct
+     */
+    offers_pct: number;
+    /**
+     * On Cv
+     */
+    on_cv: boolean;
+};
+
+/**
+ * SkillDemandPublic
+ */
+export type SkillDemandPublic = {
+    /**
+     * Data
+     */
+    data: Array<SkillDemandItem>;
+};
+
+/**
  * TaskCreate
  */
 export type TaskCreate = {
@@ -2530,6 +2598,10 @@ export type TaskCreate = {
      * Source Mail Id
      */
     source_mail_id?: string | null;
+    /**
+     * Source Application Id
+     */
+    source_application_id?: string | null;
 };
 
 /**
@@ -2588,6 +2660,10 @@ export type TaskPublic = {
      * Source Mail Id
      */
     source_mail_id?: string | null;
+    /**
+     * Source Application Id
+     */
+    source_application_id?: string | null;
 };
 
 /**
@@ -4216,6 +4292,96 @@ export type agentsRefreshPrepPackResponses = {
 
 export type agentsRefreshPrepPackResponse = agentsRefreshPrepPackResponses[keyof agentsRefreshPrepPackResponses];
 
+export type agentsCreateFollowupTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/followup-task';
+};
+
+export type agentsCreateFollowupTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateFollowupTaskError = agentsCreateFollowupTaskErrors[keyof agentsCreateFollowupTaskErrors];
+
+export type agentsCreateFollowupTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsCreateFollowupTaskResponse = agentsCreateFollowupTaskResponses[keyof agentsCreateFollowupTaskResponses];
+
+export type agentsSnoozeFollowupData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/snooze-followup';
+};
+
+export type agentsSnoozeFollowupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsSnoozeFollowupError = agentsSnoozeFollowupErrors[keyof agentsSnoozeFollowupErrors];
+
+export type agentsSnoozeFollowupResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobApplicationPublic;
+};
+
+export type agentsSnoozeFollowupResponse = agentsSnoozeFollowupResponses[keyof agentsSnoozeFollowupResponses];
+
+export type agentsDraftFollowupData = {
+    body?: never;
+    path: {
+        /**
+         * Application Id
+         */
+        application_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/florentino/applications/{application_id}/draft-followup';
+};
+
+export type agentsDraftFollowupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDraftFollowupError = agentsDraftFollowupErrors[keyof agentsDraftFollowupErrors];
+
+export type agentsDraftFollowupResponses = {
+    /**
+     * Successful Response
+     */
+    200: FollowupDraftPublic;
+};
+
+export type agentsDraftFollowupResponse = agentsDraftFollowupResponses[keyof agentsDraftFollowupResponses];
+
 export type agentsCompanyBriefData = {
     body?: never;
     path: {
@@ -4245,6 +4411,22 @@ export type agentsCompanyBriefResponses = {
 };
 
 export type agentsCompanyBriefResponse = agentsCompanyBriefResponses[keyof agentsCompanyBriefResponses];
+
+export type agentsSkillsDemandData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/florentino/skills-demand';
+};
+
+export type agentsSkillsDemandResponses = {
+    /**
+     * Successful Response
+     */
+    200: SkillDemandPublic;
+};
+
+export type agentsSkillsDemandResponse = agentsSkillsDemandResponses[keyof agentsSkillsDemandResponses];
 
 export type agentsReadProfileData = {
     body?: never;
@@ -5276,6 +5458,35 @@ export type privateSeedOfferResponses = {
 };
 
 export type privateSeedOfferResponse = privateSeedOfferResponses[keyof privateSeedOfferResponses];
+
+export type privateSeedApplicationData = {
+    body: PrivateApplicationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/private/agents/florentino/seed-application';
+};
+
+export type privateSeedApplicationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type privateSeedApplicationError = privateSeedApplicationErrors[keyof privateSeedApplicationErrors];
+
+export type privateSeedApplicationResponses = {
+    /**
+     * Response Private-Seed Application
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: string;
+    };
+};
+
+export type privateSeedApplicationResponse = privateSeedApplicationResponses[keyof privateSeedApplicationResponses];
 
 export type privateSeedSlotData = {
     body: PrivateSlotCreate;

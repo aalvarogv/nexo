@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, Optional, get_args
 
 from pydantic import field_validator
@@ -432,6 +432,27 @@ class JobApplication(SQLModel, table=True):
     prep_pack: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     created_at: datetime = Field(default_factory=get_datetime_utc)
     updated_at: datetime = Field(default_factory=get_datetime_utc)
+    # Set by the "Snooze 3 d" action (app.agents.florentino.routes) to quiet
+    # the follow-up rule below until this moment, without touching
+    # last_contact_at (which stays the true last-contact signal).
+    followup_snoozed_until: datetime | None = Field(default=None)
+
+    @property
+    def needs_followup(self) -> bool:
+        """True once 7+ days have passed with no reply on an application
+        still waiting on one (docs/design/ui-guidelines.md "Pipeline") —
+        computed live, not stored, so it's never stale."""
+        if self.status not in ("applied", "interview"):
+            return False
+        last = self.last_contact_at or self.applied_at
+        if last is None:
+            return False
+        if (
+            self.followup_snoozed_until
+            and self.followup_snoozed_until > get_datetime_utc()
+        ):
+            return False
+        return get_datetime_utc() - last >= timedelta(days=7)
 
 
 class CompanyNewsItem(SQLModel, table=True):
@@ -522,6 +543,13 @@ class ContentSlot(SQLModel, table=True):
     comments: int | None = None
     created_at: datetime = Field(default_factory=get_datetime_utc)
     updated_at: datetime = Field(default_factory=get_datetime_utc)
+    # Set once, the first time this slot's status becomes "ready" (approved
+    # — app.agents.mourinho.routes.update_slot), to the Plan task it creates
+    # for the slot's own day ("Publish: <topic>"). Never set again, so
+    # re-approving an edited draft doesn't create a second task.
+    publish_task_id: uuid.UUID | None = Field(
+        default=None, foreign_key="task.id", ondelete="SET NULL"
+    )
 
 
 class PostSource(SQLModel, table=True):
@@ -953,6 +981,7 @@ class JobApplicationPublic(SQLModel):
     prep_pack: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
+    needs_followup: bool = False
 
 
 class JobApplicationsPublic(SQLModel):
@@ -1040,6 +1069,7 @@ class ContentSlotPublic(SQLModel):
     comments: int | None
     # Knowledge-base checks the current draft fails (empty: it passes).
     issues: list[str] = []
+    publish_task_id: uuid.UUID | None = None
 
 
 class ContentPlanPublic(SQLModel):

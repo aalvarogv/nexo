@@ -1,61 +1,86 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { Check, Star } from "lucide-react"
+import { useMemo } from "react"
 
 import { AgentsService } from "@/client"
+import type { MailFilter } from "@/components/Inbox/MailFilterChips"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
-import { SurfaceCard } from "@/components/ui/surface-card"
 import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
+import { usePatAgent } from "@/hooks/usePatAgent"
 import { formatRelativeTime } from "@/lib/format"
-import { MAIL_CATEGORIES, routeLabel } from "@/lib/mailCategory"
+import {
+  configSenderList,
+  isVipSender,
+  normaliseExtractedDates,
+  normaliseExtractedTasks,
+  routeLabel,
+} from "@/lib/mailCategory"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 
 interface InboxMailListProps {
-  category: string | null
-  onCategoryChange: (category: string | null) => void
+  filter: MailFilter | null
   selectedId: string | undefined
   onSelect: (id: string) => void
 }
 
+// A row's own "Task · <date>"/no-date chip, from whether any extracted
+// item on it was already added to Plan — the same state
+// ExtractedItemActions shows in the detail panel, just a yes/no here.
+function hasLinkedTask(extracted: unknown): boolean {
+  if (typeof extracted !== "object" || extracted === null) return false
+  const record = extracted as Record<string, unknown>
+  return (
+    normaliseExtractedTasks(record.tasks).some((t) => t.status === "added") ||
+    normaliseExtractedDates(record.dates).some((d) => d.status === "added")
+  )
+}
+
 export function InboxMailList({
-  category,
-  onCategoryChange,
+  filter,
   selectedId,
   onSelect,
 }: InboxMailListProps) {
   const builtAgentSlugs = useBuiltAgentSlugs()
+  const patAgent = usePatAgent()
+  const vipSenders = useMemo(
+    () => new Set(configSenderList(patAgent?.config.vip_senders)),
+    [patAgent],
+  )
+  const category = filter === "vip" ? undefined : filter
   const { data, isError, refetch } = useQuery({
-    queryKey: ["agents", "pat", "mail", category],
+    queryKey: ["agents", "pat", "mail", category ?? "all"],
     queryFn: async () =>
       (
         await AgentsService.readMail({
-          query: { category: category ?? undefined, limit: PAGE_SIZE },
+          query: { category, limit: PAGE_SIZE },
         })
       ).data,
     placeholderData: keepPreviousData,
   })
 
+  // VIP mail always sorts first (docs/design/ui-review-decisions.md
+  // "Inbox"), newest-first within each group either way.
+  const rows = useMemo(() => {
+    const all = data?.data ?? []
+    const scoped =
+      filter === "vip"
+        ? all.filter((m) => isVipSender(m.sender, vipSenders))
+        : all
+    return [...scoped].sort((a, b) => {
+      const vipDiff =
+        Number(isVipSender(b.sender, vipSenders)) -
+        Number(isVipSender(a.sender, vipSenders))
+      return vipDiff !== 0 ? vipDiff : 0
+    })
+  }, [data, filter, vipSenders])
+
   return (
-    <SurfaceCard className="flex-1 gap-3">
-      <fieldset className="-m-1 flex min-w-0 gap-2 overflow-x-auto border-0 p-1">
-        <legend className="sr-only">Filter by category</legend>
-        {[null, ...MAIL_CATEGORIES].map((value) => (
-          <button
-            key={value ?? "all"}
-            type="button"
-            aria-pressed={category === value}
-            onClick={() => onCategoryChange(value)}
-            className={cn(
-              "min-h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium capitalize",
-              category === value
-                ? "bg-rd-ink text-white"
-                : "bg-rd-divider text-rd-ink",
-            )}
-          >
-            {value ?? "All"}
-          </button>
-        ))}
-      </fieldset>
+    <div
+      data-testid="inbox-mail-list"
+      className="rd-scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto rounded-3xl bg-rd-surface p-3"
+    >
       {data === undefined && isError ? (
         <div className="flex items-center gap-3 py-6 text-sm text-rd-muted">
           <span>Couldn't load mail.</span>
@@ -76,74 +101,81 @@ export function InboxMailList({
             />
           ))}
         </div>
-      ) : data.data.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="py-6 text-sm text-rd-muted">
-          {category ? `No ${category} mail.` : "No mail stored yet."}
+          {filter ? `No ${filter} mail.` : "No mail stored yet."}
         </p>
       ) : (
         <ul className="flex flex-col">
-          {data.data.map((message) => (
-            <li
-              key={message.id}
-              className="border-t border-rd-divider first:border-t-0"
-            >
-              <button
-                type="button"
-                data-testid="mail-row"
-                onClick={() => onSelect(message.id)}
-                aria-current={selectedId === message.id ? "true" : undefined}
-                className={cn(
-                  "flex w-full items-start gap-3 rounded-2xl p-3 text-left",
-                  selectedId === message.id && "bg-rd-inbox-tint",
-                )}
+          {rows.map((message) => {
+            const isVip = isVipSender(message.sender, vipSenders)
+            return (
+              <li
+                key={message.id}
+                className="border-t border-rd-divider first:border-t-0"
               >
-                <AgentAvatar name={message.sender} section="inbox" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={cn(
-                        "min-w-0 truncate text-[14px]",
-                        message.llm_status === "not_needed" ||
-                          message.llm_status === "done"
-                          ? "font-semibold text-rd-ink"
-                          : "font-medium text-rd-ink",
+                <button
+                  type="button"
+                  data-testid="mail-row"
+                  onClick={() => onSelect(message.id)}
+                  aria-current={selectedId === message.id ? "true" : undefined}
+                  className={cn(
+                    "flex w-full items-start gap-3 rounded-2xl p-3 text-left",
+                    selectedId === message.id && "bg-rd-inbox-tint",
+                  )}
+                >
+                  <AgentAvatar name={message.sender} section="inbox" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-[14px] font-semibold text-rd-ink">
+                        {isVip && (
+                          <Star
+                            role="img"
+                            aria-label="VIP sender"
+                            className="mr-1 inline size-3.5 fill-current"
+                          />
+                        )}
+                        {message.sender}
+                      </span>
+                      <span className="shrink-0 text-xs text-rd-muted">
+                        {formatRelativeTime(message.received_at)}
+                      </span>
+                    </div>
+                    <p className="truncate text-[13px] text-rd-ink-2">
+                      {message.subject || message.summary}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold capitalize text-rd-ink">
+                        {message.category}
+                      </span>
+                      {routeLabel(message.routed_to, builtAgentSlugs) && (
+                        <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold text-rd-ink">
+                          {routeLabel(message.routed_to, builtAgentSlugs)}
+                        </span>
                       )}
-                    >
-                      {message.sender}
-                    </span>
-                    <span className="shrink-0 text-xs text-rd-muted">
-                      {formatRelativeTime(message.received_at)}
-                    </span>
+                      {hasLinkedTask(message.extracted) && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rd-plan-tint px-2.5 py-1 text-[11px] font-semibold text-rd-plan-strong">
+                          <Check aria-hidden="true" className="size-3" /> Task
+                        </span>
+                      )}
+                      {message.handled_at && (
+                        <span className="rounded-full bg-rd-health-tint px-2.5 py-1 text-[11px] font-semibold text-rd-health-strong">
+                          Handled
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <p className="truncate text-[13px] text-rd-ink-2">
-                    {message.summary}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold capitalize text-rd-ink">
-                      {message.category}
-                    </span>
-                    {routeLabel(message.routed_to, builtAgentSlugs) && (
-                      <span className="rounded-full bg-rd-divider px-2.5 py-1 text-[11px] font-semibold text-rd-ink">
-                        {routeLabel(message.routed_to, builtAgentSlugs)}
-                      </span>
-                    )}
-                    {message.handled_at && (
-                      <span className="rounded-full bg-rd-health-tint px-2.5 py-1 text-[11px] font-semibold text-rd-health-strong">
-                        Handled
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
-      {data && data.count > data.data.length && (
-        <p className="text-xs text-rd-muted">
+      {data && data.count > data.data.length && filter !== "vip" && (
+        <p className="shrink-0 pt-2 text-xs text-rd-muted">
           Showing the latest {data.data.length} of {data.count}.
         </p>
       )}
-    </SurfaceCard>
+    </div>
   )
 }

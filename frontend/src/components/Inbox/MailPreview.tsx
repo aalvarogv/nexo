@@ -1,22 +1,27 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
+import { Star } from "lucide-react"
 import { useState } from "react"
 
 import type { MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
 import { ExtractedItemActions } from "@/components/Inbox/ExtractedItemActions"
+import { LinkedTaskBlock } from "@/components/Inbox/LinkedTaskBlock"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { SurfaceCard } from "@/components/ui/surface-card"
 import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
+import { usePatAgent } from "@/hooks/usePatAgent"
 import { useRequestDraftReply } from "@/hooks/useRequestDraftReply"
 import { formatFullDate, formatShortDate, formatTime } from "@/lib/format"
 import {
   canRequestDraft,
+  configSenderList,
   DATE_KIND_LABELS,
   draftLabel,
   isPastDate,
+  isVipSender,
   normaliseExtractedDates,
   normaliseExtractedTasks,
   reviewLabel,
@@ -84,6 +89,8 @@ function DraftReplyAction({ message }: { message: MailMessagePublic }) {
 
 export function MailPreview({ messageId }: MailPreviewProps) {
   const builtAgentSlugs = useBuiltAgentSlugs()
+  const patAgent = usePatAgent()
+  const vipSenders = new Set(configSenderList(patAgent?.config.vip_senders))
   const { data: message } = useQuery({
     // Keyed by id, not the list's own filters: `useResolveExtractedItem`
     // writes the fresh row straight into this same cache entry on
@@ -113,10 +120,19 @@ export function MailPreview({ messageId }: MailPreviewProps) {
   const draft = draftLabel(message.draft_status)
   const route = routeLabel(message.routed_to, builtAgentSlugs)
 
+  const isVip = isVipSender(message.sender, vipSenders)
+
   return (
     <SurfaceCard className="gap-4 lg:flex">
       <div>
         <div className="text-base font-bold text-rd-ink [overflow-wrap:anywhere]">
+          {isVip && (
+            <Star
+              role="img"
+              aria-label="VIP sender"
+              className="mr-1 inline size-3.5 fill-current"
+            />
+          )}
           {message.sender}
         </div>
         <div className="text-xs text-rd-muted">
@@ -128,6 +144,9 @@ export function MailPreview({ messageId }: MailPreviewProps) {
         <div className="text-[15px] font-bold text-rd-ink [overflow-wrap:anywhere]">
           {message.subject}
         </div>
+      )}
+      {dates.length === 0 && tasks.length === 0 && (
+        <LinkedTaskBlock message={message} />
       )}
       <div>
         <div className="mb-1.5 text-xs font-semibold text-rd-muted">

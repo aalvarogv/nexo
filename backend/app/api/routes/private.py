@@ -275,6 +275,7 @@ class PrivateDateItem(BaseModel):
 
 class PrivateMailCreate(BaseModel):
     category: Category
+    sender: str = Field(default="sender@example.com", max_length=255)
     subject: str | None = Field(default=None, max_length=255)
     summary: str = Field(max_length=280)
     confidence: float = Field(default=0.9, ge=0, le=1)
@@ -295,7 +296,7 @@ def seed_mail(mail_in: PrivateMailCreate, session: SessionDep) -> dict[str, str]
     seeded mail exactly as they do in production."""
     message = MailMessage(
         provider_message_id=f"<{uuid.uuid4()}@e2e.nexo>",
-        sender="sender@example.com",
+        sender=mail_in.sender,
         subject=mail_in.subject,
         received_at=get_datetime_utc(),
         category=mail_in.category,

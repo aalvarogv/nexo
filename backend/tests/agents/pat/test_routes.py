@@ -101,6 +101,28 @@ def test_mail_stats_groups_by_category_and_routing(
     assert data["routed"] == {"florentino": 2}
 
 
+@pytest.mark.usefixtures("mailbox")
+def test_mail_stats_counts_vip_senders(
+    db: Session,
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    no_vip = client.get(f"{URL}/stats", headers=superuser_token_headers).json()
+    assert no_vip["vip_count"] == 0
+
+    agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
+    agent.config = {**agent.config, "vip_senders": ["s1@example.com", "@other.com"]}
+    db.add(agent)
+    db.commit()
+    try:
+        response = client.get(f"{URL}/stats", headers=superuser_token_headers)
+        assert response.json()["vip_count"] == 1
+    finally:
+        agent.config = {k: v for k, v in agent.config.items() if k != "vip_senders"}
+        db.add(agent)
+        db.commit()
+
+
 def test_reads_one_message_or_404(
     client: TestClient,
     superuser_token_headers: dict[str, str],

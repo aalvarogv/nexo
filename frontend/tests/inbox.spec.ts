@@ -1,4 +1,9 @@
 import { expect, type Page, test } from "@playwright/test"
+import {
+  DESKTOP_VIEWPORTS,
+  expectNoOverlap,
+  expectNoPageScroll,
+} from "./utils/one-screen"
 
 // Unique text per call: tests run in parallel against one database.
 async function seedMail(
@@ -12,6 +17,30 @@ async function seedMail(
   )
   expect(response.ok()).toBeTruthy()
   return summary
+}
+
+async function authHeaders(page: Page): Promise<Record<string, string>> {
+  const token = await page.evaluate(() => localStorage.getItem("access_token"))
+  return { Authorization: `Bearer ${token}` }
+}
+
+async function patAgentId(page: Page): Promise<string> {
+  const response = await page.request.get("/api/v1/agents/overview", {
+    headers: await authHeaders(page),
+  })
+  const overview = await response.json()
+  const pat = overview.data.find((a: { slug: string }) => a.slug === "pat")
+  return pat.id
+}
+
+async function patConfig(
+  page: Page,
+  agentId: string,
+): Promise<Record<string, unknown>> {
+  const response = await page.request.get(`/api/v1/agents/${agentId}`, {
+    headers: await authHeaders(page),
+  })
+  return (await response.json()).config
 }
 
 test("selecting a mail shows its extracted items as actionable, never dead buttons", async ({
@@ -70,7 +99,7 @@ test("adding an extracted date to Plan opens a confirm step, then links to the t
   ).toBeVisible()
 })
 
-test("holds mail routed to an agent that isn't built yet, in both the hero and the mail detail", async ({
+test("holds mail routed to an agent that isn't built yet, shown in the mail detail", async ({
   page,
 }) => {
   const summary = await seedMail(page, {
@@ -80,16 +109,120 @@ test("holds mail routed to an agent that isn't built yet, in both the hero and t
   })
 
   await page.goto("/inbox")
-  // Other parallel tests route mail to Casio too: the hero's own count is
-  // shared state, so only its wording (never "N to Casio") is checked here.
-  await expect(
-    page.getByText(/held for Casio \(not built yet\)/i).first(),
-  ).toBeVisible()
-
   await page.getByTestId("mail-row").filter({ hasText: summary }).click()
   await expect(
     page
       .getByTestId("mail-preview")
       .getByText("Held for Casio (not built yet)"),
   ).toBeVisible()
+})
+
+test("a mail with no extracted items can still be added to Plan directly", async ({
+  page,
+}) => {
+  const summary = await seedMail(page, {
+    category: "important",
+    summary: "A plain note with nothing extracted",
+  })
+
+  await page.goto("/inbox")
+  await page.getByTestId("mail-row").filter({ hasText: summary }).click()
+
+  const created = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/v1/tasks/") && r.request().method() === "POST",
+  )
+  await page
+    .getByTestId("mail-preview")
+    .getByRole("button", { name: "+ Add to Plan" })
+    .click()
+  expect((await created).ok()).toBeTruthy()
+  await expect(
+    page.getByTestId("mail-preview").getByRole("link", { name: /^Task ·/ }),
+  ).toBeVisible()
+})
+
+test("filter chips show counts and narrow the list by category", async ({
+  page,
+}) => {
+  const summary = await seedMail(page, {
+    category: "jobs",
+    summary: "A job offer to filter for",
+  })
+
+  await page.goto("/inbox")
+  await expect(page.getByRole("button", { name: /^All ·/ })).toBeVisible()
+  await page.getByRole("button", { name: /^jobs ·/i }).click()
+  await expect(
+    page.getByTestId("mail-row").filter({ hasText: summary }),
+  ).toBeVisible()
+
+  await page.getByRole("button", { name: /^jobs ·/i }).click()
+})
+
+test("VIP senders get a star, their own filter, top sort order, and a line in Today", async ({
+  page,
+}) => {
+  const domain = `vip-${crypto.randomUUID().slice(0, 8)}.example.com`
+  const vipSender = `boss@${domain}`
+  await page.goto("/inbox")
+  const agentId = await patAgentId(page)
+  const originalConfig = await patConfig(page, agentId)
+  const headers = await authHeaders(page)
+
+  try {
+    const save = await page.request.patch(`/api/v1/agents/${agentId}`, {
+      data: { config: { ...originalConfig, vip_senders: [`@${domain}`] } },
+      headers,
+    })
+    expect(save.ok()).toBeTruthy()
+
+    const vipSummary = await seedMail(page, {
+      category: "important",
+      summary: "A message from a VIP",
+      sender: vipSender,
+    })
+
+    await page.goto("/")
+    await expect(
+      page.getByRole("link", { name: /VIP email.* waiting/ }),
+    ).toBeVisible()
+
+    await page.goto("/inbox")
+    const vipRow = page.getByTestId("mail-row").filter({ hasText: vipSummary })
+    await expect(vipRow.getByRole("img", { name: "VIP sender" })).toBeVisible()
+
+    await page.getByRole("button", { name: /^VIP ·/ }).click()
+    await expect(vipRow).toBeVisible()
+    await expect(page.getByTestId("mail-row")).toHaveCount(1)
+  } finally {
+    await page.request.patch(`/api/v1/agents/${agentId}`, {
+      data: { config: originalConfig },
+      headers,
+    })
+  }
+})
+
+test("fits one screen with no scroll or overlap at desktop sizes", async ({
+  page,
+}) => {
+  await seedMail(page, {
+    category: "admin",
+    summary: "A message for the one-screen check",
+  })
+  await page.goto("/inbox")
+  await page.getByTestId("mail-row").first().click()
+
+  for (const viewport of DESKTOP_VIEWPORTS) {
+    await page.setViewportSize(viewport)
+    await expectNoPageScroll(page)
+    await expectNoOverlap(page, [
+      page.getByTestId("inbox-mail-list"),
+      page.getByTestId("mail-preview"),
+      page.getByTestId("inbox-sidebar"),
+    ])
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.screenshot({ path: "test-results/inbox-1440x900.png" })
 })

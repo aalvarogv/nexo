@@ -2,6 +2,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import ColumnElement
 from sqlmodel import col, func, select
 
 from app.agents.models import MailMessage
@@ -30,33 +31,32 @@ FUTURE_PROPAGATABLE_FIELDS = {"title", "description", "due_time", "duration_minu
 
 @router.get("/", response_model=TasksPublic)
 def read_tasks(
-    session: SessionDep, current_user: CurrentUser, skip: int = 0, limit: int = 100
+    session: SessionDep,
+    current_user: CurrentUser,
+    skip: int = 0,
+    limit: int = 100,
+    source_mail_id: uuid.UUID | None = None,
 ) -> Any:
     """
     Retrieve tasks, soonest due date first (tasks without a due date last).
+
+    `source_mail_id` narrows to the task(s) created from one mail message —
+    one per extracted item the owner added to Plan, so usually zero or one
+    but possibly more. Inbox's linked-task block.
     """
     order_by = (col(Task.due_date).asc().nulls_last(), col(Task.created_at).desc())
+    filters: list[ColumnElement[bool]] = (
+        [] if current_user.is_superuser else [col(Task.owner_id) == current_user.id]
+    )
+    if source_mail_id is not None:
+        filters.append(col(Task.source_mail_id) == source_mail_id)
 
-    if current_user.is_superuser:
-        count_statement = select(func.count()).select_from(Task)
-        count = session.exec(count_statement).one()
-        statement = select(Task).order_by(*order_by).offset(skip).limit(limit)
-        tasks = session.exec(statement).all()
-    else:
-        count_statement = (
-            select(func.count())
-            .select_from(Task)
-            .where(Task.owner_id == current_user.id)
-        )
-        count = session.exec(count_statement).one()
-        statement = (
-            select(Task)
-            .where(Task.owner_id == current_user.id)
-            .order_by(*order_by)
-            .offset(skip)
-            .limit(limit)
-        )
-        tasks = session.exec(statement).all()
+    count_statement = select(func.count()).select_from(Task).where(*filters)
+    count = session.exec(count_statement).one()
+    statement = (
+        select(Task).where(*filters).order_by(*order_by).offset(skip).limit(limit)
+    )
+    tasks = session.exec(statement).all()
 
     tasks_public = [TaskPublic.model_validate(task) for task in tasks]
     return TasksPublic(data=tasks_public, count=count)

@@ -153,7 +153,7 @@ export const AGENT_NAMES: Record<string, string> = {
 
 // `builtAgentSlugs` distinguishes a live agent from one not built yet
 // (e.g. Casio): the message is never shown as delivered to an agent that
-// doesn't exist (see InboxHero's "Held for X" wording).
+// doesn't exist (the "Held for X" wording below).
 export function routeLabel(
   routedTo: string | null | undefined,
   builtAgentSlugs: ReadonlySet<string>,
@@ -190,4 +190,26 @@ export function canRequestDraft(
   return !["drafting", "pending", "approved"].includes(
     message.draft_status ?? "",
   )
+}
+
+// `agent.config`'s free-form entries (vip_senders, important_senders) are
+// both a list of lower-cased strings, same shape as the backend accepts —
+// shared parsing for both settings forms.
+export function configSenderList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((s): s is string => typeof s === "string")
+}
+
+// Mirrors app.agents.pat.store.is_vip_sender. `sender` is already a bare
+// lower-case address (classify.sender_for_storage never keeps a display
+// name), so no address extraction is needed here.
+export function isVipSender(
+  sender: string,
+  vipSenders: ReadonlySet<string>,
+): boolean {
+  if (vipSenders.size === 0) return false
+  if (vipSenders.has(sender)) return true
+  const parts = sender.split("@")
+  const domain = parts[parts.length - 1]
+  return domain !== undefined && vipSenders.has(`@${domain}`)
 }

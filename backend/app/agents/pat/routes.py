@@ -81,10 +81,10 @@ def read_mail(
 
 @router.get("/mail/stats", response_model=MailStatsPublic)
 def read_mail_stats(session: SessionDep, _current_user: CurrentUser) -> Any:
-    """Grouped counts for the Inbox screen's "by category" panel and hero
-    subtext — placed before /mail/{mail_id} so "stats" isn't read as an id.
-    """
-    return build_mail_stats(session)
+    """Grouped counts for the Inbox screen's filter chips and subtext —
+    placed before /mail/{mail_id} so "stats" isn't read as an id."""
+    agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    return build_mail_stats(session, agent)
 
 
 @router.get("/mail/vip-unhandled", response_model=list[MailMessagePublic])

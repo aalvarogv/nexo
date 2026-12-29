@@ -298,7 +298,10 @@ def stored_in_last_day(session: Session, now: datetime) -> int:
     )
 
 
-def build_mail_stats(session: Session) -> MailStatsPublic:
+MAX_STATS_VIP_SCAN = 2000
+
+
+def build_mail_stats(session: Session, agent: Agent | None) -> MailStatsPublic:
     by_category = dict(
         session.exec(
             select(MailMessage.category, func.count()).group_by(
@@ -316,7 +319,18 @@ def build_mail_stats(session: Session) -> MailStatsPublic:
         ).all()
         if agent_slug is not None
     }
-    return MailStatsPublic(total=total, by_category=by_category, routed=routed)
+    vip_senders = vip_senders_for(agent) if agent else frozenset()
+    vip_count = 0
+    if vip_senders:
+        senders = session.exec(
+            select(MailMessage.sender)
+            .order_by(col(MailMessage.received_at).desc())
+            .limit(MAX_STATS_VIP_SCAN)
+        ).all()
+        vip_count = sum(1 for sender in senders if is_vip_sender(sender, vip_senders))
+    return MailStatsPublic(
+        total=total, by_category=by_category, routed=routed, vip_count=vip_count
+    )
 
 
 # --- Extracted item actions (Inbox "Add to Plan" / "Dismiss") ----------

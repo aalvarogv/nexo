@@ -5,6 +5,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { Star } from "lucide-react"
 import { Suspense } from "react"
 
 import type { ApprovalPublic, NotificationPublic } from "@/client"
@@ -31,6 +32,13 @@ function agentsOverviewQueryOptions() {
   return {
     queryKey: ["agents", "overview"],
     queryFn: async () => (await AgentsService.readAgentsOverview()).data,
+  }
+}
+
+function vipUnhandledMailQueryOptions() {
+  return {
+    queryKey: ["agents", "pat", "mail", "vip-unhandled"],
+    queryFn: async () => (await AgentsService.readVipUnhandledMail()).data,
   }
 }
 
@@ -185,12 +193,14 @@ function NeedsYouCardContent() {
   const { data: approvals } = useSuspenseQuery(pendingApprovalsQueryOptions())
   const { data: notifications } = useSuspenseQuery(notificationsQueryOptions())
   const { data: overview } = useSuspenseQuery(agentsOverviewQueryOptions())
+  const { data: vipMail } = useSuspenseQuery(vipUnhandledMailQueryOptions())
 
   const nameFor = (agentId: string) =>
     overview.data.find((agent) => agent.id === agentId)?.name ?? "Agent"
 
   const groups = groupByAgent(approvals, notifications.data, nameFor)
-  const nothingWaiting = approvals.length === 0 && groups.length === 0
+  const nothingWaiting =
+    approvals.length === 0 && groups.length === 0 && vipMail.length === 0
 
   return (
     <DarkSectionCard
@@ -209,6 +219,16 @@ function NeedsYouCardContent() {
         {approvals.length} decision{approvals.length === 1 ? "" : "s"} waiting ·
         Review
       </Link>
+      {vipMail.length > 0 && (
+        <Link
+          to="/inbox"
+          search={{ filter: "vip" }}
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-[13px] font-semibold text-white/90"
+        >
+          <Star aria-hidden="true" className="size-3.5 fill-current" />{" "}
+          {vipMail.length} VIP email{vipMail.length === 1 ? "" : "s"} waiting
+        </Link>
+      )}
       {nothingWaiting ? (
         <span className="truncate text-sm text-white/70">
           Nothing needs you right now.

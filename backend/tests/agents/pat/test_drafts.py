@@ -10,6 +10,7 @@ from app.agents.core.approvals import (
     decide_approval,
     expire_pending_approvals,
 )
+from app.agents.core.llm import complete_llm_job
 from app.agents.core.runner import run_agent
 from app.agents.models import Agent, AgentRun, Approval, MailMessage, ProposedAction
 from app.agents.pat import drafts
@@ -39,6 +40,38 @@ def _drafted(db: Session) -> list[MailMessage]:
     return list(
         db.exec(select(MailMessage).where(col(MailMessage.draft_status).is_not(None)))
     )
+
+
+def _storable_message(db: Session) -> MailMessage:
+    """Any stored mail eligible for a draft request (not promotions)."""
+    message = db.exec(
+        select(MailMessage).where(col(MailMessage.category) != "promotions")
+    ).first()
+    assert message is not None
+    return message
+
+
+def _request_and_complete_draft(
+    db: Session,
+    pat: Agent,
+    message: MailMessage,
+    *,
+    reply: str = "Thanks, I'll get back to you.",
+    instruction: str = "",
+) -> MailMessage:
+    """Drives the on-request flow end to end: queues the LLM job (as
+    Inbox's "Draft a reply" button would) and completes it as the local
+    worker would, which runs the registered handler synchronously."""
+    run = AgentRun(agent_id=pat.id, trigger="manual", status="succeeded")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    job = drafts.request_draft_reply(
+        db, pat, run, message=message, instruction=instruction
+    )
+    complete_llm_job(db, job, result={"reply": reply})
+    db.refresh(message)
+    return message
 
 
 def _approval_parts(
@@ -75,32 +108,91 @@ def _assert_text_wiped(db: Session, approval_id: object) -> None:
             assert payload["draft_body"] == drafts._WIPED
 
 
-def test_a_live_run_proposes_drafts_only_for_personal_questions(
-    db: Session, pat: Agent
-) -> None:
-    run = run_agent(db, pat, trigger="manual")
-
-    drafted = _drafted(db)
-    assert run.output is not None and run.output["drafts_proposed"] == len(drafted) == 2
-    assert all(m.draft_status == "pending" for m in drafted)
-    assert all(m.draft_body is None for m in drafted)  # pending text: approval only
-    approval, action, _, _ = _approval_parts(db, drafted[0])
-    assert approval.status == "pending"
-    assert action.payload is not None and action.payload["draft_body"]
-    assert (
-        "Thanks" in action.payload["draft_body"]
-        or "Gracias" in action.payload["draft_body"]
-    )
-
-
-def test_dry_run_proposes_no_drafts(db: Session, pat: Agent) -> None:
-    pat.mode = "dry_run"
-    db.add(pat)
-    db.commit()
-
+def test_running_pat_never_drafts_anything_on_its_own(db: Session, pat: Agent) -> None:
+    """Drafting is on request only now (Inbox's "Draft a reply" button) —
+    a run that only fetches and stores mail must never propose one."""
     run_agent(db, pat, trigger="manual")
 
     assert _drafted(db) == []
+
+
+def test_requesting_a_draft_proposes_it_for_approval_when_live(
+    db: Session, pat: Agent
+) -> None:
+    run_agent(db, pat, trigger="manual")
+    message = _storable_message(db)
+
+    message = _request_and_complete_draft(db, pat, message)
+
+    assert message.draft_status == "pending"
+    assert message.draft_body is None  # pending text: approval only
+    approval, action, _, _ = _approval_parts(db, message)
+    assert approval.status == "pending"
+    assert action.payload is not None
+    assert action.payload["draft_body"] == "Thanks, I'll get back to you."
+
+
+def test_no_draft_is_proposed_unless_drafts_need_approval(
+    db: Session, pat: Agent
+) -> None:
+    run_agent(db, pat, trigger="manual")
+    message = _storable_message(db)
+    pat.autonomy = {**pat.autonomy, "draft_reply": 1}
+    db.add(pat)
+    db.commit()
+
+    try:
+        run = AgentRun(agent_id=pat.id, trigger="manual", status="succeeded")
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+        job = drafts.request_draft_reply(db, pat, run, message=message, instruction="")
+
+        complete_llm_job(db, job, result={"reply": "Thanks, I'll get back to you."})
+
+        db.refresh(message)
+        assert message.draft_status is None
+        actions = db.exec(
+            select(ProposedAction).where(ProposedAction.run_id == run.id)
+        ).all()
+        assert actions == []
+    finally:
+        pat.autonomy = {**pat.autonomy, "draft_reply": 3}
+        db.add(pat)
+        db.commit()
+
+
+def test_a_failed_draft_job_leaves_the_mail_failed_not_silently_stuck(
+    db: Session, pat: Agent
+) -> None:
+    run_agent(db, pat, trigger="manual")
+    message = _storable_message(db)
+    run = AgentRun(agent_id=pat.id, trigger="manual", status="succeeded")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    job = drafts.request_draft_reply(db, pat, run, message=message, instruction="")
+
+    complete_llm_job(db, job, error="local model timed out")
+
+    db.refresh(message)
+    assert message.draft_status == "failed"
+
+
+def test_cannot_request_a_draft_for_promotions_or_while_one_is_in_flight(
+    db: Session, pat: Agent
+) -> None:
+    run_agent(db, pat, trigger="manual")
+    promo = db.exec(
+        select(MailMessage).where(col(MailMessage.category) == "promotions")
+    ).first()
+    assert promo is not None
+    assert drafts.can_request_draft(promo) is False
+
+    other = _storable_message(db)
+    assert drafts.can_request_draft(other) is True
+    other = _request_and_complete_draft(db, pat, other)
+    assert drafts.can_request_draft(other) is False  # now "pending"
 
 
 def test_routing_is_stored_as_data_from_the_category(db: Session, pat: Agent) -> None:
@@ -118,7 +210,7 @@ def test_approving_in_mock_mode_saves_the_draft_and_wipes_its_text(
     db: Session, pat: Agent
 ) -> None:
     run_agent(db, pat, trigger="manual")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
 
     approval = _decide(db, message, "approved")
 
@@ -131,7 +223,7 @@ def test_approving_in_mock_mode_saves_the_draft_and_wipes_its_text(
 
 def test_an_edited_draft_is_what_gets_saved(db: Session, pat: Agent) -> None:
     run_agent(db, pat, trigger="manual")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
 
     _decide(
         db,
@@ -147,7 +239,7 @@ def test_an_edited_draft_is_what_gets_saved(db: Session, pat: Agent) -> None:
 
 def test_rejecting_saves_nothing_and_wipes_the_text(db: Session, pat: Agent) -> None:
     run_agent(db, pat, trigger="manual")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
 
     approval = _decide(db, message, "rejected")
 
@@ -159,7 +251,7 @@ def test_rejecting_saves_nothing_and_wipes_the_text(db: Session, pat: Agent) -> 
 
 def test_an_expired_draft_is_wiped(db: Session, pat: Agent) -> None:
     run_agent(db, pat, trigger="manual")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
 
     expire_pending_approvals(db, now=get_datetime_utc() + timedelta(days=2))
 
@@ -170,7 +262,7 @@ def test_an_expired_draft_is_wiped(db: Session, pat: Agent) -> None:
 
 def test_a_draft_for_purged_mail_fails_and_is_wiped(db: Session, pat: Agent) -> None:
     run_agent(db, pat, trigger="manual")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
     approval_id = message.draft_approval_id
     approval, action, agent, run = _approval_parts(db, message)
     db.delete(message)
@@ -191,7 +283,7 @@ def test_worker_mode_hands_approved_drafts_to_the_worker_once(
     run_agent(db, pat, trigger="manual")
     monkeypatch.setattr(settings, "PAT_MAIL_SOURCE", "worker")
     monkeypatch.setattr(settings, "AGENT_WORKER_TOKEN", "the-real-token")
-    message = _drafted(db)[0]
+    message = _request_and_complete_draft(db, pat, _storable_message(db))
     approval = _decide(db, message, "approved")
     base = f"{settings.API_V1_STR}/agents/pat/drafts"
 
@@ -245,27 +337,3 @@ def test_pat_has_no_send_action_at_any_level(db: Session) -> None:
     agent = db.exec(select(Agent).where(Agent.slug == "pat")).one()
 
     assert agent.autonomy == {"fetch_new_mail": 0, "store_mail": 1, "draft_reply": 3}
-
-
-def test_no_draft_is_proposed_unless_drafts_need_approval(
-    db: Session, pat: Agent
-) -> None:
-    pat.autonomy = {**pat.autonomy, "draft_reply": 1}
-    db.add(pat)
-    db.commit()
-
-    try:
-        run = run_agent(db, pat, trigger="manual")
-
-        actions = db.exec(
-            select(ProposedAction).where(
-                ProposedAction.run_id == run.id,
-                ProposedAction.action_type == "draft_reply",
-            )
-        ).all()
-        assert actions == []
-        assert _drafted(db) == []
-    finally:
-        pat.autonomy = {**pat.autonomy, "draft_reply": 3}
-        db.add(pat)
-        db.commit()

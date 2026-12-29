@@ -22,7 +22,6 @@ import {
   DATE_KIND_LABELS,
   draftLabel,
   isPastDate,
-  looksLikeItShouldHaveADraft,
   MAIL_CATEGORIES,
   type MailCategory,
   normaliseExtractedDates,
@@ -80,8 +79,6 @@ function MailRow({ message }: { message: MailMessagePublic }) {
   const tasks = normaliseExtractedTasks(message.extracted.tasks)
   const review = reviewLabel(message)
   const route = routeLabel(message.routed_to, builtAgentSlugs)
-  const draftPending =
-    !message.draft_status && looksLikeItShouldHaveADraft(message)
   return (
     <li
       className="flex flex-col gap-2 rounded-lg border p-3"
@@ -164,11 +161,6 @@ function MailRow({ message }: { message: MailMessagePublic }) {
         </ul>
       )}
       <DraftBadge message={message} />
-      {draftPending && (
-        <Badge variant="secondary">
-          Draft pending: waiting for your local worker
-        </Badge>
-      )}
     </li>
   )
 }

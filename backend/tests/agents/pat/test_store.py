@@ -100,4 +100,4 @@ def test_ingested_subject_is_cleaned_again_and_stored_on_the_row(db: Session) ->
     stored = store_messages(db, [mail])
     db.commit()
 
-    assert stored[0][0].subject == "See [link] now, ask [address]"
+    assert stored[0].subject == "See [link] now, ask [address]"

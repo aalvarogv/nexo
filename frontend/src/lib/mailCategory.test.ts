@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  canRequestDraft,
   draftLabel,
   isPastDate,
-  looksLikeItShouldHaveADraft,
   normaliseExtractedDates,
   normaliseExtractedTasks,
   reviewLabel,
@@ -159,44 +159,32 @@ describe("draftLabel", () => {
   })
 })
 
-describe("looksLikeItShouldHaveADraft", () => {
-  test("flags an important, personal message with no draft at all", () => {
-    expect(
-      looksLikeItShouldHaveADraft({
-        category: "important",
-        sender: "ana@example.org",
-        draft_status: null,
-      }),
-    ).toBe(true)
+describe("canRequestDraft", () => {
+  test("allows requesting one when there is nothing in flight", () => {
+    expect(canRequestDraft({ category: "important", draft_status: null })).toBe(
+      true,
+    )
   })
 
-  test("never flags a message that already has a draft, any status", () => {
+  test("never offers it for promotions", () => {
     expect(
-      looksLikeItShouldHaveADraft({
-        category: "scheduling",
-        sender: "ana@example.org",
-        draft_status: "rejected",
-      }),
+      canRequestDraft({ category: "promotions", draft_status: null }),
     ).toBe(false)
   })
 
-  test("never flags a category Pat never drafts a reply for", () => {
-    expect(
-      looksLikeItShouldHaveADraft({
-        category: "promotions",
-        sender: "ana@example.org",
-        draft_status: null,
-      }),
-    ).toBe(false)
+  test("blocks a second request while one is drafting, pending or approved", () => {
+    for (const status of ["drafting", "pending", "approved"]) {
+      expect(
+        canRequestDraft({ category: "important", draft_status: status }),
+      ).toBe(false)
+    }
   })
 
-  test("never flags a bulk sender", () => {
-    expect(
-      looksLikeItShouldHaveADraft({
-        category: "important",
-        sender: "No Reply <no-reply@example.org>",
-        draft_status: null,
-      }),
-    ).toBe(false)
+  test("allows a new request once the previous one is settled", () => {
+    for (const status of ["saved", "rejected", "expired", "failed"]) {
+      expect(
+        canRequestDraft({ category: "important", draft_status: status }),
+      ).toBe(true)
+    }
   })
 })

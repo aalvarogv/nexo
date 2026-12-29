@@ -67,9 +67,6 @@ class ProcessedMail(BaseModel):
     )
     tasks: list[str] = Field(default_factory=list, max_length=classify.MAX_TASKS)
     llm_status: LlmStatus
-    # Block 7b: a draft reply written on the owner's machine (local model or
-    # template). Only ever held by a pending approval once stored.
-    draft_reply: str | None = Field(default=None, max_length=classify.DRAFT_MAX_CHARS)
 
     @field_validator("tasks")
     @classmethod
@@ -85,12 +82,6 @@ class ProcessedMail(BaseModel):
         if received_at.tzinfo is None:
             received_at = received_at.replace(tzinfo=UTC)
         return min(received_at, now)
-
-    @field_validator("draft_reply")
-    @classmethod
-    def _no_links_in_drafts(cls, draft: str | None) -> str | None:
-        # The worker already strips them; the backend doesn't take its word.
-        return classify.strip_links(draft) if draft is not None else None
 
     @field_validator("summary")
     @classmethod
@@ -131,9 +122,6 @@ def process_raw_message(
         dates=[ExtractedDate.model_validate(d) for d in analysis.dates],
         tasks=analysis.tasks,
         llm_status=llm_status,
-        draft_reply=classify.template_reply(raw.body)
-        if classify.wants_reply(raw.sender, analysis.category, raw.body, analysis.tasks)
-        else None,
     )
 
 
@@ -142,6 +130,71 @@ def important_senders_for(agent: Agent) -> frozenset[str]:
     if not isinstance(senders, list):
         return frozenset()
     return frozenset(s.strip().lower() for s in senders if isinstance(s, str))
+
+
+def vip_senders_for(agent: Agent) -> frozenset[str]:
+    """Entries are either a full address or a whole domain, written
+    "@domain.example" — `is_vip_sender` below tells them apart."""
+    senders = agent.config.get("vip_senders", [])
+    if not isinstance(senders, list):
+        return frozenset()
+    return frozenset(s.strip().lower() for s in senders if isinstance(s, str))
+
+
+def is_vip_sender(sender: str, vip_senders: frozenset[str]) -> bool:
+    address = classify.sender_address(sender)
+    if address in vip_senders:
+        return True
+    domain = address.rsplit("@", 1)[-1]
+    return f"@{domain}" in vip_senders
+
+
+def vip_unhandled_mail(
+    session: Session, agent: Agent, *, limit: int = 5
+) -> list[MailMessage]:
+    """Unhandled mail from a VIP sender, most recent first — Today's
+    "Needs you" strip surfaces these without waiting for a notification."""
+    vip_senders = vip_senders_for(agent)
+    if not vip_senders:
+        return []
+    rows = session.exec(
+        select(MailMessage)
+        .where(col(MailMessage.handled_at).is_(None))
+        .order_by(col(MailMessage.received_at).desc())
+        .limit(500)
+    ).all()
+    matched = [m for m in rows if is_vip_sender(m.sender, vip_senders)]
+    return matched[:limit]
+
+
+class PromotionsDigestEntry(BaseModel):
+    sender: str
+    count: int
+    opened: int
+
+
+def promotions_digest(
+    session: Session, *, since: datetime
+) -> list[PromotionsDigestEntry]:
+    """One row per sender, for the weekly Promotions clean-up card: how
+    much mail they sent since `since`, and how many of those the owner
+    actually opened (`MailMessage.opened_at`) — a real, if partial, proxy
+    for "opens" since nothing tracks pixel/link opens here."""
+    rows = session.exec(
+        select(MailMessage).where(
+            col(MailMessage.category) == "promotions",
+            col(MailMessage.received_at) >= since,
+        )
+    ).all()
+    by_sender: dict[str, PromotionsDigestEntry] = {}
+    for row in rows:
+        entry = by_sender.setdefault(
+            row.sender, PromotionsDigestEntry(sender=row.sender, count=0, opened=0)
+        )
+        entry.count += 1
+        if row.opened_at is not None:
+            entry.opened += 1
+    return sorted(by_sender.values(), key=lambda e: e.count, reverse=True)
 
 
 def new_messages(
@@ -170,12 +223,13 @@ def new_messages(
 
 def store_messages(
     session: Session, messages: list[ProcessedMail]
-) -> list[tuple[MailMessage, str | None]]:
+) -> list[MailMessage]:
     """Caller has already filtered with `new_messages`. Doesn't commit:
     runs inside the rules engine's gated callback, which owns that.
-    Returns each stored row with its draft text (never stored on the row
-    itself: the draft only lives in a pending approval)."""
-    stored: list[tuple[MailMessage, str | None]] = []
+    Drafting a reply is on request only now (Inbox's "Draft a reply"
+    button, app.agents.pat.drafts.request_draft_reply) — nothing here
+    drafts automatically."""
+    stored: list[MailMessage] = []
     for message in messages:
         row = MailMessage(
             provider_message_id=message.provider_message_id,
@@ -211,7 +265,7 @@ def store_messages(
             routed_to=classify.route_for(message.category),
         )
         session.add(row)
-        stored.append((row, message.draft_reply))
+        stored.append(row)
     session.flush()
     return stored
 

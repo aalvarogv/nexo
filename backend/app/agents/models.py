@@ -373,6 +373,11 @@ class MailMessage(SQLModel, table=True):
     # completed (app.api.routes.tasks.update_task) — Inbox shows "Task ·
     # <date>" either way, this only lets it also show the thread as handled.
     handled_at: datetime | None = Field(default=None)
+    # Set once, the first time the owner opens this message in the Inbox
+    # (app.agents.pat.routes.read_mail_message) — a real, if partial, proxy
+    # for "opens" on the weekly Promotions clean-up card. Never set by the
+    # worker: a message the owner never looked at must read as unopened.
+    opened_at: datetime | None = Field(default=None)
 
 
 class JobOffer(SQLModel, table=True):
@@ -719,6 +724,7 @@ class MailMessagePublic(SQLModel):
     draft_approval_id: uuid.UUID | None
     created_at: datetime
     handled_at: datetime | None
+    opened_at: datetime | None
 
 
 class MailMessagesPublic(SQLModel):

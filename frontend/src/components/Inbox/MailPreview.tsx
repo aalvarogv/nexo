@@ -1,16 +1,22 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
+import { useState } from "react"
 
+import type { MailMessagePublic } from "@/client"
 import { AgentsService } from "@/client"
 import { ExtractedItemActions } from "@/components/Inbox/ExtractedItemActions"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { SurfaceCard } from "@/components/ui/surface-card"
 import { useBuiltAgentSlugs } from "@/hooks/useAgentBySlug"
+import { useRequestDraftReply } from "@/hooks/useRequestDraftReply"
 import { formatFullDate, formatShortDate, formatTime } from "@/lib/format"
 import {
+  canRequestDraft,
   DATE_KIND_LABELS,
   draftLabel,
   isPastDate,
-  looksLikeItShouldHaveADraft,
   normaliseExtractedDates,
   normaliseExtractedTasks,
   reviewLabel,
@@ -22,6 +28,59 @@ interface MailPreviewProps {
 }
 
 const ACTIONABLE_DATE_KINDS = new Set(["deadline", "event", "payment_due"])
+
+// "Draft a reply": collapsed to one button until clicked, since most mail
+// never needs one (docs/design/ui-review-decisions.md "Inbox").
+function DraftReplyAction({ message }: { message: MailMessagePublic }) {
+  const [open, setOpen] = useState(false)
+  const [instruction, setInstruction] = useState("")
+  const request = useRequestDraftReply(message.id)
+
+  if (!canRequestDraft(message)) return null
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setOpen(true)}
+      >
+        Draft a reply
+      </Button>
+    )
+  }
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        request.mutate(instruction, { onSuccess: () => setOpen(false) })
+      }}
+    >
+      <Input
+        value={instruction}
+        onChange={(event) => setInstruction(event.target.value)}
+        aria-label="Instruction for the draft (optional)"
+        placeholder="Optional: tell it what to say"
+        maxLength={500}
+      />
+      <div className="flex gap-2">
+        <LoadingButton type="submit" size="sm" loading={request.isPending}>
+          Draft
+        </LoadingButton>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={request.isPending}
+          onClick={() => setOpen(false)}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
 
 export function MailPreview({ messageId }: MailPreviewProps) {
   const builtAgentSlugs = useBuiltAgentSlugs()
@@ -53,7 +112,6 @@ export function MailPreview({ messageId }: MailPreviewProps) {
   const review = reviewLabel(message)
   const draft = draftLabel(message.draft_status)
   const route = routeLabel(message.routed_to, builtAgentSlugs)
-  const draftPending = looksLikeItShouldHaveADraft(message)
 
   return (
     <SurfaceCard className="gap-4 lg:flex">
@@ -159,11 +217,7 @@ export function MailPreview({ messageId }: MailPreviewProps) {
             {draft}
           </span>
         ))}
-      {!draft && draftPending && (
-        <span className="inline-flex h-9 w-fit items-center rounded-full bg-rd-divider px-3.5 text-[13px] font-semibold text-rd-ink">
-          Draft pending: waiting for your local worker
-        </span>
-      )}
+      <DraftReplyAction message={message} />
     </SurfaceCard>
   )
 }

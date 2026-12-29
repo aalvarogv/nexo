@@ -166,12 +166,13 @@ export function routeLabel(
 }
 
 const DRAFT_LABELS: Record<string, string> = {
+  drafting: "Drafting a reply…",
   pending: "Draft waiting for approval",
   approved: "Draft approved · not in Gmail yet",
   saved: "Draft saved in Gmail",
   rejected: "Draft rejected",
   expired: "Draft expired",
-  failed: "Draft not saved",
+  failed: "Couldn't draft a reply",
 }
 
 export function draftLabel(status: string | null | undefined): string | null {
@@ -179,21 +180,14 @@ export function draftLabel(status: string | null | undefined): string | null {
   return DRAFT_LABELS[status] ?? `Draft ${status}`
 }
 
-const REPLY_CATEGORIES = new Set(["important", "scheduling"])
-const BULK_SENDER = /^(no-?reply|newsletter|news|marketing|promo|info|hello)@/i
-
-// A message Pat's own rules (docs/agents/pat.md "Actions and autonomy")
-// would normally draft a reply for, but that has none — most likely
-// because Pat's draft-reply autonomy isn't at the approval level yet.
-// Computed from already-public fields only: the body is never stored, so
-// this can never be known for certain, only hinted at conservatively.
-export function looksLikeItShouldHaveADraft(
-  message: Pick<MailMessagePublic, "category" | "sender" | "draft_status">,
+// Drafting is on request only (the "Draft a reply" button): never offer it
+// for promotions, nor while one is already in flight or waiting on a
+// decision. Mirrors app.agents.pat.drafts.can_request_draft.
+export function canRequestDraft(
+  message: Pick<MailMessagePublic, "category" | "draft_status">,
 ): boolean {
-  if (message.draft_status) return false
-  if (!REPLY_CATEGORIES.has(message.category)) return false
-  const address = message.sender
-    .match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0]
-    ?.toLowerCase()
-  return !(address && BULK_SENDER.test(address))
+  if (message.category === "promotions") return false
+  return !["drafting", "pending", "approved"].includes(
+    message.draft_status ?? "",
+  )
 }

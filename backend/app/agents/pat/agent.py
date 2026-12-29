@@ -22,10 +22,10 @@ from sqlmodel import Session, select
 
 from app.agents.core.messaging import publish_message
 from app.agents.core.registry import AgentRunResult, register_agent
-from app.agents.core.rules import APPROVAL_LEVEL, propose_action
+from app.agents.core.rules import propose_action
 from app.agents.core.runner import StepLogger, run_agent
 from app.agents.models import Agent, AgentRun, MailMessage
-from app.agents.pat.drafts import DRAFT_REPLY, expire_stale_approved_drafts
+from app.agents.pat.drafts import expire_stale_approved_drafts
 from app.agents.pat.provider import MailProvider, MockMailProvider
 from app.agents.pat.store import (
     ProcessedMail,
@@ -127,37 +127,6 @@ def _collect(
         return processed
 
 
-def propose_draft(
-    session: Session, agent: Agent, run: AgentRun, row: MailMessage, text: str
-) -> None:
-    """Level 3: the rules engine opens an approval; nothing is written to
-    Gmail until the owner approves it. The summary names the recipient
-    and category only — never the draft text, which reaches notifications."""
-    if agent.autonomy.get(DRAFT_REPLY) != APPROVAL_LEVEL:
-        # Drafts only ever go through an approval: at any other level the
-        # text would be stored in a proposed action with nothing to wipe
-        # it (ADR 0015), so no draft is proposed at all.
-        return
-    gate = propose_action(
-        session,
-        agent,
-        run,
-        DRAFT_REPLY,
-        f"Draft a reply to {row.sender} ({row.category})",
-        payload={"mail_message_id": str(row.id), "draft_body": text},
-    )
-    approval = gate.proposed_action.approval
-    if approval is None:  # unreachable at level 3; never keep the text
-        gate.proposed_action.payload = None
-        session.add(gate.proposed_action)
-        session.commit()
-        return
-    row.draft_status = "pending"
-    row.draft_approval_id = approval.id
-    session.add(row)
-    session.commit()
-
-
 def _hand_over_job_mail(session: Session, agent: Agent, rows: list[MailMessage]) -> int:
     """Job mail goes to Florentino over agent messaging (ADR 0009) — only
     what Pat already stores: sender and the cleaned summary, never a body.
@@ -191,7 +160,7 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
 
     collected = _collect(step_logger, agent, run, now)
     stored = 0
-    rows: list[tuple[MailMessage, str | None]] = []
+    rows: list[MailMessage] = []
     fresh: list[ProcessedMail] = []
 
     if collected is not None:
@@ -214,15 +183,7 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
                 f" ({skipped} already known)" if skipped else ""
             )
 
-    handed_over = _hand_over_job_mail(session, agent, [row for row, _ in rows])
-
-    drafts_proposed = 0
-    if rows_with_drafts := [(row, text) for row, text in rows if text]:
-        with step_logger.step("Propose draft replies") as step:
-            for row, text in rows_with_drafts:
-                propose_draft(session, agent, run, row, text)
-                drafts_proposed += 1
-            step.detail = f"{drafts_proposed} draft(s) waiting for approval"
+    handed_over = _hand_over_job_mail(session, agent, rows)
 
     with step_logger.step("Purge old mail") as step:
         # Not gated by the rules engine on purpose: deleting private data
@@ -247,7 +208,6 @@ def run_pat(step_logger: StepLogger, agent: Agent, run: AgentRun) -> AgentRunRes
         "purged": purged,
         "categories": dict(categories),
         "low_confidence": needs_review,
-        "drafts_proposed": drafts_proposed,
         "job_mail_handed_over": handed_over,
     }
     if collected is None:

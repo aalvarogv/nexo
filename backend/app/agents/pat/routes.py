@@ -2,7 +2,7 @@
 local worker's analysed batches (worker token). See docs/agents/pat.md."""
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Any, get_args
 
 from fastapi import APIRouter, HTTPException, Query
@@ -15,6 +15,7 @@ from app.agents.core.runner import (
 )
 from app.agents.models import (
     Agent,
+    AgentRun,
     AgentRunPublic,
     MailMessage,
     MailMessagePublic,
@@ -22,7 +23,12 @@ from app.agents.models import (
     MailStatsPublic,
 )
 from app.agents.pat.agent import run_pat_with_batch
-from app.agents.pat.drafts import approved_drafts, finish_draft
+from app.agents.pat.drafts import (
+    DraftRequestPreconditionError,
+    approved_drafts,
+    finish_draft,
+    request_draft_reply,
+)
 from app.agents.pat.store import (
     MAX_DAILY_INGEST,
     MAX_INGEST_BATCH,
@@ -32,10 +38,13 @@ from app.agents.pat.store import (
     ItemAction,
     ItemGroup,
     MailIngestBatch,
+    PromotionsDigestEntry,
     build_mail_stats,
     important_senders_for,
+    promotions_digest,
     resolve_extracted_item,
     stored_in_last_day,
+    vip_unhandled_mail,
 )
 from app.api.deps import CurrentUser, SessionDep, WorkerTokenDep
 from app.models import get_datetime_utc
@@ -78,6 +87,26 @@ def read_mail_stats(session: SessionDep, _current_user: CurrentUser) -> Any:
     return build_mail_stats(session)
 
 
+@router.get("/mail/vip-unhandled", response_model=list[MailMessagePublic])
+def read_vip_unhandled_mail(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """Today's "Needs you" strip: unhandled mail from a VIP sender,
+    without waiting on a notification — placed before /mail/{mail_id} so
+    "vip-unhandled" isn't read as an id."""
+    agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Pat agent not configured")
+    return vip_unhandled_mail(session, agent)
+
+
+@router.get("/mail/promotions-digest", response_model=list[PromotionsDigestEntry])
+def read_promotions_digest(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """The weekly Promotions clean-up card: volume and opens per sender
+    over the last 7 days — placed before /mail/{mail_id} for the same
+    reason as vip-unhandled above."""
+    since = get_datetime_utc() - timedelta(days=7)
+    return promotions_digest(session, since=since)
+
+
 @router.get("/mail/{mail_id}", response_model=MailMessagePublic)
 def read_mail_message(
     session: SessionDep, _current_user: CurrentUser, mail_id: uuid.UUID
@@ -85,6 +114,48 @@ def read_mail_message(
     message = session.get(MailMessage, mail_id)
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
+    if message.opened_at is None:
+        message.opened_at = get_datetime_utc()
+        session.add(message)
+        session.commit()
+        session.refresh(message)
+    return message
+
+
+class DraftReplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    instruction: Annotated[str, StringConstraints(max_length=500)] = ""
+
+
+@router.post("/mail/{mail_id}/draft-reply", response_model=MailMessagePublic)
+def request_mail_draft_reply(
+    session: SessionDep,
+    _current_user: CurrentUser,
+    mail_id: uuid.UUID,
+    body: DraftReplyRequest,
+) -> Any:
+    """The Inbox "Draft a reply" button: queues a local-only LLM job
+    (ADR 0010) drafted from the stored summary, since the full body never
+    reaches here (ADR 0015) — see app.agents.pat.classify.
+    build_summary_draft_prompt."""
+    message = session.get(MailMessage, mail_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    agent = session.exec(select(Agent).where(Agent.slug == "pat")).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Pat agent not configured")
+    run = AgentRun(agent_id=agent.id, trigger="manual", status="succeeded")
+    session.add(run)
+    session.commit()
+    session.refresh(run)
+    try:
+        request_draft_reply(
+            session, agent, run, message=message, instruction=body.instruction
+        )
+    except DraftRequestPreconditionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    session.refresh(message)
     return message
 
 

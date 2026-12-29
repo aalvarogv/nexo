@@ -184,7 +184,15 @@ def draft_for(
     message: Any, analysis: Any, *, model: str | None = OLLAMA_MODEL
 ) -> str | None:
     """A draft reply, only for mail a real person sent asking something.
-    Written by the local model, or the fixed template if that fails."""
+    Written by the local model, or the fixed template if that fails.
+
+    No longer called from `run_cycle` — the redesigned Inbox drafts only
+    on request, from the stored summary (`app.agents.pat.drafts.
+    request_draft_reply`), since by the time the owner clicks "Draft a
+    reply" this script's own `message.body` is long gone (cleared right
+    after analysis, below). Kept here, body-grounded and already tested,
+    for the higher-quality re-fetch-by-id version tracked in the linked
+    GitHub issue."""
     if not classify.wants_reply(
         message.sender, analysis.category, message.body, analysis.tasks
     ):
@@ -269,10 +277,9 @@ def run_cycle(backend: Backend, reader_factory: Any) -> dict[str, int]:
             message.sender, message.subject, message.body, message.received_at, senders
         )
         reviewed += status == "done"
-        item = to_ingest_item(message, analysis, status)
-        if (draft := draft_for(message, analysis)) is not None:
-            item["draft_reply"] = draft
-        items.append(item)
+        # No draft_reply here any more — drafting is on request only now
+        # (see draft_for's own docstring above).
+        items.append(to_ingest_item(message, analysis, status))
         message.body = ""  # drop the text as soon as it's analysed
 
     stored = 0

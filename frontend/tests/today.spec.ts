@@ -148,14 +148,11 @@ test.describe("hero, plan and habits cards", () => {
     page,
   }) => {
     const title = randomTaskTitle()
-    const todayIso = new Date().toISOString().slice(0, 10)
 
     await page.goto("/plan")
-    await page.getByRole("button", { name: "Add Task" }).click()
-    await page.getByLabel("Title").fill(title)
-    await page.getByLabel("Due date").fill(todayIso)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Task created successfully")).toBeVisible()
+    await page.getByLabel("Quick add a task").fill(`${title} today`)
+    await page.getByLabel("Submit quick add").click()
+    await expect(page.getByText("Task created")).toBeVisible()
 
     await page.goto("/health")
     await page.getByRole("button", { name: "Add habit" }).click()

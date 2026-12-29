@@ -25,7 +25,7 @@ const RUN_HISTORY_LIMIT = 7
 type OverviewView = "dashboard" | "room"
 
 const searchSchema = z.object({
-  view: z.enum(["dashboard", "room"]).default("dashboard").catch("dashboard"),
+  view: z.enum(["dashboard", "room"]).optional().catch(undefined),
 })
 
 function agentsOverviewQueryOptions() {
@@ -164,7 +164,7 @@ function RoomPlaceholder() {
 }
 
 function AgentsOverview() {
-  const { view } = Route.useSearch()
+  const { view = "dashboard" } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
 
   return (
@@ -180,7 +180,11 @@ function AgentsOverview() {
           <SegmentedControl<OverviewView>
             label="View"
             value={view}
-            onChange={(next) => navigate({ search: { view: next } })}
+            onChange={(next) =>
+              navigate({
+                search: { view: next === "dashboard" ? undefined : next },
+              })
+            }
             options={[
               { value: "dashboard", label: "Dashboard" },
               { value: "room", label: "Room" },

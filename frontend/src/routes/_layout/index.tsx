@@ -1,16 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { CheckinCard } from "@/components/Mourinho/CheckinCard"
 import { CaptureCard } from "@/components/Today/CaptureCard"
-import { DecisionsCard } from "@/components/Today/DecisionsCard"
 import { HabitsCard } from "@/components/Today/HabitsCard"
-import { OvernightCard } from "@/components/Today/OvernightCard"
+import { NeedsYouCard } from "@/components/Today/NeedsYouCard"
 import { PlanCard } from "@/components/Today/PlanCard"
 import { TodayHero } from "@/components/Today/TodayHero"
 import { TodayWeatherCard } from "@/components/Today/TodayWeatherCard"
 import useAuth from "@/hooks/useAuth"
 import { formatFullDate } from "@/lib/format"
 import { getGreeting } from "@/utils"
+
+// Mourinho's check-in card used to live here; the UI review moves it to
+// Work (its own agent's home section, guidelines §2) — see PR for the Work
+// section. `CheckinCard` itself is untouched, just unused until that PR.
 
 export const Route = createFileRoute("/_layout/")({
   component: Today,
@@ -41,27 +43,22 @@ function Today() {
         <div className="order-1 md:col-span-7">
           <TodayHero />
         </div>
-        <div className="order-2 md:order-3 md:col-span-5">
-          <DecisionsCard />
+        <div className="order-2 md:col-span-5">
+          <NeedsYouCard />
         </div>
-        <div className="order-3 md:order-2 md:col-span-5">
-          <OvernightCard />
-        </div>
-        <div className="order-4 md:col-span-3">
+        <div className="order-3 md:col-span-3">
           <TodayWeatherCard />
         </div>
-        <div className="order-5 md:order-6 md:col-span-7">
+        <div className="order-4 md:order-5 md:col-span-7">
           <PlanCard />
         </div>
-        <div className="order-6 md:order-5 md:col-span-4">
+        <div className="order-5 md:order-4 md:col-span-4">
           <HabitsCard />
         </div>
-        <div className="order-7 md:col-span-5">
+        <div className="order-6 md:col-span-5">
           <CaptureCard />
         </div>
       </div>
-      {/* Superuser-only API: the check-in is the owner's. */}
-      {currentUser?.is_superuser && <CheckinCard />}
     </div>
   )
 }

@@ -140,6 +140,8 @@ test.describe("hero, plan and habits cards", () => {
       page.getByText("Nothing due today, and no habits set up yet."),
     ).toBeVisible()
     await expect(page.getByText("Nothing due today.")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible()
+    await expect(page.getByText("Nothing needs you right now.")).toBeVisible()
   })
 
   test("shows today's progress once a task is due and a habit exists", async ({

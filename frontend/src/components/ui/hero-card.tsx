@@ -20,12 +20,12 @@ function HeroCard({ section, kicker, meta, children, className }: HeroCardProps)
     <section
       data-slot="hero-card"
       className={cn(
-        "flex min-h-[190px] flex-col gap-[18px] rounded-[22px] p-[18px] text-white md:rounded-3xl md:p-[26px] desk:max-h-[200px]",
+        "flex min-h-[190px] flex-col gap-2.5 rounded-[22px] p-4 text-white md:rounded-3xl md:p-5 desk:max-h-[200px]",
         className,
       )}
       style={{ backgroundImage: sectionGradient(section) }}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between">
         <span className="rounded-full bg-white/18 px-3 py-1.5 text-[13px] font-semibold">
           {kicker}
         </span>

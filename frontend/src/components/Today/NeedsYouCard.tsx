@@ -1,21 +1,17 @@
+import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import {
   useMutation,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { ChevronDown } from "lucide-react"
-import { Suspense, useState } from "react"
+import { Suspense } from "react"
 
 import type { ApprovalPublic, NotificationPublic } from "@/client"
 import { AgentsService } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
-import { Chip } from "@/components/ui/chip"
-import {
-  DarkSectionCard,
-  DarkSectionCardHeader,
-} from "@/components/ui/dark-section-card"
+import { DarkSectionCard } from "@/components/ui/dark-section-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import useCustomToast from "@/hooks/useCustomToast"
 import {
@@ -28,6 +24,7 @@ import {
 } from "@/hooks/usePendingApprovals"
 import { formatRelativeTime } from "@/lib/format"
 import { type AgentGroup, groupByAgent } from "@/lib/needsYouGroups"
+import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
 function agentsOverviewQueryOptions() {
@@ -115,10 +112,11 @@ function NotificationRow({
   )
 }
 
-function AgentGroupRow({ group }: { group: AgentGroup }) {
+/** One agent's chip in the strip — opens its approvals/notifications in a
+ * floating panel (a portal, so it never grows the one-line strip). */
+function AgentChip({ group }: { group: AgentGroup }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [expanded, setExpanded] = useState(false)
   const markRead = useMutation({
     mutationFn: (notificationId: string) =>
       AgentsService.markNotificationRead({
@@ -144,35 +142,29 @@ function AgentGroupRow({ group }: { group: AgentGroup }) {
   const total = group.approvals.length + group.notifications.length
 
   return (
-    <div className="rounded-[20px] bg-white/5">
-      <button
-        type="button"
-        onClick={() => setExpanded((value) => !value)}
-        aria-expanded={expanded}
-        className="flex min-h-[48px] w-full items-center gap-3 p-2.5 text-left"
-      >
-        <AgentAvatar name={group.agentName} section="agents" size="sm" />
-        <span className="flex-1 text-sm font-semibold text-white">
-          {group.agentName}
-        </span>
-        <span className="text-xs text-white/70">
-          {group.approvals.length > 0
-            ? `${group.approvals.length} decision${group.approvals.length === 1 ? "" : "s"}`
-            : null}
-          {group.approvals.length > 0 && group.notifications.length > 0
-            ? " · "
-            : null}
-          {group.notifications.length > 0
-            ? `${group.notifications.length} update${group.notifications.length === 1 ? "" : "s"}`
-            : null}
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`size-4 shrink-0 text-white/60 transition-transform ${expanded ? "rotate-180" : ""}`}
-        />
-      </button>
-      {expanded ? (
-        <div className="flex flex-col gap-2 px-2.5 pb-2.5">
+    <DropdownMenuPrimitive.Root>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`${group.agentName}, ${total} update${total === 1 ? "" : "s"}`}
+          className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-white/10 pr-3.5 pl-1.5 text-[13px] font-medium text-white data-[state=open]:bg-white/20"
+        >
+          <AgentAvatar name={group.agentName} section="agents" size="sm" />
+          <span aria-hidden="true">{group.agentName}</span>
+          <span
+            aria-hidden="true"
+            className="rounded-full bg-white/20 px-1.5 text-[11px] font-semibold"
+          >
+            {total}
+          </span>
+        </button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          align="start"
+          sideOffset={8}
+          className="z-50 flex w-80 max-h-[70vh] flex-col gap-2 overflow-y-auto rounded-[20px] bg-rd-ink p-3 shadow-lg"
+        >
           {group.approvals.map((approval) => (
             <DecisionRow key={approval.id} approval={approval} />
           ))}
@@ -183,12 +175,9 @@ function AgentGroupRow({ group }: { group: AgentGroup }) {
               onOpen={() => openNotification(notification)}
             />
           ))}
-        </div>
-      ) : null}
-      <span className="sr-only">
-        {total} items from {group.agentName}
-      </span>
-    </div>
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
   )
 }
 
@@ -201,42 +190,46 @@ function NeedsYouCardContent() {
     overview.data.find((agent) => agent.id === agentId)?.name ?? "Agent"
 
   const groups = groupByAgent(approvals, notifications.data, nameFor)
-  const totalCount = approvals.length + notifications.data.length
+  const nothingWaiting = approvals.length === 0 && groups.length === 0
 
   return (
-    <DarkSectionCard section="today">
-      <DarkSectionCardHeader
-        title="Needs you"
-        trailing={
-          totalCount > 0 ? (
-            <Chip className="bg-white/15 text-white">{totalCount}</Chip>
-          ) : undefined
-        }
-      />
-      {groups.length === 0 ? (
-        <p className="py-3 text-sm text-white/80">
+    <DarkSectionCard
+      section="today"
+      className="flex-row flex-nowrap items-center gap-2.5 overflow-x-auto rd-scroll-thin"
+    >
+      <Link
+        to="/agents/approvals"
+        className={cn(
+          "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold",
+          approvals.length > 0
+            ? "bg-rd-today-accent text-white"
+            : "bg-white/10 text-white/80",
+        )}
+      >
+        {approvals.length} decision{approvals.length === 1 ? "" : "s"} waiting ·
+        Review
+      </Link>
+      {nothingWaiting ? (
+        <span className="truncate text-sm text-white/70">
           Nothing needs you right now.
-        </p>
+        </span>
       ) : (
-        <div className="flex flex-col gap-2">
-          {groups.map((group) => (
-            <AgentGroupRow key={group.agentId} group={group} />
-          ))}
-        </div>
+        groups.map((group) => <AgentChip key={group.agentId} group={group} />)
       )}
     </DarkSectionCard>
   )
 }
 
 function NeedsYouCardFallback() {
-  return <Skeleton className="h-40 rounded-3xl" />
+  return <Skeleton className="h-[52px] rounded-3xl" />
 }
 
 /**
- * Today's compact strip of everything waiting on the owner: pending
- * approvals and each agent's recent notifications, grouped by agent and
- * collapsed until opened (docs/design/ui-review-decisions.md "Today").
- * Replaces the separate Decisions/Overnight cards.
+ * Today's one-line strip of everything waiting on the owner: decisions
+ * waiting plus each agent's recent notifications, one chip per agent that
+ * expands into a floating panel on click
+ * (docs/design/ui-review-decisions.md fix pass, "Today"). Replaces the
+ * separate Decisions/Overnight cards.
  */
 export function NeedsYouCard() {
   return (

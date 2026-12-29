@@ -1,4 +1,9 @@
 import { expect, type Page, test } from "@playwright/test"
+import {
+  DESKTOP_VIEWPORTS,
+  expectNoOverlap,
+  expectNoPageScroll,
+} from "./utils/one-screen"
 import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword, randomTaskTitle } from "./utils/random"
 import { logInUser } from "./utils/user"
@@ -65,51 +70,33 @@ test.beforeEach(async ({ page }) => {
   await seedMeteoForecast(page)
 })
 
-test("shows a morning greeting and today's date", async ({ page }) => {
+// The title row is the date itself, with no greeting
+// (docs/design/ui-review-decisions.md fix pass, "Today").
+test("shows today's date as the page title, with no greeting", async ({
+  page,
+}) => {
   await page.clock.install({ time: new Date("2026-06-15T08:30:00") })
   await page.goto("/")
   await expect(
-    page.getByRole("heading", { name: /^Good morning,/ }),
+    page.getByRole("heading", { name: "Monday 15 June" }),
   ).toBeVisible()
-  await expect(page.getByText("Monday 15 June")).toBeVisible()
-})
-
-test("shows an afternoon greeting", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-06-15T14:00:00") })
-  await page.goto("/")
   await expect(
-    page.getByRole("heading", { name: /^Good afternoon,/ }),
-  ).toBeVisible()
+    page.getByRole("heading", {
+      name: /^Good (morning|afternoon|evening|night),/,
+    }),
+  ).toHaveCount(0)
 })
 
-test("shows an evening greeting", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-06-15T20:00:00") })
-  await page.goto("/")
-  await expect(
-    page.getByRole("heading", { name: /^Good evening,/ }),
-  ).toBeVisible()
-})
-
-test("shows a night greeting", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-06-15T02:00:00") })
-  await page.goto("/")
-  await expect(
-    page.getByRole("heading", { name: /^Good night,/ }),
-  ).toBeVisible()
-})
-
-test("Capture creates a task from quick-add text", async ({ page }) => {
+test("Today's plan creates a task from quick-add text", async ({ page }) => {
   await page.goto("/")
   const title = randomTaskTitle()
 
-  await expect(
-    page.getByRole("button", { name: "Sort into plan" }),
-  ).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Add task" })).toBeDisabled()
 
-  await page.getByLabel(/Write a task/).fill(`${title} tomorrow 16:00`)
+  await page.getByLabel("Quick add a task").fill(`${title} tomorrow 16:00`)
   await expect(page.getByText(`${title} · Tomorrow · 16:00`)).toBeVisible()
 
-  await page.getByRole("button", { name: "Sort into plan" }).click()
+  await page.getByRole("button", { name: "Add task" }).click()
   await expect(page.getByText("Task created")).toBeVisible()
 })
 
@@ -140,7 +127,6 @@ test.describe("hero, plan and habits cards", () => {
       page.getByText("Nothing due today, and no habits set up yet."),
     ).toBeVisible()
     await expect(page.getByText("Nothing due today.")).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible()
     await expect(page.getByText("Nothing needs you right now.")).toBeVisible()
   })
 
@@ -204,5 +190,45 @@ test.describe("hero, plan and habits cards", () => {
     await input.fill("5")
     await input.blur()
     await expect(input).toHaveValue("5")
+  })
+
+  // Global "one screen" rule (docs/design/ui-review-decisions.md fix
+  // pass, foundations): with real content in every card, the page must
+  // still fit without scrolling or overlapping regions at desktop sizes.
+  test("fits one screen with no scroll or overlap at desktop sizes", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    await page.goto("/plan")
+    await page.getByLabel("Quick add a task").fill(`${title} today 09:00`)
+    await page.getByLabel("Submit quick add").click()
+    await expect(page.getByText("Task created")).toBeVisible()
+
+    await page.goto("/health")
+    await page.getByRole("button", { name: "Add habit" }).click()
+    await page.getByLabel("Name").fill("Stretch")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Habit created successfully")).toBeVisible()
+
+    for (const viewport of DESKTOP_VIEWPORTS) {
+      await page.setViewportSize(viewport)
+      await page.goto("/")
+      await expect(page.getByText(title).first()).toBeVisible()
+
+      await expectNoPageScroll(page)
+      await expectNoOverlap(page, [
+        page.getByTestId("today-region-hero"),
+        page.getByTestId("today-region-weather"),
+        page.getByTestId("today-region-plan"),
+        page.getByTestId("today-region-habits"),
+        page.getByTestId("today-region-needs-you"),
+      ])
+
+      if (viewport.name === "1440x900") {
+        await page.screenshot({
+          path: `test-results/today-${viewport.name}.png`,
+        })
+      }
+    }
   })
 })

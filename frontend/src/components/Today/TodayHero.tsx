@@ -1,5 +1,4 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
 import { Suspense } from "react"
 
 import type { TaskPublic } from "@/client"
@@ -41,13 +40,13 @@ function TodayHeroContent() {
       meta={`Updated ${formatTime(new Date())}`}
     >
       {percent === null ? (
-        <p className="text-base text-white/90">
+        <p className="shrink-0 text-base text-white/90">
           Nothing due today, and no habits set up yet.
         </p>
       ) : (
-        <>
+        <div className="flex shrink-0 flex-col gap-2">
           <div className="flex items-baseline gap-2.5">
-            <span className="text-7xl font-bold tracking-tight">
+            <span className="text-5xl font-bold tracking-tight">
               {percent}%
             </span>
             <span className="text-base text-white/85">of today done</span>
@@ -58,27 +57,19 @@ function TodayHeroContent() {
               style={{ width: `${percent}%` }}
             />
           </div>
-        </>
+        </div>
       )}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/plan"
-          className="inline-flex h-11 items-center rounded-full bg-white px-5 text-sm font-semibold text-rd-today-strong"
-        >
-          Open plan
-        </Link>
-        <span className="text-sm text-white/85">
-          {doneTasks.length} of {dueTasks.length} tasks · {doneHabits.length} of{" "}
-          {habits.data.length} habits
-          {nextTask ? ` · next: ${nextTask.title}` : ""}
-        </span>
-      </div>
+      <p className="mt-auto shrink-0 truncate text-sm text-white/85">
+        {doneTasks.length} of {dueTasks.length} tasks · {doneHabits.length} of{" "}
+        {habits.data.length} habits
+        {nextTask ? ` · next: ${nextTask.title}` : ""}
+      </p>
     </HeroCard>
   )
 }
 
 function TodayHeroFallback() {
-  return <Skeleton className="min-h-[270px] rounded-3xl" />
+  return <Skeleton className="min-h-[190px] rounded-3xl" />
 }
 
 export function TodayHero() {

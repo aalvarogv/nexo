@@ -37,7 +37,7 @@ test("selecting a mail shows its extracted items as actionable, never dead butto
   ).toBeVisible()
 })
 
-test("adding an extracted date to Plan opens a confirm step, then shows Added to Plan", async ({
+test("adding an extracted date to Plan opens a confirm step, then links to the task", async ({
   page,
 }) => {
   const summary = await seedMail(page, {
@@ -62,8 +62,11 @@ test("adding an extracted date to Plan opens a confirm step, then shows Added to
   )
   await page.getByRole("button", { name: "Confirm", exact: true }).click()
   expect((await created).ok()).toBeTruthy()
+  // The source email now shows its linked task's own due date, as a link
+  // back to it (docs/design/ui-guidelines.md's Plan section, "Email ↔ task
+  // link, both ways"), not just a static "Added to Plan" label.
   await expect(
-    page.getByTestId("mail-preview").getByText("Added to Plan"),
+    page.getByTestId("mail-preview").getByRole("link", { name: /^Task ·/ }),
   ).toBeVisible()
 })
 

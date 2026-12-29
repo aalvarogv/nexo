@@ -284,15 +284,21 @@ def _normalise_item(group: ItemGroup, item: Any) -> dict[str, Any]:
     was stored in: old rows (from before this feature) hold a bare string
     — the task text, or the ISO date — with no status at all yet."""
     if isinstance(item, dict):
-        return {"status": "pending", "task_id": None, **item}
+        return {"status": "pending", "task_id": None, "task_due_date": None, **item}
     if group == "tasks":
-        return {"text": item, "status": "pending", "task_id": None}
+        return {
+            "text": item,
+            "status": "pending",
+            "task_id": None,
+            "task_due_date": None,
+        }
     return {
         "date": item,
         "kind": "mentioned",
         "label": item,
         "status": "pending",
         "task_id": None,
+        "task_due_date": None,
     }
 
 
@@ -322,11 +328,17 @@ def resolve_extracted_item(
             raise ValueError("title is required to add a task to the Plan")
         task = crud.create_task(
             session=session,
-            task_in=TaskCreate(title=title, due_date=due_date),
+            task_in=TaskCreate(
+                title=title, due_date=due_date, source_mail_id=message.id
+            ),
             owner_id=owner_id,
         )
         item["status"] = "added"
         item["task_id"] = str(task.id)
+        # Denormalised so Inbox can show "Task · <date>" without a second
+        # fetch per item; the task row (not this copy) is what stays current
+        # if the owner later reschedules it from Plan.
+        item["task_due_date"] = due_date.isoformat() if due_date else None
     else:
         item["status"] = "dismissed"
 

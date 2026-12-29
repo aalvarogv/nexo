@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { type TaskPublic, TasksService } from "@/client"
+import { PriorityControl } from "@/components/Plan/PriorityControl"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -28,6 +29,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import { isLifeArea, LIFE_AREAS, lifeAreaLabel } from "@/lib/taskLifeArea"
+import { normalisePriority, TASK_PRIORITIES } from "@/lib/taskPriority"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
@@ -35,6 +38,8 @@ const formSchema = z.object({
   description: z.string().optional(),
   due_date: z.string().optional(),
   due_time: z.string().optional(),
+  priority: z.enum(TASK_PRIORITIES as [string, ...string[]]),
+  life_area: z.string().optional(),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -59,6 +64,8 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
       due_date: task.due_date ?? undefined,
       // HTML time inputs reject a ":ss" suffix at the default 60s step.
       due_time: task.due_time?.slice(0, 5) ?? undefined,
+      priority: normalisePriority(task.priority),
+      life_area: task.life_area ?? "",
     },
   })
 
@@ -70,6 +77,7 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
           ...data,
           due_date: data.due_date || null,
           due_time: data.due_time || null,
+          life_area: isLifeArea(data.life_area) ? data.life_area : null,
         },
       }),
     onSuccess: () => {
@@ -173,6 +181,47 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
                         disabled={!form.watch("due_date")}
                         {...field}
                       />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Priority</FormLabel>
+                    <FormControl>
+                      <PriorityControl
+                        value={normalisePriority(field.value)}
+                        onChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="life_area"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Life area</FormLabel>
+                    <FormControl>
+                      <select
+                        {...field}
+                        className="h-11 w-full rounded-full border border-rd-border-strong bg-rd-surface px-4 text-sm text-rd-ink"
+                      >
+                        <option value="">None</option>
+                        {LIFE_AREAS.map((area) => (
+                          <option key={area} value={area}>
+                            {lifeAreaLabel(area)}
+                          </option>
+                        ))}
+                      </select>
                     </FormControl>
                     <FormMessage />
                   </FormItem>

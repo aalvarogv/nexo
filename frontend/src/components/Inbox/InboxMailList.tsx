@@ -127,6 +127,11 @@ export function InboxMailList({
                         {routeLabel(message.routed_to, builtAgentSlugs)}
                       </span>
                     )}
+                    {message.handled_at && (
+                      <span className="rounded-full bg-rd-health-tint px-2.5 py-1 text-[11px] font-semibold text-rd-health-strong">
+                        Handled
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>

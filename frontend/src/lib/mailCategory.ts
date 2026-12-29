@@ -32,6 +32,7 @@ export type ExtractedTaskItem = {
   text: string
   status: ExtractedItemStatus
   taskId: string | null
+  taskDueDate: string | null
 }
 
 export const DATE_KINDS = [
@@ -55,6 +56,7 @@ export type ExtractedDateItem = {
   label: string
   status: ExtractedItemStatus
   taskId: string | null
+  taskDueDate: string | null
 }
 
 function asStatus(value: unknown): ExtractedItemStatus {
@@ -62,6 +64,10 @@ function asStatus(value: unknown): ExtractedItemStatus {
 }
 
 function asTaskId(value: unknown): string | null {
+  return typeof value === "string" ? value : null
+}
+
+function asTaskDueDate(value: unknown): string | null {
   return typeof value === "string" ? value : null
 }
 
@@ -79,7 +85,9 @@ export function normaliseExtractedTasks(value: unknown): ExtractedTaskItem[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item): ExtractedTaskItem[] => {
     if (typeof item === "string") {
-      return item ? [{ text: item, status: "pending", taskId: null }] : []
+      return item
+        ? [{ text: item, status: "pending", taskId: null, taskDueDate: null }]
+        : []
     }
     if (item && typeof item === "object" && "text" in item) {
       const obj = item as Record<string, unknown>
@@ -89,6 +97,7 @@ export function normaliseExtractedTasks(value: unknown): ExtractedTaskItem[] {
           text: obj.text,
           status: asStatus(obj.status),
           taskId: asTaskId(obj.task_id),
+          taskDueDate: asTaskDueDate(obj.task_due_date),
         },
       ]
     }
@@ -108,6 +117,7 @@ export function normaliseExtractedDates(value: unknown): ExtractedDateItem[] {
               label: item,
               status: "pending",
               taskId: null,
+              taskDueDate: null,
             },
           ]
         : []
@@ -122,6 +132,7 @@ export function normaliseExtractedDates(value: unknown): ExtractedDateItem[] {
           label: typeof obj.label === "string" ? obj.label : obj.date,
           status: asStatus(obj.status),
           taskId: asTaskId(obj.task_id),
+          taskDueDate: asTaskDueDate(obj.task_due_date),
         },
       ]
     }

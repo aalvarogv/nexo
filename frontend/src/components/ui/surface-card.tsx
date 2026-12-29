@@ -1,14 +1,13 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-interface SurfaceCardProps {
-  children: ReactNode
-  className?: string
-}
+type SurfaceCardProps = ComponentProps<"div">
 
-/** The plain white card used across bento layouts: no border, no resting shadow (§5). */
-function SurfaceCard({ children, className }: SurfaceCardProps) {
+/** The plain white card used across bento layouts: no border, no resting
+ * shadow (§5). Forwards any other div prop (e.g. the drag-and-drop handlers
+ * Plan's NoDateList uses as a drop target) straight onto the root element. */
+function SurfaceCard({ children, className, ...rest }: SurfaceCardProps) {
   return (
     <div
       data-slot="surface-card"
@@ -16,6 +15,7 @@ function SurfaceCard({ children, className }: SurfaceCardProps) {
         "flex flex-col gap-1 rounded-3xl bg-rd-surface p-4 md:p-[22px]",
         className,
       )}
+      {...rest}
     >
       {children}
     </div>

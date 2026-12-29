@@ -36,16 +36,33 @@ describe("reviewLabel", () => {
 describe("normaliseExtractedTasks", () => {
   test("wraps an old bare-string task as a pending item", () => {
     expect(normaliseExtractedTasks(["Reply to Ana"])).toEqual([
-      { text: "Reply to Ana", status: "pending", taskId: null },
+      {
+        text: "Reply to Ana",
+        status: "pending",
+        taskId: null,
+        taskDueDate: null,
+      },
     ])
   })
 
-  test("keeps a new-shape task's own status and task id", () => {
+  test("keeps a new-shape task's own status, task id and due date", () => {
     expect(
       normaliseExtractedTasks([
-        { text: "Pay the invoice", status: "added", task_id: "t-1" },
+        {
+          text: "Pay the invoice",
+          status: "added",
+          task_id: "t-1",
+          task_due_date: "2027-02-01",
+        },
       ]),
-    ).toEqual([{ text: "Pay the invoice", status: "added", taskId: "t-1" }])
+    ).toEqual([
+      {
+        text: "Pay the invoice",
+        status: "added",
+        taskId: "t-1",
+        taskDueDate: "2027-02-01",
+      },
+    ])
   })
 
   test("drops anything that isn't a usable task", () => {
@@ -63,11 +80,12 @@ describe("normaliseExtractedDates", () => {
         label: "2027-01-20",
         status: "pending",
         taskId: null,
+        taskDueDate: null,
       },
     ])
   })
 
-  test("keeps a new-shape date's kind, label, status and task id", () => {
+  test("keeps a new-shape date's kind, label, status, task id and task due date", () => {
     expect(
       normaliseExtractedDates([
         {
@@ -76,6 +94,7 @@ describe("normaliseExtractedDates", () => {
           label: "Reply by 2027-02-01",
           status: "added",
           task_id: "t-2",
+          task_due_date: "2027-02-01",
         },
       ]),
     ).toEqual([
@@ -85,6 +104,7 @@ describe("normaliseExtractedDates", () => {
         label: "Reply by 2027-02-01",
         status: "added",
         taskId: "t-2",
+        taskDueDate: "2027-02-01",
       },
     ])
   })
@@ -99,6 +119,7 @@ describe("normaliseExtractedDates", () => {
         label: "2027-02-01",
         status: "pending",
         taskId: null,
+        taskDueDate: null,
       },
     ])
   })

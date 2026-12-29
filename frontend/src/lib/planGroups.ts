@@ -50,6 +50,31 @@ export function shiftIsoDate(isoDate: string, days: number): string {
   return toLocalIsoDate(d)
 }
 
+/** The 1st of the calendar month containing `isoDate`. */
+export function firstOfMonth(isoDate: string): string {
+  return `${isoDate.slice(0, 7)}-01`
+}
+
+/** Monday-first weeks covering the calendar month containing `isoDate`,
+ * padded with the adjoining months' days so every row has 7 cells — the
+ * mini sidebar calendar and Plan's Month view share this. */
+export function monthGridDates(isoDate: string): string[] {
+  const first = new Date(`${firstOfMonth(isoDate)}T00:00:00`)
+  const firstWeekday = first.getDay() === 0 ? 6 : first.getDay() - 1
+  const start = new Date(first)
+  start.setDate(start.getDate() - firstWeekday)
+
+  const month = first.getMonth()
+  const cells: string[] = []
+  const cursor = new Date(start)
+  while (cells.length % 7 !== 0 || cursor.getMonth() === month) {
+    cells.push(toLocalIsoDate(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+    if (cells.length > 42) break // 6 weeks, hard stop against an infinite loop
+  }
+  return cells
+}
+
 /** Every task due on exactly `isoDate`, done or not, due time first. */
 export function tasksForDate(
   tasks: TaskPublic[],
@@ -58,6 +83,23 @@ export function tasksForDate(
   return tasks
     .filter((t) => t.due_date === isoDate)
     .sort((a, b) => (a.due_time ?? "").localeCompare(b.due_time ?? ""))
+}
+
+/** Incomplete tasks with no due date at all — the sidebar's "No date" list
+ * and a drop target for drag-and-drop (dropping onto it clears due_date). */
+export function tasksWithNoDate(tasks: TaskPublic[]): TaskPublic[] {
+  return tasks.filter((t) => !t.due_date && !t.is_completed)
+}
+
+// No duration/estimate field exists on Task yet, so each task stands for a
+// flat, nominal hour on the week grid's load bar — not a real time
+// estimate, just enough to flag an over-full day until a real one exists.
+const ASSUMED_HOURS_PER_TASK = 1
+export const LOAD_WARNING_HOURS = 8
+
+/** A day's estimated load in hours, for the week grid's per-day load bar. */
+export function dayLoadHours(tasks: TaskPublic[], isoDate: string): number {
+  return tasksForDate(tasks, isoDate).length * ASSUMED_HOURS_PER_TASK
 }
 
 export interface TaskGroup {

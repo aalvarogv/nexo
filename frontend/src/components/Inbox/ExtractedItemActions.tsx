@@ -1,9 +1,11 @@
+import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { useResolveExtractedItem } from "@/hooks/useResolveExtractedItem"
+import { formatShortDate } from "@/lib/format"
 import type { ExtractedItemStatus } from "@/lib/mailCategory"
 
 interface ExtractedItemActionsProps {
@@ -14,6 +16,8 @@ interface ExtractedItemActionsProps {
   defaultTitle: string
   defaultDueDate?: string
   itemLabel: string
+  taskId?: string | null
+  taskDueDate?: string | null
 }
 
 // "Add to Plan" opens a short confirm step (pre-filled, editable title and
@@ -27,6 +31,8 @@ export function ExtractedItemActions({
   defaultTitle,
   defaultDueDate,
   itemLabel,
+  taskId,
+  taskDueDate,
 }: ExtractedItemActionsProps) {
   const [confirming, setConfirming] = useState(false)
   const [title, setTitle] = useState(defaultTitle)
@@ -34,9 +40,20 @@ export function ExtractedItemActions({
   const resolve = useResolveExtractedItem(mailId)
 
   if (status === "added") {
-    return (
+    const label = taskDueDate
+      ? `Task · ${formatShortDate(`${taskDueDate}T00:00:00`)}`
+      : "Task · no date"
+    return taskId ? (
+      <Link
+        to="/plan"
+        search={{ task: taskId }}
+        className="inline-flex h-8 w-fit items-center rounded-full bg-rd-divider px-3 text-xs font-semibold text-rd-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rd-ink"
+      >
+        {label}
+      </Link>
+    ) : (
       <span className="inline-flex h-8 w-fit items-center rounded-full bg-rd-divider px-3 text-xs font-semibold text-rd-ink">
-        Added to Plan
+        {label}
       </span>
     )
   }

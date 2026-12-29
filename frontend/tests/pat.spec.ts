@@ -143,9 +143,12 @@ test("adding an extracted task to Plan creates a real task there", async ({
   )
   await row.getByRole("button", { name: "Confirm", exact: true }).click()
   expect((await created).ok()).toBeTruthy()
-  await expect(row.getByText("Added to Plan")).toBeVisible()
+  // No date was extracted for this item, so the task has none either — the
+  // link back to it still shows (docs/design/ui-guidelines.md's Plan
+  // section, "Email ↔ task link, both ways").
+  await expect(row.getByRole("link", { name: "Task · no date" })).toBeVisible()
 
-  await page.goto("/plan")
+  await page.goto("/plan?view=list")
   await expect(
     page.getByTestId("task-group").getByTestId("task-row").filter({
       hasText: taskText,

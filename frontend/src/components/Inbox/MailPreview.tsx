@@ -114,6 +114,8 @@ export function MailPreview({ messageId }: MailPreviewProps) {
                       defaultTitle={item.label}
                       defaultDueDate={item.date}
                       itemLabel={item.label}
+                      taskId={item.taskId}
+                      taskDueDate={item.taskDueDate}
                     />
                   )}
                 </li>
@@ -134,6 +136,8 @@ export function MailPreview({ messageId }: MailPreviewProps) {
                   status={item.status}
                   defaultTitle={item.text}
                   itemLabel={item.text}
+                  taskId={item.taskId}
+                  taskDueDate={item.taskDueDate}
                 />
               </li>
             ))}

@@ -84,6 +84,21 @@ def validate_task_due_time(due_date: date | None, due_time: time | None) -> None
 # date.weekday(): 0 = Monday .. 6 = Sunday.
 WEEKDAY_CODES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 RECURRENCE_FREQUENCIES = ("daily", "weekly")
+TASK_PRIORITIES = ("high", "medium", "low")
+# The life area a task belongs to (docs/design/ui-guidelines.md §3: "Task and
+# item tags use the colour of the life area they belong to"), not the agent
+# that created it. Optional — plenty of tasks (most, today) don't need one.
+TASK_LIFE_AREAS = ("work", "study", "health", "personal")
+
+
+def validate_task_priority(priority: str) -> None:
+    if priority not in TASK_PRIORITIES:
+        raise ValueError(f"priority must be one of {TASK_PRIORITIES}")
+
+
+def validate_task_life_area(life_area: str | None) -> None:
+    if life_area is not None and life_area not in TASK_LIFE_AREAS:
+        raise ValueError(f"life_area must be one of {TASK_LIFE_AREAS}")
 
 
 # Shared properties
@@ -151,6 +166,15 @@ class TaskBase(SQLModel):
     due_date: date | None = Field(default=None)
     due_time: time | None = Field(default=None)
     is_completed: bool = False
+    # High/medium/low (TASK_PRIORITIES); drives the Plan task card's left
+    # border and chip (docs/design/ui-guidelines.md §6). Medium is the
+    # natural-language add flow's default when the owner doesn't pick one.
+    priority: str = Field(default="medium", max_length=10)
+    # work | study | health | personal (TASK_LIFE_AREAS), or None — the Plan
+    # task card's section tag. Unset by every creation path today (natural-
+    # language add has no syntax for it yet); only settable from a task's
+    # own edit dialog.
+    life_area: str | None = Field(default=None, max_length=20)
 
 
 # Properties to receive on task creation
@@ -159,6 +183,11 @@ class TaskCreate(TaskBase):
     # independent Task per generated date instead of a single task — see
     # crud.create_task / crud.create_recurring_tasks.
     recurrence: TaskRecurrenceCreate | None = None
+    # Set only by app.agents.pat.store.resolve_extracted_item when a task is
+    # created from an email's extracted item ("Add to Plan") — the public
+    # POST /tasks/ endpoint also accepts it, but nothing in the UI sets it
+    # directly; ownership of the task itself is still owner_id-gated.
+    source_mail_id: uuid.UUID | None = None
 
 
 # Properties to receive on task update
@@ -168,6 +197,8 @@ class TaskUpdate(SQLModel):
     due_date: date | None = Field(default=None)
     due_time: time | None = Field(default=None)
     is_completed: bool | None = None
+    priority: str | None = Field(default=None, max_length=10)
+    life_area: str | None = Field(default=None, max_length=20)
     # Only meaningful when the task has a recurrence_id. "future" also
     # applies title/description/due_time to every sibling task due on or
     # after this one — never due_date or is_completed, which stay
@@ -191,6 +222,14 @@ class Task(TaskBase, table=True):
         default=None, foreign_key="task_recurrence.id", ondelete="SET NULL"
     )
     recurrence: TaskRecurrence | None = Relationship(back_populates="tasks")
+    # The email this task was created from ("Add to Plan" on an extracted
+    # item — app.agents.pat.store.resolve_extracted_item), if any. No
+    # Python relationship to app.agents.models.MailMessage: that module
+    # already imports from here, so a back-reference would be circular;
+    # app.api.routes.tasks reads the row directly by id when it needs it.
+    source_mail_id: uuid.UUID | None = Field(
+        default=None, foreign_key="mail_message.id", ondelete="SET NULL"
+    )
 
 
 # Properties to return via API, id is always required
@@ -200,6 +239,7 @@ class TaskPublic(TaskBase):
     created_at: datetime | None = None
     completed_at: datetime | None = None
     recurrence_id: uuid.UUID | None = None
+    source_mail_id: uuid.UUID | None = None
 
 
 class TasksPublic(SQLModel):

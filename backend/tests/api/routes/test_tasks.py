@@ -23,8 +23,59 @@ def test_create_task(
     assert content["description"] == data["description"]
     assert content["is_completed"] is False
     assert content["due_date"] is None
+    assert content["priority"] == "medium"
     assert "id" in content
     assert "owner_id" in content
+
+
+def test_create_task_with_a_priority(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "priority": "high"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 200
+    assert response.json()["priority"] == "high"
+
+
+def test_create_task_with_an_unknown_priority_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "priority": "urgent"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 422
+
+
+def test_create_task_with_a_life_area(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "life_area": "health"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 200
+    assert response.json()["life_area"] == "health"
+
+
+def test_create_task_with_an_unknown_life_area_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "life_area": "fun"}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 422
 
 
 def test_create_task_with_due_date_and_time(
@@ -159,6 +210,31 @@ def test_update_task(
     assert content["is_completed"] is True
     assert content["id"] == str(task.id)
     assert content["owner_id"] == str(task.owner_id)
+
+
+def test_update_task_with_a_priority(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+    response = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"priority": "low"},
+    )
+    assert response.status_code == 200
+    assert response.json()["priority"] == "low"
+
+
+def test_update_task_with_an_unknown_priority_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    task = create_random_task(db)
+    response = client.put(
+        f"{settings.API_V1_STR}/tasks/{task.id}",
+        headers=superuser_token_headers,
+        json={"priority": "urgent"},
+    )
+    assert response.status_code == 422
 
 
 def test_update_task_setting_due_time_without_an_existing_due_date_is_rejected(

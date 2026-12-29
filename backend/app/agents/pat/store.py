@@ -6,15 +6,34 @@ backend validates and stores worker results exactly like its own. It is
 also everything Neon ever holds about an e-mail (ADR 0015).
 """
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlmodel import Session, col, delete, func, select
 
+from app import crud
 from app.agents.models import Agent, MailMessage, MailStatsPublic
 from app.agents.pat import classify
 from app.agents.pat.provider import RawMailMessage
+from app.models import TaskCreate
+
+DateKind = Literal["deadline", "event", "payment_due", "mentioned"]
+
+
+class ExtractedDate(BaseModel):
+    """One date Pat found, with what it's for and a one-line label — see
+    `classify.extract_dates`. The model's own dates are never trusted
+    (`classify.parse_llm_result`'s comment), so this always comes from the
+    deterministic rules, which alone have the sentence context for a kind."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    kind: DateKind
+    label: str = Field(max_length=classify.TASK_MAX_CHARS)
+
 
 DEFAULT_RETENTION_DAYS = 30
 # Upper bound for one ingest call: a day of mail for one person, with a
@@ -43,7 +62,9 @@ class ProcessedMail(BaseModel):
     category: Category
     confidence: float = Field(ge=0, le=1)
     summary: str = Field(max_length=classify.SUMMARY_MAX_CHARS)
-    dates: list[date] = Field(default_factory=list, max_length=classify.MAX_DATES)
+    dates: list[ExtractedDate] = Field(
+        default_factory=list, max_length=classify.MAX_DATES
+    )
     tasks: list[str] = Field(default_factory=list, max_length=classify.MAX_TASKS)
     llm_status: LlmStatus
     # Block 7b: a draft reply written on the owner's machine (local model or
@@ -107,7 +128,7 @@ def process_raw_message(
         category=cast(Category, analysis.category),
         confidence=analysis.confidence,
         summary=analysis.summary,
-        dates=[date.fromisoformat(d) for d in analysis.dates],
+        dates=[ExtractedDate.model_validate(d) for d in analysis.dates],
         tasks=analysis.tasks,
         llm_status=llm_status,
         draft_reply=classify.template_reply(raw.body)
@@ -164,9 +185,25 @@ def store_messages(
             category=message.category,
             confidence=message.confidence,
             summary=message.summary,
+            # Every item starts "pending": the owner can still "Add to
+            # Plan" or "Dismiss" it (see `app.agents.pat.routes.
+            # resolve_extracted_item`). `task_id` is set once "Add to Plan"
+            # creates a `Task` for it.
             extracted={
-                "dates": [d.isoformat() for d in message.dates],
-                "tasks": message.tasks,
+                "dates": [
+                    {
+                        "date": d.date.isoformat(),
+                        "kind": d.kind,
+                        "label": d.label,
+                        "status": "pending",
+                        "task_id": None,
+                    }
+                    for d in message.dates
+                ],
+                "tasks": [
+                    {"text": t, "status": "pending", "task_id": None}
+                    for t in message.tasks
+                ],
             },
             llm_status=message.llm_status,
             # Computed here from the validated category, never taken
@@ -226,3 +263,77 @@ def build_mail_stats(session: Session) -> MailStatsPublic:
         if agent_slug is not None
     }
     return MailStatsPublic(total=total, by_category=by_category, routed=routed)
+
+
+# --- Extracted item actions (Inbox "Add to Plan" / "Dismiss") ----------
+
+ItemGroup = Literal["tasks", "dates"]
+ItemAction = Literal["add_to_plan", "dismiss"]
+
+
+class ExtractedItemNotFoundError(ValueError):
+    pass
+
+
+class ExtractedItemAlreadyResolvedError(ValueError):
+    pass
+
+
+def _normalise_item(group: ItemGroup, item: Any) -> dict[str, Any]:
+    """Every item read back is a dict with a status, whichever shape it
+    was stored in: old rows (from before this feature) hold a bare string
+    — the task text, or the ISO date — with no status at all yet."""
+    if isinstance(item, dict):
+        return {"status": "pending", "task_id": None, **item}
+    if group == "tasks":
+        return {"text": item, "status": "pending", "task_id": None}
+    return {
+        "date": item,
+        "kind": "mentioned",
+        "label": item,
+        "status": "pending",
+        "task_id": None,
+    }
+
+
+def resolve_extracted_item(
+    session: Session,
+    message: MailMessage,
+    *,
+    group: ItemGroup,
+    index: int,
+    action: ItemAction,
+    owner_id: uuid.UUID,
+    title: str | None = None,
+    due_date: date | None = None,
+) -> MailMessage:
+    """ "Add to Plan" creates a real `Task` and marks the item "added";
+    "Dismiss" just marks it "dismissed". Either way the item never goes
+    back to "pending" — each extracted item is resolved once."""
+    items = [_normalise_item(group, item) for item in message.extracted.get(group, [])]
+    if not 0 <= index < len(items):
+        raise ExtractedItemNotFoundError(f"no {group}[{index}] on this message")
+    item = items[index]
+    if item["status"] != "pending":
+        raise ExtractedItemAlreadyResolvedError(f"{group}[{index}] is already resolved")
+
+    if action == "add_to_plan":
+        if title is None:
+            raise ValueError("title is required to add a task to the Plan")
+        task = crud.create_task(
+            session=session,
+            task_in=TaskCreate(title=title, due_date=due_date),
+            owner_id=owner_id,
+        )
+        item["status"] = "added"
+        item["task_id"] = str(task.id)
+    else:
+        item["status"] = "dismissed"
+
+    extracted = dict(message.extracted)
+    extracted[group] = items
+    message.extracted = extracted
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    return message

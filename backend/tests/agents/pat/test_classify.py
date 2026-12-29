@@ -144,11 +144,60 @@ def test_keywords_match_whole_words_only() -> None:
 def test_extracts_dates_relative_to_the_received_day(
     text: str, expected: list[str]
 ) -> None:
-    assert classify.extract_dates(text, date(2027, 1, 8)) == expected
+    dates = classify.extract_dates(text, date(2027, 1, 8))
+    assert classify.date_values(dates) == expected
 
 
 def test_a_past_day_and_month_resolves_to_next_year() -> None:
-    assert classify.extract_dates("on 3 January", date(2026, 12, 20)) == ["2027-01-03"]
+    dates = classify.extract_dates("on 3 January", date(2026, 12, 20))
+    assert classify.date_values(dates) == ["2027-01-03"]
+
+
+def test_each_date_carries_a_kind_and_a_one_line_label() -> None:
+    dates = classify.extract_dates(
+        "El segundo plazo de la matrícula vence el 31 de enero.", date(2027, 1, 8)
+    )
+    assert dates == [
+        {
+            "date": "2027-01-31",
+            "kind": "deadline",
+            "label": "El segundo plazo de la matrícula vence el 31 de enero.",
+        }
+    ]
+
+
+def test_payment_context_wins_over_a_weaker_kind_for_the_same_date() -> None:
+    dates = classify.extract_dates(
+        "Meeting on 2027-01-20. Payment due 2027-01-20.", date(2027, 1, 8)
+    )
+    assert dates == [
+        {
+            "date": "2027-01-20",
+            "kind": "payment_due",
+            "label": "Payment due 2027-01-20.",
+        }
+    ]
+
+
+def test_a_date_with_no_kind_context_is_just_mentioned() -> None:
+    dates = classify.extract_dates("See you on 2027-01-20.", date(2027, 1, 8))
+    assert dates[0]["kind"] == "mentioned"
+
+
+def test_generic_security_advice_is_never_extracted_as_a_task() -> None:
+    body = (
+        "Please contact your bank if you notice any suspicious activity. "
+        "Please review your account security settings regularly. "
+        "We recommend you report any fraudulent activity to your local "
+        "police department."
+    )
+    assert classify.extract_tasks(body) == []
+
+
+def test_a_concrete_ask_still_counts_as_a_task_despite_the_filter() -> None:
+    assert classify.extract_tasks("Please pay the invoice by March 3rd.") == [
+        "Please pay the invoice by March 3rd."
+    ]
 
 
 def test_extracts_requests_as_tasks_without_links_or_addresses() -> None:

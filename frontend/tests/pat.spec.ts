@@ -26,7 +26,7 @@ test("shows Pat's classified mail with category and review badges", async ({
   const jobs = await seedMail(page, {
     category: "jobs",
     summary: "Interview invitation for a data role",
-    dates: ["2027-01-20"],
+    dates: [{ date: "2027-01-20", kind: "event", label: "Call on 2027-01-20" }],
     tasks: ["Confirm your availability"],
   })
   const unsure = await seedMail(page, {
@@ -105,7 +105,7 @@ test("filters Pat's mail by category", async ({ page }) => {
   await expect(page.getByText(promo)).toHaveCount(0)
 })
 
-test("shows who a mail is for, without implying it was sent", async ({
+test("holds mail routed to an agent that isn't built yet, never implying it was delivered", async ({
   page,
 }) => {
   const scheduling = await seedMail(page, {
@@ -118,7 +118,60 @@ test("shows who a mail is for, without implying it was sent", async ({
   await page.getByRole("button", { name: "scheduling", exact: true }).click()
 
   const row = page.getByTestId("mail-row").filter({ hasText: scheduling })
-  await expect(row.getByText("For Casio")).toBeVisible()
+  await expect(row.getByText("Held for Casio (not built yet)")).toBeVisible()
+})
+
+test("adding an extracted task to Plan creates a real task there", async ({
+  page,
+}) => {
+  const summary = await seedMail(page, {
+    category: "jobs",
+    summary: "Please confirm the interview slot",
+    tasks: [`Confirm the slot ${crypto.randomUUID().slice(0, 8)}`],
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "jobs", exact: true }).click()
+  const row = page.getByTestId("mail-row").filter({ hasText: summary })
+  const taskText = `test-e2e task ${crypto.randomUUID().slice(0, 8)}`
+
+  await row.getByRole("button", { name: "Add to Plan", exact: true }).click()
+  const titleInput = row.getByLabel(/Task title/)
+  await titleInput.fill(taskText)
+  const created = page.waitForResponse(
+    (r) => r.url().includes("/items/tasks/") && r.request().method() === "POST",
+  )
+  await row.getByRole("button", { name: "Confirm", exact: true }).click()
+  expect((await created).ok()).toBeTruthy()
+  await expect(row.getByText("Added to Plan")).toBeVisible()
+
+  await page.goto("/plan")
+  await expect(
+    page.getByTestId("task-group").getByTestId("task-row").filter({
+      hasText: taskText,
+    }),
+  ).toBeVisible()
+})
+
+test("dismissing an extracted date needs no confirm step", async ({ page }) => {
+  const summary = await seedMail(page, {
+    category: "important",
+    summary: "Renewal notice",
+    dates: [
+      { date: "2027-03-01", kind: "deadline", label: "Renew by 2027-03-01" },
+    ],
+  })
+
+  await openPat(page)
+  await page.getByRole("button", { name: "important", exact: true }).click()
+  const row = page.getByTestId("mail-row").filter({ hasText: summary })
+
+  const dismissed = page.waitForResponse(
+    (r) => r.url().includes("/items/dates/") && r.request().method() === "POST",
+  )
+  await row.getByRole("button", { name: "Dismiss", exact: true }).click()
+  expect((await dismissed).ok()).toBeTruthy()
+  await expect(row.getByText("Dismissed")).toBeVisible()
 })
 
 test("a pending draft links to the inbox, and approving it saves it", async ({

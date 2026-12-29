@@ -9,6 +9,10 @@
 
 @theme inline {
   --font-sans: "Inter", system-ui, sans-serif;
+  /* One-screen desktop layouts (docs/design/ui-review-decisions.md,
+     foundations) switch on at 1200px, distinct from Tailwind's default
+     `lg` (1024px) which is already used for other breakpoints. */
+  --breakpoint-desk: 75rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -287,6 +291,28 @@
 
 .rd-live {
   animation: rd-pulse 1.6s ease-out infinite;
+}
+
+/* Thin scrollbar for a card's own scrolling body (one-screen layouts,
+   docs/design/ui-review-decisions.md, foundations) — the card's outer
+   bounds never grow, only this inner area scrolls. */
+.rd-scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rd-border-strong) transparent;
+}
+
+.rd-scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.rd-scroll-thin::-webkit-scrollbar-thumb {
+  background-color: var(--rd-border-strong);
+  border-radius: 999px;
+}
+
+.rd-scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

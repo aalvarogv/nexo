@@ -2,11 +2,11 @@ import uuid
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.habits.streaks import compute_streaks, recent_days
+from app.habits.streaks import RECENT_DAYS, compute_streaks, recent_days
 from app.models import (
     Habit,
     HabitCheckIn,
@@ -24,8 +24,10 @@ from app.models import (
 router = APIRouter(prefix="/habits", tags=["habits"])
 
 
-def _with_progress(habit: Habit, today: date) -> HabitWithProgressPublic:
-    days = recent_days(habit.entries, today)
+def _with_progress(
+    habit: Habit, today: date, history_days: int
+) -> HabitWithProgressPublic:
+    days = recent_days(habit.entries, today, history_days)
     today_entry = next((day for day in days if day.date == today), None)
     current_streak, best_streak = compute_streaks(habit.entries, today)
     return HabitWithProgressPublic(
@@ -38,9 +40,16 @@ def _with_progress(habit: Habit, today: date) -> HabitWithProgressPublic:
 
 
 @router.get("/", response_model=HabitsWithProgressPublic)
-def read_habits(session: SessionDep, current_user: CurrentUser) -> Any:
+def read_habits(
+    session: SessionDep,
+    current_user: CurrentUser,
+    days: int = Query(default=RECENT_DAYS, ge=1, le=90),
+) -> Any:
     """
-    Retrieve habits, each with today's entry, a 7-day history and streaks.
+    Retrieve habits, each with today's entry, a history of `days` days
+    (default 7, for Today's week strip; Health's read-only history asks
+    for 28) and streaks, which always look at full entry history
+    regardless of `days`.
     """
     if current_user.is_superuser:
         statement = select(Habit).order_by(col(Habit.created_at))
@@ -52,7 +61,7 @@ def read_habits(session: SessionDep, current_user: CurrentUser) -> Any:
         )
     habits = session.exec(statement).all()
     today = get_datetime_utc().date()
-    data = [_with_progress(habit, today) for habit in habits]
+    data = [_with_progress(habit, today, days) for habit in habits]
     return HabitsWithProgressPublic(data=data, count=len(data))
 
 
@@ -164,4 +173,4 @@ def check_in_habit(
         session.add(entry)
     session.commit()
     session.refresh(habit)
-    return _with_progress(habit, today)
+    return _with_progress(habit, today, RECENT_DAYS)

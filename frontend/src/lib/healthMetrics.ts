@@ -68,3 +68,32 @@ export function seriesByMetric(
     .slice(0, days)
     .sort((a, b) => a.day.localeCompare(b.day))
 }
+
+export interface TrendSummary {
+  avg: number
+  min: number
+  max: number
+  /** Mean ± 1 standard deviation, clamped to [min, max] — a simple, honest
+   * "usual range" since no per-metric reference range is configured yet. */
+  usualRange: [number, number]
+}
+
+/** Avg/min/max/usual-range over a series of raw values. Empty input returns
+ * all zeros — callers should check `values.length` before trusting this. */
+export function summarizeTrend(values: number[]): TrendSummary {
+  if (values.length === 0) {
+    return { avg: 0, min: 0, max: 0, usualRange: [0, 0] }
+  }
+  const avg = values.reduce((sum, v) => sum + v, 0) / values.length
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const variance =
+    values.reduce((sum, v) => sum + (v - avg) ** 2, 0) / values.length
+  const stdDev = Math.sqrt(variance)
+  return {
+    avg,
+    min,
+    max,
+    usualRange: [Math.max(min, avg - stdDev), Math.min(max, avg + stdDev)],
+  }
+}

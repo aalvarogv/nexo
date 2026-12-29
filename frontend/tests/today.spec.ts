@@ -168,4 +168,41 @@ test.describe("hero, plan and habits cards", () => {
     await expect(page.getByText(title).first()).toBeVisible()
     await expect(page.getByText("Drink water")).toBeVisible()
   })
+
+  // Ticking is Today's one check-in point (docs/design/ui-review-decisions.md
+  // "Today") — Health only creates/edits/deletes habits and shows a
+  // read-only history, see tests/health.spec.ts.
+  test("checks in a boolean habit from Today", async ({ page }) => {
+    await page.goto("/health")
+    await page.getByRole("button", { name: "Add habit" }).click()
+    await page.getByLabel("Name").fill("Meditate")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Habit created successfully")).toBeVisible()
+
+    await page.goto("/")
+    const row = page.getByTestId("habit-row").filter({ hasText: "Meditate" })
+    await row.getByRole("checkbox").click()
+    await expect(row.getByRole("checkbox")).toHaveAttribute(
+      "data-state",
+      "checked",
+    )
+  })
+
+  test("logs a numeric habit's value from Today", async ({ page }) => {
+    await page.goto("/health")
+    await page.getByRole("button", { name: "Add habit" }).click()
+    await page.getByLabel("Name").fill("Water")
+    await page.getByLabel("Type").click()
+    await page.getByRole("option", { name: "Numeric" }).click()
+    await page.getByLabel("Target").fill("8")
+    await page.getByLabel("Unit").fill("glasses")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Habit created successfully")).toBeVisible()
+
+    await page.goto("/")
+    const input = page.getByLabel('Log glasses for "Water"')
+    await input.fill("5")
+    await input.blur()
+    await expect(input).toHaveValue("5")
+  })
 })

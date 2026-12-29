@@ -72,6 +72,21 @@ def test_read_habits_includes_progress_fields(
     assert len(entry["recent_days"]) == 7
 
 
+def test_read_habits_accepts_a_longer_history_window(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    habit = create_random_habit(db)
+    response = client.get(
+        f"{settings.API_V1_STR}/habits/",
+        params={"days": 28},
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    content = response.json()
+    entry = next(item for item in content["data"] if item["id"] == str(habit.id))
+    assert len(entry["recent_days"]) == 28
+
+
 def test_update_habit(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

@@ -3506,9 +3506,23 @@ export type tasksUpdateTaskResponse = tasksUpdateTaskResponses[keyof tasksUpdate
 export type habitsReadHabitsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+    };
     url: '/api/v1/habits/';
 };
+
+export type habitsReadHabitsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type habitsReadHabitsError = habitsReadHabitsErrors[keyof habitsReadHabitsErrors];
 
 export type habitsReadHabitsResponses = {
     /**

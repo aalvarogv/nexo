@@ -21,3 +21,4 @@ Short ADRs: context, decision, consequences. One file per decision, numbered seq
 - [0017 — Apple Health ingestion: an iOS Shortcut pushes daily totals](0017-apple-health-ingestion.md)
 - [0018 — Redesign navigation: pill nav, quick-action rail, bottom bar](0018-redesign-navigation.md)
 - [0019 — A fallback weather provider for Meteo, behind the same interface](0019-meteo-fallback-provider.md)
+- [0020 — Remove the desktop quick-action rail](0020-remove-quick-action-rail.md)

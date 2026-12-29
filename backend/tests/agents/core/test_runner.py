@@ -1,8 +1,10 @@
 from datetime import timedelta
 
+import httpx
 import pytest
 from sqlmodel import Session, col, select
 
+from app.agents.core.errors import MissingConfigError, RetryableFetchError
 from app.agents.core.registry import AgentRunResult, register_agent
 from app.agents.core.runner import (
     AgentAlreadyRunningError,
@@ -69,7 +71,11 @@ def test_run_agent_fails_and_marks_step_failed(db: Session) -> None:
     run = run_agent(db, agent, trigger="manual")
 
     assert run.status == "failed"
-    assert run.error == "network down"
+    # Not the raw message: an unexpected exception's text may carry
+    # private data, so only its sanitised type reaches the owner — see
+    # app.agents.core.errors.public_error_message.
+    assert run.error == "ValueError — see server logs"
+    assert run.error_type is None
 
     db.refresh(agent)
     assert agent.status == "error"
@@ -77,7 +83,47 @@ def test_run_agent_fails_and_marks_step_failed(db: Session) -> None:
     steps = db.exec(select(AgentRunStep).where(AgentRunStep.run_id == run.id)).all()
     assert len(steps) == 1
     assert steps[0].status == "failed"
-    assert steps[0].detail == "network down"
+    assert steps[0].detail == "ValueError — see server logs"
+
+
+def test_run_agent_classifies_a_known_cause(db: Session) -> None:
+    agent = create_test_agent(db)
+
+    @register_agent(agent.slug)
+    def handler(
+        step_logger: StepLogger, _agent: Agent, _run: AgentRun
+    ) -> AgentRunResult:
+        with step_logger.step("configure"):
+            raise MissingConfigError("no CalDAV address configured yet")
+
+    run = run_agent(db, agent, trigger="manual")
+
+    assert run.status == "failed"
+    assert run.error == "no CalDAV address configured yet"
+    assert run.error_type == "missing_config"
+
+
+def test_run_agent_classifies_a_wrapped_cause(db: Session) -> None:
+    agent = create_test_agent(db)
+
+    @register_agent(agent.slug)
+    def handler(
+        step_logger: StepLogger, _agent: Agent, _run: AgentRun
+    ) -> AgentRunResult:
+        with step_logger.step("fetch"):
+            try:
+                request = httpx.Request("GET", "https://example.com")
+                response = httpx.Response(429, request=request)
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise RetryableFetchError("upstream returned 429") from exc
+
+    run = run_agent(db, agent, trigger="manual")
+
+    assert run.status == "failed"
+    assert run.error == "upstream returned 429"
+    assert run.error_type == "rate_limited"
+    assert run.retryable is True
 
 
 def test_run_agent_raises_when_paused(db: Session) -> None:
@@ -126,7 +172,8 @@ def test_run_agent_reclaims_orphaned_run(db: Session) -> None:
     assert run.status == "succeeded"
     db.refresh(stuck)
     assert stuck.status == "failed"
-    assert stuck.error == "orphaned: exceeded running timeout"
+    assert stuck.error == "Didn't finish in time — likely a backend restart mid-run."
+    assert stuck.error_type == "stalled"
 
 
 def test_run_agent_raises_cooldown_for_automatic_triggers(db: Session) -> None:

@@ -20,6 +20,9 @@ function run(overrides: Partial<AgentRunPublic> = {}): AgentRunPublic {
     started_at: "2026-12-24T09:00:00Z",
     finished_at: "2026-12-24T09:01:00Z",
     error: null,
+    error_type: null,
+    retryable: false,
+    retry_after_seconds: null,
     summary: null,
     output: null,
     ...overrides,
@@ -91,30 +94,67 @@ describe("runHistoryStates", () => {
 describe("agentOutcome", () => {
   test("prefers the current step while running", () => {
     const outcome = agentOutcome(
-      { current_step: "Fetching mail" },
+      { current_step: "Fetching mail", slug: "meteo" },
       run({ status: "running" }),
     )
     expect(outcome).toBe("Currently: Fetching mail")
   })
 
-  test("shows the failed run's error over its summary", () => {
+  test("falls back to the failed run's own error when the cause is unknown", () => {
     const outcome = agentOutcome(
-      { current_step: null },
+      { current_step: null, slug: "meteo" },
       run({ status: "failed", error: "No data since Tuesday", summary: "x" }),
     )
     expect(outcome).toBe("No data since Tuesday")
   })
 
+  test("shows the catalogue summary for a known error_type", () => {
+    const outcome = agentOutcome(
+      { current_step: null, slug: "meteo" },
+      run({
+        status: "failed",
+        error_type: "rate_limited",
+        error: "Open-Meteo returned 429",
+      }),
+    )
+    expect(outcome).toBe("Hit a rate limit calling an external service.")
+  })
+
+  // A local Date, not a UTC "Z" literal, round-tripped through
+  // toISOString — same reasoning as format.test.ts: the expectation below
+  // must hold regardless of the machine's own timezone.
+  const pendingSince = new Date(2026, 11, 24, 14, 32).toISOString()
+
+  test("shows the local worker wait for a dependent agent with no failed run", () => {
+    const outcome = agentOutcome(
+      { current_step: null, slug: "pat" },
+      run({ status: "succeeded" }),
+      { offline: true, pending_since: pendingSince },
+    )
+    expect(outcome).toBe("Waiting for your local worker since 14:32")
+  })
+
+  test("never shows the worker wait for an agent that doesn't depend on it", () => {
+    const outcome = agentOutcome(
+      { current_step: null, slug: "meteo" },
+      run({ status: "succeeded", summary: "3-day forecast stored" }),
+      { offline: true, pending_since: pendingSince },
+    )
+    expect(outcome).toBe("3-day forecast stored")
+  })
+
   test("falls back to the run's summary otherwise", () => {
     const outcome = agentOutcome(
-      { current_step: null },
+      { current_step: null, slug: "florentino" },
       run({ status: "succeeded", summary: "3 new offers above 70." }),
     )
     expect(outcome).toBe("3 new offers above 70.")
   })
 
   test("is null with no current step and no run", () => {
-    expect(agentOutcome({ current_step: null }, undefined)).toBeNull()
+    expect(
+      agentOutcome({ current_step: null, slug: "meteo" }, undefined),
+    ).toBeNull()
   })
 })
 

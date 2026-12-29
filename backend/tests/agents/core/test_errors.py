@@ -2,12 +2,15 @@
 
 import logging
 
+import httpx
 import pytest
 from sqlalchemy import text
 from sqlmodel import Session
 
 from app.agents.core.errors import (
     ActionPreconditionError,
+    MissingConfigError,
+    classify_run_error,
     log_action_failure,
     redacted_traceback,
 )
@@ -51,6 +54,41 @@ def test_the_failure_log_keeps_the_stack_but_drops_every_message(
 def test_a_precondition_error_keeps_its_owner_facing_message() -> None:
     error = ActionPreconditionError("the target was resumed by hand")
     assert "the target was resumed by hand" in redacted_traceback(error)
+
+
+@pytest.mark.parametrize(
+    ("make_error", "expected"),
+    [
+        (
+            lambda: MissingConfigError("no CalDAV address configured yet"),
+            "missing_config",
+        ),
+        (lambda: _http_status_error(429), "rate_limited"),
+        (lambda: _http_status_error(401), "auth"),
+        (lambda: _http_status_error(503), "upstream_error"),
+        (lambda: httpx.ReadTimeout("timed out"), "timeout"),
+        (lambda: httpx.ConnectError("refused"), "network"),
+        (lambda: RuntimeError("something else"), None),
+    ],
+)
+def test_classify_run_error_buckets_known_causes(make_error, expected) -> None:
+    assert classify_run_error(make_error()) == expected
+
+
+def test_classify_run_error_walks_a_wrapper_to_its_cause() -> None:
+    try:
+        raise _http_status_error(429)
+    except httpx.HTTPStatusError as cause:
+        wrapper = ValueError("source failed")
+        wrapper.__cause__ = cause
+
+    assert classify_run_error(wrapper) == "rate_limited"
+
+
+def _http_status_error(status_code: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", "https://example.com")
+    response = httpx.Response(status_code, request=request)
+    return httpx.HTTPStatusError("failed", request=request, response=response)
 
 
 def test_sql_errors_hide_parameters_and_their_log_drops_the_rest(

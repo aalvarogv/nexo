@@ -81,6 +81,69 @@ def validate_task_due_time(due_date: date | None, due_time: time | None) -> None
         raise ValueError("due_time requires a due_date")
 
 
+# date.weekday(): 0 = Monday .. 6 = Sunday.
+WEEKDAY_CODES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+RECURRENCE_FREQUENCIES = ("daily", "weekly")
+
+
+# Shared properties
+class TaskRecurrenceBase(SQLModel):
+    # "daily" | "weekly" — plain str, not Literal: this base also backs the
+    # TaskRecurrence table model, and SQLModel can't map typing.Literal to a
+    # column type. validate_task_recurrence checks it's one of the two.
+    frequency: str = Field(max_length=10)
+    # Comma-separated, distinct subset of WEEKDAY_CODES (e.g. "mon,wed,fri").
+    # Only for "weekly" — always None for "daily" (validate_task_recurrence).
+    weekdays: str | None = Field(default=None, max_length=27)
+    # Exactly one of end_date/end_count is set (validate_task_recurrence).
+    end_date: date | None = Field(default=None)
+    end_count: int | None = Field(default=None, ge=1, le=366)
+
+
+# Properties to receive on task creation, nested under TaskCreate.recurrence
+class TaskRecurrenceCreate(TaskRecurrenceBase):
+    pass
+
+
+# Database model, database table inferred from class name
+class TaskRecurrence(TaskRecurrenceBase, table=True):
+    __tablename__ = "task_recurrence"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    created_at: datetime = Field(default_factory=get_datetime_utc)
+
+    tasks: list[Task] = Relationship(back_populates="recurrence")
+
+
+def validate_task_recurrence(
+    recurrence: TaskRecurrenceCreate, due_date: date | None
+) -> None:
+    """Checked once, on creation — a recurrence rule itself is never edited.
+
+    `due_date` is the series' own start date (TaskCreate.due_date), always
+    required since every generated instance needs somewhere to start from.
+    """
+    if due_date is None:
+        raise ValueError("a recurring task needs a due_date to start from")
+    if recurrence.frequency not in RECURRENCE_FREQUENCIES:
+        raise ValueError(f"frequency must be one of {RECURRENCE_FREQUENCIES}")
+    if recurrence.frequency == "weekly":
+        chosen = recurrence.weekdays.split(",") if recurrence.weekdays else []
+        if not chosen:
+            raise ValueError("weekly recurrence needs at least one weekday")
+        if len(set(chosen)) != len(chosen) or not set(chosen) <= set(WEEKDAY_CODES):
+            raise ValueError("weekdays must be distinct values from mon..sun")
+    elif recurrence.weekdays:
+        raise ValueError("daily recurrence doesn't take weekdays")
+    if (recurrence.end_date is None) == (recurrence.end_count is None):
+        raise ValueError("recurrence needs exactly one of end_date or end_count")
+    if recurrence.end_date is not None and recurrence.end_date < due_date:
+        raise ValueError("recurrence end_date can't be before its start due_date")
+
+
 # Shared properties
 class TaskBase(SQLModel):
     title: str = Field(min_length=1, max_length=255)
@@ -92,7 +155,10 @@ class TaskBase(SQLModel):
 
 # Properties to receive on task creation
 class TaskCreate(TaskBase):
-    pass
+    # When set, due_date is the series' start and this creates one
+    # independent Task per generated date instead of a single task — see
+    # crud.create_task / crud.create_recurring_tasks.
+    recurrence: TaskRecurrenceCreate | None = None
 
 
 # Properties to receive on task update
@@ -102,6 +168,11 @@ class TaskUpdate(SQLModel):
     due_date: date | None = Field(default=None)
     due_time: time | None = Field(default=None)
     is_completed: bool | None = None
+    # Only meaningful when the task has a recurrence_id. "future" also
+    # applies title/description/due_time to every sibling task due on or
+    # after this one — never due_date or is_completed, which stay
+    # per-instance. Not a stored column: popped before sqlmodel_update.
+    apply_to: Literal["this", "future"] = "this"
 
 
 # Database model, database table inferred from class name
@@ -116,6 +187,10 @@ class Task(TaskBase, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
     owner: User | None = Relationship(back_populates="tasks")
+    recurrence_id: uuid.UUID | None = Field(
+        default=None, foreign_key="task_recurrence.id", ondelete="SET NULL"
+    )
+    recurrence: TaskRecurrence | None = Relationship(back_populates="tasks")
 
 
 # Properties to return via API, id is always required
@@ -124,6 +199,7 @@ class TaskPublic(TaskBase):
     owner_id: uuid.UUID
     created_at: datetime | None = None
     completed_at: datetime | None = None
+    recurrence_id: uuid.UUID | None = None
 
 
 class TasksPublic(SQLModel):

@@ -9,6 +9,7 @@ import { Suspense, useState } from "react"
 import type { AgentRunWithSteps } from "@/client"
 import { AgentsService } from "@/client"
 import { FlorentinoPanel } from "@/components/Agents/FlorentinoPanel"
+import { LastFailureBanner } from "@/components/Agents/LastFailureBanner"
 import { PatMailList } from "@/components/Agents/PatMailList"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { MourinhoPanel } from "@/components/Mourinho/MourinhoPanel"
@@ -239,6 +240,8 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
           </Badge>
         </div>
       </div>
+
+      <LastFailureBanner agent={agent} mostRecentRun={runs.data[0]} />
 
       <Suspense fallback={<Skeleton className="h-9 w-64" />}>
         <AgentControls agentId={agentId} />

@@ -3,7 +3,10 @@ import type { TaskPublic } from "@/client"
 import {
   completedThisWeek,
   groupTasksByDueDate,
+  isValidIsoDate,
+  shiftIsoDate,
   startOfWeek,
+  tasksForDate,
   toLocalIsoDate,
   weekDates,
   weekHeroStats,
@@ -159,5 +162,73 @@ describe("weekHeroStats", () => {
     expect(stats.dueCountByDate["2026-12-22"]).toBe(1)
     expect(stats.dueCountByDate[TODAY]).toBe(1)
     expect(stats.dueCountByDate["2026-12-26"]).toBe(0)
+  })
+
+  test("summarises a different week than today's when weekIso points elsewhere", () => {
+    const stats = weekHeroStats(
+      [
+        task({ due_date: "2026-12-29", is_completed: true }), // next week
+        task({ due_date: TODAY, is_completed: false }), // this week, irrelevant here
+        task({ due_date: "2026-12-20", is_completed: false }), // overdue vs. real today
+      ],
+      "2026-12-29", // viewing next week
+      TODAY, // but today is still the 24th
+    )
+    expect(stats.total).toBe(1)
+    expect(stats.done).toBe(1)
+    // Overdue stays anchored to the real today, not the viewed week.
+    expect(stats.overdue).toBe(1)
+  })
+})
+
+describe("isValidIsoDate", () => {
+  test("accepts a real calendar date", () => {
+    expect(isValidIsoDate(TODAY)).toBe(true)
+  })
+
+  test("rejects a shape-correct but non-existent date", () => {
+    // Without this check, `new Date("2026-13-40...")` is an Invalid Date
+    // whose own local-day read comes back as the literal "NaN-NaN-NaN".
+    expect(isValidIsoDate("2026-13-40")).toBe(false)
+  })
+
+  test("rejects 31 February, which JS would otherwise roll into March", () => {
+    expect(isValidIsoDate("2026-02-31")).toBe(false)
+  })
+})
+
+describe("shiftIsoDate", () => {
+  test("moves forward across a month boundary", () => {
+    expect(shiftIsoDate("2026-12-29", 7)).toBe("2027-01-05")
+  })
+
+  test("moves backward", () => {
+    expect(shiftIsoDate(TODAY, -7)).toBe("2026-12-17")
+  })
+})
+
+describe("tasksForDate", () => {
+  test("returns only tasks due that day, done and not done, due time first", () => {
+    const late = task({ title: "Late", due_date: TODAY, due_time: "18:00:00" })
+    const early = task({
+      title: "Early",
+      due_date: TODAY,
+      due_time: "08:00:00",
+    })
+    const noTime = task({ title: "No time", due_date: TODAY, due_time: null })
+    const otherDay = task({ title: "Other day", due_date: "2026-12-25" })
+    const done = task({
+      title: "Done",
+      due_date: TODAY,
+      due_time: "09:00:00",
+      is_completed: true,
+    })
+
+    expect(tasksForDate([late, early, noTime, otherDay, done], TODAY)).toEqual([
+      noTime,
+      early,
+      done,
+      late,
+    ])
   })
 })

@@ -19,6 +19,11 @@ from app.models import (
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
+# What an "apply to all future" edit propagates to sibling instances of the
+# same recurrence — never due_date or is_completed/completed_at, which stay
+# per-instance (app.models.TaskUpdate.apply_to).
+FUTURE_PROPAGATABLE_FIELDS = {"title", "description", "due_time"}
+
 
 @router.get("/", response_model=TasksPublic)
 def read_tasks(
@@ -99,6 +104,7 @@ def update_task(
     if not current_user.is_superuser and (task.owner_id != current_user.id):
         raise HTTPException(status_code=403, detail="Not enough permissions")
     update_dict = task_in.model_dump(exclude_unset=True)
+    apply_to_future = update_dict.pop("apply_to", "this") == "future"
     effective_due_date = update_dict.get("due_date", task.due_date)
     effective_due_time = update_dict.get("due_time", task.due_time)
     try:
@@ -112,6 +118,24 @@ def update_task(
         update_dict["completed_at"] = (
             get_datetime_utc() if update_dict["is_completed"] else None
         )
+
+    if apply_to_future and task.recurrence_id is not None and task.due_date is not None:
+        future_fields = {
+            key: value
+            for key, value in update_dict.items()
+            if key in FUTURE_PROPAGATABLE_FIELDS
+        }
+        if future_fields:
+            siblings = session.exec(
+                select(Task)
+                .where(Task.recurrence_id == task.recurrence_id)
+                .where(col(Task.due_date) >= task.due_date)
+                .where(Task.id != task.id)
+            ).all()
+            for sibling in siblings:
+                sibling.sqlmodel_update(future_fields)
+                session.add(sibling)
+
     task.sqlmodel_update(update_dict)
     session.add(task)
     session.commit()

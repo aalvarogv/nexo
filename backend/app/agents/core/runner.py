@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -5,10 +6,18 @@ from datetime import datetime, timedelta
 from sqlalchemy import update
 from sqlmodel import Session, col, select
 
-from app.agents.core.errors import RetryableFetchError
+from app.agents.core.errors import (
+    RetryableFetchError,
+    classify_run_error,
+    log_run_failure,
+    public_error_message,
+    redacted_traceback,
+)
 from app.agents.core.registry import get_agent_handler
 from app.agents.models import Agent, AgentRun, AgentRunStep
 from app.models import get_datetime_utc
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_COOLDOWN_MINUTES = 30
 DEFAULT_RUNNING_TIMEOUT_MINUTES = 15
@@ -47,10 +56,16 @@ class StepLogger:
             yield step
         except Exception as exc:
             step.status = "failed"
-            step.detail = str(exc)[:255]
+            step.detail = public_error_message(exc)
             step.finished_at = get_datetime_utc()
             self._session.add(step)
             self._session.commit()
+            logger.error(
+                "Step %s (run %s) failed\n%s",
+                name,
+                self._run.id,
+                redacted_traceback(exc),
+            )
             raise
         else:
             step.status = "succeeded"
@@ -86,7 +101,8 @@ def _reclaim_orphaned_run(session: Session, agent: Agent, now: datetime) -> None
 
     if stuck_run is not None:
         stuck_run.status = "failed"
-        stuck_run.error = "orphaned: exceeded running timeout"
+        stuck_run.error = "Didn't finish in time — likely a backend restart mid-run."
+        stuck_run.error_type = "stalled"
         stuck_run.finished_at = now
         session.add(stuck_run)
 
@@ -187,12 +203,14 @@ def run_agent(
         result = handler(step_logger, agent, run)
     except Exception as exc:
         run.status = "failed"
-        run.error = str(exc)[:255]
+        run.error = public_error_message(exc)
+        run.error_type = classify_run_error(exc)
         run.finished_at = get_datetime_utc()
         agent.status = "error"
         if isinstance(exc, RetryableFetchError):
             run.retryable = True
             run.retry_after_seconds = exc.retry_after_seconds
+        log_run_failure(agent.slug, run.id, exc)
     else:
         run.status = "succeeded"
         run.summary = result.summary

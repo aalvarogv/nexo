@@ -227,6 +227,18 @@ export type AgentRunPublic = {
      */
     error: string | null;
     /**
+     * Error Type
+     */
+    error_type: string | null;
+    /**
+     * Retryable
+     */
+    retryable: boolean;
+    /**
+     * Retry After Seconds
+     */
+    retry_after_seconds: number | null;
+    /**
      * Summary
      */
     summary: string | null;
@@ -304,6 +316,18 @@ export type AgentRunWithSteps = {
      * Error
      */
     error: string | null;
+    /**
+     * Error Type
+     */
+    error_type: string | null;
+    /**
+     * Retryable
+     */
+    retryable: boolean;
+    /**
+     * Retry After Seconds
+     */
+    retry_after_seconds: number | null;
     /**
      * Summary
      */
@@ -2461,6 +2485,7 @@ export type TaskCreate = {
      * Is Completed
      */
     is_completed?: boolean;
+    recurrence?: TaskRecurrenceCreate | null;
 };
 
 /**
@@ -2503,6 +2528,32 @@ export type TaskPublic = {
      * Completed At
      */
     completed_at?: string | null;
+    /**
+     * Recurrence Id
+     */
+    recurrence_id?: string | null;
+};
+
+/**
+ * TaskRecurrenceCreate
+ */
+export type TaskRecurrenceCreate = {
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Weekdays
+     */
+    weekdays?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * End Count
+     */
+    end_count?: number | null;
 };
 
 /**
@@ -2529,6 +2580,10 @@ export type TaskUpdate = {
      * Is Completed
      */
     is_completed?: boolean | null;
+    /**
+     * Apply To
+     */
+    apply_to?: 'this' | 'future';
 };
 
 /**
@@ -4723,7 +4778,7 @@ export type agentsReadAgentResponses = {
     /**
      * Successful Response
      */
-    200: AgentPublic;
+    200: AgentOverviewPublic;
 };
 
 export type agentsReadAgentResponse = agentsReadAgentResponses[keyof agentsReadAgentResponses];

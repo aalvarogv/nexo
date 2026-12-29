@@ -40,8 +40,10 @@ but it has one home section.
 
 - **Desktop:** top bar of white pills — logo (left), section navigation
   (centre), user (right). The active section is a black pill with white text;
-  every section shows a 7 px dot in its colour. A narrow floating rail on the
-  left holds quick actions: add task, capture, approvals, settings.
+  every section shows a 7 px dot in its colour. No separate quick-action rail:
+  adding a task lives in Plan, approvals in the Agents section (and its own
+  "View approvals" link), settings in the user menu — each already one click
+  away, so a second path to the same place would only be redundant chrome.
 - **Phone:** floating bottom bar with Today, Plan, Inbox, Work, Health
   (active = black pill). Agents is reached from an icon in the top-right corner,
   which shows a red dot when something has failed. A floating black "+"
@@ -152,10 +154,45 @@ Units sit next to the number in a smaller size and `muted` colour
   show "Expired" and no actions.
 - **Draft reply:** text in a `surface-subtle` block, and a line saying what
   approving does ("Saves it to your Gmail drafts. Pat never sends.").
-- **Week strip:** seven day pills with weekday, date and load; today is the
-  filled one.
+- **Week strip:** seven day pills with weekday, date and load; the selected
+  day is the filled one, today gets a small dot when it isn't the selection.
+  On Plan the strip is navigable — tap a day, arrows move a full week, a
+  "Jump to today" pill appears once you've moved off the current week.
+- **Day summary:** below Plan's week strip, the selected day's own Tasks,
+  Habits and Events, each its own card. A day before today is read-only
+  except for ticking a task (no edit/delete); habit check-ins only exist
+  for today, since the habit API has no past-day check-in. Events is a
+  fixed "waiting for Casio" placeholder until that agent exists — same
+  never-invent rule as any other not-yet-built integration.
+- **Quick add:** a single-line box (Plan) or textarea (Today's Capture) that
+  parses natural language deterministically — no LLM — into a title plus an
+  optional date, time and recurrence (e.g. "dentist tue 16:00", "gym mon wed
+  fri until 31 jan"). As soon as the text parses to more than a plain title,
+  a one-line preview appears below the box ("dentist · Tue · 16:00") showing
+  exactly what will be created; nothing saves until the user presses the
+  button. The full Add Task dialog stays available alongside it for anyone
+  who wants the complete form (description field, no parsing ambiguity).
+  Capture only sorts into tasks so far — events and habits still route to
+  their own screens.
+- **Recurring tasks vs. habits:** both repeat, but they answer different
+  questions. A recurring task (quick add's "every day" / "mon wed fri") is a
+  concrete to-do that happens to repeat — each occurrence is its own `Task`
+  row with its own due date, independently completable, editable "this one"
+  or "all future" instances. A habit is the thing being tracked over time —
+  one `Habit` row with a streak computed across its daily entries, never a
+  per-day task. Use a recurring task for "take the bins out every Tuesday";
+  use a habit for "meditate daily" where the point is the streak itself.
 - **Run grid:** one row per agent — avatar, name, section, status, last 14 runs
-  as 16 px squares (7 on phone), and the latest outcome in one sentence.
+  as 16 px squares (7 on phone), and the latest outcome in one sentence — a
+  failed run's own plain-English cause (never its raw error), from the same
+  catalogue as the failure banner below.
+- **Failure banner:** top of an agent's page, above its KPIs — what happened,
+  when, and what happens next (retrying / waiting for you / its next
+  scheduled run / "run it again"), from a fixed catalogue of known causes,
+  never a raw error message. Destructive (red) for an actual failed run;
+  default (grey) for "Needs attention" when the agent is only degraded, e.g.
+  waiting on the local worker. Raw technical detail (`error_type`, the full
+  sanitised message) only with Developer mode on.
 - **Pipeline:** one column per stage on `surface-subtle`, white mini-cards
   inside, with a warning line in `#B3261A` when action is overdue.
 - **Agent detail:** what the agent did for you (KPIs and results) first; the

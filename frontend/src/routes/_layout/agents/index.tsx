@@ -10,6 +10,8 @@ import { HandoffsRow } from "@/components/Agents/HandoffsRow"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
+import { useLocalWorkerStatus } from "@/hooks/useLocalWorkerStatus"
+import { dependsOnLocalWorker } from "@/lib/agentErrorCatalogue"
 import { isAgentHealthy } from "@/lib/agentHealth"
 
 const RUN_HISTORY_LIMIT = 7
@@ -56,6 +58,11 @@ function ControlRoomContent() {
     queries: overview.data.map((agent) => agentRunsQueryOptions(agent.id)),
     combine: (results) => results.map((r) => r.data),
   })
+  // One shared poll for every row whose agent depends on the local
+  // worker (Pat, Florentino, Mourinho) — see lib/agentErrorCatalogue.ts.
+  const { data: workerStatus } = useLocalWorkerStatus(
+    overview.data.some((agent) => dependsOnLocalWorker(agent.slug)),
+  )
 
   if (overview.data.length === 0) {
     return <p className="text-muted-foreground">No agents yet.</p>
@@ -84,6 +91,7 @@ function ControlRoomContent() {
               agent={agent}
               departmentName={departmentName(agent.department_id)}
               runs={runsByAgent[i]}
+              workerStatus={workerStatus}
             />
           ))}
           <HandoffsRow handoffs={handoffs.data} />
@@ -93,6 +101,7 @@ function ControlRoomContent() {
             agent={previewAgent}
             departmentName={departmentName(previewAgent.department_id)}
             mostRecentRun={runsByAgent[previewIndex]?.[0]}
+            workerStatus={workerStatus}
           />
         </div>
       </div>

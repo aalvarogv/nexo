@@ -1,5 +1,4 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
 import { useMemo } from "react"
 
 import type { AgentTimelineBlockPublic } from "@/client"
@@ -88,13 +87,13 @@ function TodaysTimeline() {
             <div className="flex flex-col gap-2.5">
               {rows.map(([agentId, { name, blocks }]) => (
                 <div key={agentId} className="flex items-center gap-3">
-                  <Link
-                    to="/agents/$agentId"
-                    params={{ agentId }}
-                    className="w-[92px] shrink-0 truncate text-[13px] font-medium text-white hover:underline"
-                  >
+                  {/* Plain text, not a link: the Agents list right below
+                      already links to this same agent by name, and a
+                      second "Meteo" link here made name-based locators
+                      elsewhere on this page ambiguous. */}
+                  <span className="w-[92px] shrink-0 truncate text-[13px] font-medium text-white">
                     {name}
-                  </Link>
+                  </span>
                   <div className="relative h-5 flex-1 rounded-md bg-white/10">
                     {blocks.map((block) => {
                       const startPct =

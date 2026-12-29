@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import timedelta
 from io import BytesIO
 
 import pytest
@@ -9,6 +10,7 @@ from app.agents.core.llm import claim_next_llm_job
 from app.agents.core.runner import run_agent
 from app.agents.models import Agent, CandidateDocument, JobOffer
 from app.core.config import settings
+from app.models import Task, get_datetime_utc
 
 from .conftest import live
 
@@ -312,3 +314,97 @@ def test_saving_the_profile_sends_target_roles_to_mourinho(
     messages = fetch_unconsumed_messages(db, mourinho, "target_roles")
     assert len(messages) == before + 1
     assert messages[-1].payload == {"roles": ["Data Scientist"]}
+
+
+def test_needs_followup_after_seven_days_of_silence(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    created = client.post(
+        f"{URL}/applications",
+        headers=superuser_token_headers,
+        json={"company": "Quiet Co", "role": "Analyst", "status": "applied"},
+    ).json()
+    assert created["needs_followup"] is False
+
+    old = get_datetime_utc() - timedelta(days=8)
+    client.patch(
+        f"{URL}/applications/{created['id']}",
+        headers=superuser_token_headers,
+        json={"applied_at": old.isoformat()},
+    )
+    overdue = client.get(
+        f"{URL}/applications/{created['id']}", headers=superuser_token_headers
+    ).json()
+    assert overdue["needs_followup"] is True
+
+    snoozed = client.post(
+        f"{URL}/applications/{created['id']}/snooze-followup",
+        headers=superuser_token_headers,
+    ).json()
+    assert snoozed["needs_followup"] is False
+
+
+def test_followup_task_is_created_once_and_linked_back(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    created = client.post(
+        f"{URL}/applications",
+        headers=superuser_token_headers,
+        json={"company": "Slow SA", "role": "Engineer", "status": "applied"},
+    ).json()
+
+    client.post(
+        f"{URL}/applications/{created['id']}/followup-task",
+        headers=superuser_token_headers,
+    )
+    client.post(
+        f"{URL}/applications/{created['id']}/followup-task",
+        headers=superuser_token_headers,
+    )
+
+    tasks = db.exec(
+        select(Task).where(Task.source_application_id == created["id"])
+    ).all()
+    assert len(tasks) == 1
+    assert "Slow SA" in tasks[0].title and "Engineer" in tasks[0].title
+    assert tasks[0].life_area == "work"
+
+
+def test_draft_followup_is_deterministic_and_mentions_the_role(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    created = client.post(
+        f"{URL}/applications",
+        headers=superuser_token_headers,
+        json={"company": "Acme", "role": "Data Analyst", "status": "applied"},
+    ).json()
+    draft = client.post(
+        f"{URL}/applications/{created['id']}/draft-followup",
+        headers=superuser_token_headers,
+    ).json()
+    assert "Data Analyst" in draft["draft"] and "Acme" in draft["draft"]
+
+
+def test_skills_demand_reads_matched_and_missing_from_fit_explanation(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    offer = JobOffer(
+        source_key="test:skills-demand",
+        source="mock",
+        title="Data Analyst",
+        company="Acme",
+        description="",
+        fit_score=70,
+        fit_explanation={"matched": ["SQL"], "missing": ["Airflow"], "reasons": []},
+        status="shortlisted",
+    )
+    db.add(offer)
+    db.commit()
+
+    data = client.get(f"{URL}/skills-demand", headers=superuser_token_headers).json()[
+        "data"
+    ]
+    by_skill = {item["skill"].lower(): item for item in data}
+    assert by_skill["sql"]["on_cv"] is True
+    assert by_skill["airflow"]["on_cv"] is False
+    assert by_skill["sql"]["offers_pct"] == 100

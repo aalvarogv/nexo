@@ -25,8 +25,9 @@ from app.agents.models import (
 from app.agents.mourinho.checkin import question_for
 from app.agents.mourinho.drafting import quality_issues
 from app.agents.mourinho.knowledge import TIPS
-from app.api.deps import SessionDep, get_current_active_superuser
-from app.models import Message, get_datetime_utc
+from app.api.deps import CurrentUser, SessionDep, get_current_active_superuser
+from app.crud import create_task
+from app.models import Message, TaskCreate, get_datetime_utc
 
 router = APIRouter(
     prefix="/agents/mourinho",
@@ -108,7 +109,10 @@ def read_plan(session: SessionDep, week_start: date | None = None) -> Any:
 
 @router.patch("/slots/{slot_id}", response_model=ContentSlotPublic)
 def update_slot(
-    session: SessionDep, slot_id: uuid.UUID, body: ContentSlotUpdate
+    session: SessionDep,
+    slot_id: uuid.UUID,
+    body: ContentSlotUpdate,
+    current_user: CurrentUser,
 ) -> Any:
     slot = session.get(ContentSlot, slot_id)
     if slot is None:
@@ -118,6 +122,20 @@ def update_slot(
         raise HTTPException(status_code=422, detail="status can't be null")
     slot.sqlmodel_update(changes)
     slot.updated_at = get_datetime_utc()
+    # Approving a draft creates its "Publish" task on Plan, once — not on
+    # every subsequent edit of an already-approved slot.
+    if changes.get("status") == "ready" and slot.publish_task_id is None:
+        task = create_task(
+            session=session,
+            owner_id=current_user.id,
+            task_in=TaskCreate(
+                title=f"Publish: {slot.topic}",
+                priority="medium",
+                life_area="work",
+                due_date=slot.day,
+            ),
+        )
+        slot.publish_task_id = task.id
     session.add(slot)
     session.commit()
     session.refresh(slot)

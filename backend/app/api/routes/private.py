@@ -16,6 +16,7 @@ from app.agents.models import (
     AgentRunStep,
     CompanyNewsItem,
     ContentSlot,
+    JobApplication,
     JobOffer,
     MailMessage,
     Notification,
@@ -372,6 +373,34 @@ def seed_offer(offer_in: PrivateOfferCreate, session: SessionDep) -> dict[str, s
         )
     session.commit()
     return {"id": str(offer.id)}
+
+
+class PrivateApplicationCreate(BaseModel):
+    company: str = Field(max_length=255)
+    role: str = Field(max_length=255)
+    status: str = Field(default="applied", max_length=20)
+    # How many days ago the application went in, for testing the 7-day
+    # follow-up rule without waiting for real time to pass.
+    applied_days_ago: int = Field(default=0, ge=0, le=365)
+
+
+@router.post("/agents/florentino/seed-application")
+def seed_application(
+    application_in: PrivateApplicationCreate, session: SessionDep
+) -> dict[str, str]:
+    """A synthetic application for e-2-e tests, optionally backdated to
+    exercise the "no reply for over a week" rule."""
+    applied_at = get_datetime_utc() - timedelta(days=application_in.applied_days_ago)
+    application = JobApplication(
+        company=application_in.company,
+        role=application_in.role,
+        status=application_in.status,
+        applied_at=applied_at,
+        last_contact_at=applied_at,
+    )
+    session.add(application)
+    session.commit()
+    return {"id": str(application.id)}
 
 
 _E2E_NEWS_POINTS = {

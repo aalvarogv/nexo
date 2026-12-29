@@ -195,6 +195,7 @@ def test_plan_routes_report_issues_after_edits(
 
     assert plan["week_start"] == "2027-01-11" and plan["data"][0]["issues"] == []
     assert "engagement bait" in edited["issues"] and edited["status"] == "ready"
+    assert edited["publish_task_id"] is not None
     assert published.status_code == 422
     cleared = client.patch(
         f"{URL}/slots/{slot.id}", headers=superuser_token_headers, json={"status": None}
@@ -303,3 +304,40 @@ def test_llm_drafting_queues_a_job_once_opted_in(db: Session, mourinho: Agent) -
     assert all(s.draft_status == "pending" for s in slots)
     job = claim_next_llm_job(db)
     assert job is not None and job.purpose == "mourinho_draft"
+
+
+@pytest.mark.usefixtures("mourinho")
+def test_approving_a_slot_creates_one_publish_task_not_two(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    week = date(2027, 2, 1)
+    slot = ContentSlot(
+        week_start=week,
+        day=week,
+        time="08:30",
+        topic="Shipping the tracker",
+        format="tip",
+        source="idea",
+        draft="A fine draft",
+        status="drafted",
+    )
+    db.add(slot)
+    db.commit()
+
+    client.patch(
+        f"{URL}/slots/{slot.id}",
+        headers=superuser_token_headers,
+        json={"status": "ready"},
+    )
+    again = client.patch(
+        f"{URL}/slots/{slot.id}",
+        headers=superuser_token_headers,
+        json={"draft": "A fine draft, edited", "status": "ready"},
+    ).json()
+
+    tasks = db.exec(
+        select(Task).where(Task.title == "Publish: Shipping the tracker")
+    ).all()
+    assert len(tasks) == 1
+    assert tasks[0].due_date == week
+    assert again["publish_task_id"] == str(tasks[0].id)

@@ -3,6 +3,7 @@ requirements profile and CV, and company briefs. Superuser only: the CV
 and the application pipeline are the owner's private data."""
 
 import uuid
+from datetime import timedelta
 from io import BytesIO
 from typing import Annotated, Any, Literal
 
@@ -38,9 +39,15 @@ from app.agents.models import (
     JobOffersPublic,
     JobOfferUpdate,
 )
-from app.api.deps import SessionDep, get_current_active_superuser
+from app.api.deps import CurrentUser, SessionDep, get_current_active_superuser
 from app.core.config import settings
-from app.models import Message, get_datetime_utc
+from app.crud import create_task
+from app.models import (
+    Message,
+    Task,
+    TaskCreate,
+    get_datetime_utc,
+)
 
 router = APIRouter(
     prefix="/agents/florentino",
@@ -312,6 +319,76 @@ def refresh_prep_pack(session: SessionDep, application_id: uuid.UUID) -> Any:
     return application
 
 
+@router.post(
+    "/applications/{application_id}/followup-task", response_model=JobApplicationPublic
+)
+def create_followup_task(
+    session: SessionDep, application_id: uuid.UUID, current_user: CurrentUser
+) -> Any:
+    """Owner-triggered (the Work page's Pipeline shows this once
+    `needs_followup` is true) rather than created by Florentino unattended —
+    a personal to-do, not an external action, so it needs no approval, but
+    still only happens on request, never silently in the background."""
+    application = _application(session, application_id)
+    existing = session.exec(
+        select(Task).where(
+            col(Task.source_application_id) == application_id,
+            col(Task.is_completed).is_(False),
+        )
+    ).first()
+    if existing is None:
+        create_task(
+            session=session,
+            owner_id=current_user.id,
+            task_in=TaskCreate(
+                title=f"Follow up: {application.role} at {application.company}",
+                priority="medium",
+                life_area="work",
+                due_date=get_datetime_utc().date(),
+                source_application_id=application_id,
+            ),
+        )
+    return application
+
+
+@router.post(
+    "/applications/{application_id}/snooze-followup",
+    response_model=JobApplicationPublic,
+)
+def snooze_followup(session: SessionDep, application_id: uuid.UUID) -> Any:
+    application = _application(session, application_id)
+    application.followup_snoozed_until = get_datetime_utc() + timedelta(days=3)
+    application.updated_at = get_datetime_utc()
+    session.add(application)
+    session.commit()
+    session.refresh(application)
+    return application
+
+
+class FollowupDraftPublic(BaseModel):
+    draft: str
+
+
+@router.post(
+    "/applications/{application_id}/draft-followup", response_model=FollowupDraftPublic
+)
+def draft_followup(session: SessionDep, application_id: uuid.UUID) -> Any:
+    """A deterministic template, like the existing prep pack — not an Ollama
+    job (ADR 0015's "private data, local model only" pattern is for mail
+    bodies and CV text; this draft only ever uses the application's own
+    role/company, which the owner already typed in). Generated on request
+    only, same as Pat's "Draft a reply": it is never sent, only ever a
+    starting point the owner edits and sends themselves."""
+    application = _application(session, application_id)
+    when = "applying" if application.status == "applied" else "our last conversation"
+    draft = (
+        f"Hi, I wanted to follow up on my application for the {application.role} "
+        f"role at {application.company} — it's been a week since {when} and I'm "
+        "still very interested. Is there any update on next steps?"
+    )
+    return FollowupDraftPublic(draft=draft)
+
+
 @router.get("/applications/{application_id}/brief", response_model=CompanyBriefPublic)
 def company_brief(session: SessionDep, application_id: uuid.UUID) -> Any:
     """Facts from the offer itself plus the news Florentino retrieved.
@@ -346,6 +423,64 @@ def company_brief(session: SessionDep, application_id: uuid.UUID) -> Any:
 
 
 # --- Profile and CV -------------------------------------------------------
+
+
+class SkillDemandItem(BaseModel):
+    skill: str
+    offers_pct: int
+    on_cv: bool
+
+
+class SkillDemandPublic(BaseModel):
+    data: list[SkillDemandItem]
+
+
+MAX_SKILLS_DEMAND = 12
+
+
+@router.get("/skills-demand", response_model=SkillDemandPublic)
+def skills_demand(session: SessionDep) -> Any:
+    """ "What the market asks for": each skill's share of offers Florentino
+    is still considering (not discarded) that mention it, from the
+    matched/missing lists `fit_explanation` already stores per offer
+    (app.agents.florentino.matching) — a read-side aggregation, no new
+    matching logic. A skill counts as "on your CV" if it was ever matched
+    for any offer; extraction noise aside, once it's on the CV it stays
+    there."""
+    offers = session.exec(
+        select(JobOffer).where(col(JobOffer.status) != "discarded")
+    ).all()
+    mentions: dict[str, int] = {}
+    labels: dict[str, str] = {}
+    on_cv: dict[str, bool] = {}
+    counted_offers = 0
+    for offer in offers:
+        matched = offer.fit_explanation.get("matched") or []
+        missing = offer.fit_explanation.get("missing") or []
+        mentioned = {s.lower(): s for s in (*matched, *missing)}
+        if not mentioned:
+            continue
+        counted_offers += 1
+        matched_lower = {s.lower() for s in matched}
+        for key, label in mentioned.items():
+            mentions[key] = mentions.get(key, 0) + 1
+            labels.setdefault(key, label)
+            on_cv[key] = on_cv.get(key, False) or key in matched_lower
+    if counted_offers == 0:
+        return SkillDemandPublic(data=[])
+    items = sorted(
+        (
+            SkillDemandItem(
+                skill=labels[key],
+                offers_pct=round(100 * count / counted_offers),
+                on_cv=on_cv[key],
+            )
+            for key, count in mentions.items()
+        ),
+        key=lambda item: item.offers_pct,
+        reverse=True,
+    )
+    return SkillDemandPublic(data=items[:MAX_SKILLS_DEMAND])
 
 
 @router.get("/profile", response_model=RequirementsProfile)

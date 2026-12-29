@@ -93,6 +93,9 @@
   --color-rd-health-accent: var(--rd-health-accent);
   --color-rd-health-strong: var(--rd-health-strong);
   --color-rd-health-tint: var(--rd-health-tint);
+  --color-rd-training-accent: var(--rd-training-accent);
+  --color-rd-training-strong: var(--rd-training-strong);
+  --color-rd-training-tint: var(--rd-training-tint);
   --color-rd-agents-accent: var(--rd-agents-accent);
   --color-rd-agents-strong: var(--rd-agents-strong);
   --color-rd-agents-tint: var(--rd-agents-tint);
@@ -187,6 +190,11 @@
   --rd-health-tint: #e3f5ec;
   --rd-health-gradient-from: #137f50;
   --rd-health-gradient-to: #0c5536;
+  --rd-training-accent: #0e97a8;
+  --rd-training-strong: #0b6b78;
+  --rd-training-tint: #e0f4f6;
+  --rd-training-gradient-from: #0e97a8;
+  --rd-training-gradient-to: #0b6b78;
   --rd-agents-accent: #c8285e;
   --rd-agents-strong: #9c1d4a;
   --rd-agents-tint: #fbe6ee;

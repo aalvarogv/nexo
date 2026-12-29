@@ -25,7 +25,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 # What an "apply to all future" edit propagates to sibling instances of the
 # same recurrence — never due_date or is_completed/completed_at, which stay
 # per-instance (app.models.TaskUpdate.apply_to).
-FUTURE_PROPAGATABLE_FIELDS = {"title", "description", "due_time"}
+FUTURE_PROPAGATABLE_FIELDS = {"title", "description", "due_time", "duration_minutes"}
 
 
 @router.get("/", response_model=TasksPublic)

@@ -2693,6 +2693,10 @@ export type TaskCreate = {
      * Life Area
      */
     life_area?: string | null;
+    /**
+     * Duration Minutes
+     */
+    duration_minutes?: number;
     recurrence?: TaskRecurrenceCreate | null;
     /**
      * Source Mail Id
@@ -2736,6 +2740,10 @@ export type TaskPublic = {
      * Life Area
      */
     life_area?: string | null;
+    /**
+     * Duration Minutes
+     */
+    duration_minutes?: number;
     /**
      * Id
      */
@@ -2820,6 +2828,10 @@ export type TaskUpdate = {
      * Life Area
      */
     life_area?: string | null;
+    /**
+     * Duration Minutes
+     */
+    duration_minutes?: number | null;
     /**
      * Apply To
      */

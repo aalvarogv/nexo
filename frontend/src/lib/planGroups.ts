@@ -67,10 +67,21 @@ export function monthGridDates(isoDate: string): string[] {
   const month = first.getMonth()
   const cells: string[] = []
   const cursor = new Date(start)
-  while (cells.length % 7 !== 0 || cursor.getMonth() === month) {
+  // `start` is always on or before the 1st, so the target month isn't
+  // reached until at least one cell is pushed — track that explicitly
+  // rather than comparing `cursor`'s month to the target up front, which
+  // can't tell "not there yet" (leading days, before the month) from
+  // "already past it" (trailing days, after) and previously stopped the
+  // loop before its first iteration.
+  let reachedMonth = false
+  while (true) {
+    if (cursor.getMonth() === month) reachedMonth = true
     cells.push(toLocalIsoDate(cursor))
     cursor.setDate(cursor.getDate() + 1)
-    if (cells.length > 42) break // 6 weeks, hard stop against an infinite loop
+    if (reachedMonth && cursor.getMonth() !== month && cells.length % 7 === 0) {
+      break
+    }
+    if (cells.length >= 42) break // 6 weeks, hard stop against an infinite loop
   }
   return cells
 }
@@ -91,15 +102,17 @@ export function tasksWithNoDate(tasks: TaskPublic[]): TaskPublic[] {
   return tasks.filter((t) => !t.due_date && !t.is_completed)
 }
 
-// No duration/estimate field exists on Task yet, so each task stands for a
-// flat, nominal hour on the week grid's load bar — not a real time
-// estimate, just enough to flag an over-full day until a real one exists.
-const ASSUMED_HOURS_PER_TASK = 1
 export const LOAD_WARNING_HOURS = 8
 
-/** A day's estimated load in hours, for the week grid's per-day load bar. */
+/** A day's estimated load in hours, from each task's own `duration_minutes`
+ * (default 30 min when nothing was parsed for it), for the week grid's
+ * per-day load bar. */
 export function dayLoadHours(tasks: TaskPublic[], isoDate: string): number {
-  return tasksForDate(tasks, isoDate).length * ASSUMED_HOURS_PER_TASK
+  const minutes = tasksForDate(tasks, isoDate).reduce(
+    (total, task) => total + (task.duration_minutes ?? 30),
+    0,
+  )
+  return minutes / 60
 }
 
 export interface TaskGroup {

@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 import type { TaskPublic } from "@/client"
 import {
   completedThisWeek,
+  dayLoadHours,
   groupTasksByDueDate,
   isValidIsoDate,
+  monthGridDates,
   shiftIsoDate,
   startOfWeek,
   tasksForDate,
@@ -230,5 +232,45 @@ describe("tasksForDate", () => {
       done,
       late,
     ])
+  })
+})
+
+describe("dayLoadHours", () => {
+  test("sums each task's own duration, defaulting to 30 min when unset", () => {
+    const tasks = [
+      task({ due_date: TODAY, duration_minutes: 90 }),
+      task({ due_date: TODAY, duration_minutes: 30 }),
+      task({ due_date: TODAY, duration_minutes: undefined }),
+      task({ due_date: "2026-12-25", duration_minutes: 120 }),
+    ]
+    // 90 + 30 + 30 (default) = 150 min = 2.5h; the other day's task doesn't count.
+    expect(dayLoadHours(tasks, TODAY)).toBe(2.5)
+  })
+})
+
+describe("monthGridDates", () => {
+  test("returns every day of the month, padded to full Monday-first weeks", () => {
+    const cells = monthGridDates("2026-12-15")
+    expect(cells.length).toBeGreaterThan(0)
+    expect(cells.length % 7).toBe(0)
+
+    for (let day = 1; day <= 31; day++) {
+      expect(cells).toContain(`2026-12-${String(day).padStart(2, "0")}`)
+    }
+
+    // Monday-first: the grid's first cell is always a Monday.
+    expect(new Date(`${cells[0]}T00:00:00`).getDay()).toBe(1)
+
+    // Contiguous, no gaps or repeats.
+    for (let i = 1; i < cells.length; i++) {
+      expect(shiftIsoDate(cells[i - 1], 1)).toBe(cells[i])
+    }
+  })
+
+  test("pads a month that starts on Monday without an extra empty leading week", () => {
+    // 2026-06-01 is a Monday (this file's TODAY, 2026-06-15, is one two
+    // weeks later, also a Monday — see tests/today.spec.ts).
+    const cells = monthGridDates("2026-06-01")
+    expect(cells[0]).toBe("2026-06-01")
   })
 })

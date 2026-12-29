@@ -125,6 +125,7 @@ def create_recurring_tasks(
             due_time=task_in.due_time,
             priority=task_in.priority,
             life_area=task_in.life_area,
+            duration_minutes=task_in.duration_minutes,
             owner_id=owner_id,
             recurrence_id=db_recurrence.id,
         )

@@ -35,6 +35,10 @@ export interface ParsedQuickAdd {
   title: string
   dueDate?: string
   dueTime?: string
+  /** Parsed from "30m" / "1h" / "1h30m" syntax — undefined when nothing
+   * matched, so the caller can fall back to the backend's own default
+   * (docs/design/ui-review-decisions.md fix pass, "Plan"). */
+  durationMinutes?: number
   recurrence?: ParsedRecurrence
 }
 
@@ -168,6 +172,24 @@ export function parseQuickAdd(input: string, today: Date): ParsedQuickAdd {
     text = strip(text, time12)
   }
 
+  // 3b. Duration — "1h", "30m", "1h30m" (combined hours always come with
+  // "h"; a bare number of minutes never implies hours).
+  let durationMinutes: number | undefined
+  const hourMatch = text.match(
+    /\b(\d{1,2})\s*h(?:ours?|rs?)?(?:\s*(\d{1,2})\s*m(?:in(?:utes?)?)?)?\b/i,
+  )
+  if (hourMatch) {
+    const extraMinutes = hourMatch[2] ? Number(hourMatch[2]) : 0
+    durationMinutes = Number(hourMatch[1]) * 60 + extraMinutes
+    text = strip(text, hourMatch)
+  } else {
+    const minuteMatch = text.match(/\b(\d{1,3})\s*m(?:in(?:utes?)?)?\b/i)
+    if (minuteMatch) {
+      durationMinutes = Number(minuteMatch[1])
+      text = strip(text, minuteMatch)
+    }
+  }
+
   // 4. "<day> <month>" date.
   let dueDate: string | undefined
   const dayMonthMatch = text.match(
@@ -244,8 +266,17 @@ export function parseQuickAdd(input: string, today: Date): ParsedQuickAdd {
     title,
     dueDate: dueDate && isValidIsoDate(dueDate) ? dueDate : undefined,
     dueTime,
+    durationMinutes,
     recurrence,
   }
+}
+
+function describeDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const mins = minutes % 60
+  if (hours === 0) return `${mins}m`
+  if (mins === 0) return `${hours}h`
+  return `${hours}h ${mins}m`
 }
 
 function describeDate(isoDate: string, todayIso: string): string {
@@ -280,6 +311,8 @@ export function describeParsedQuickAdd(
   const parts: string[] = []
   if (parsed.dueDate) parts.push(describeDate(parsed.dueDate, todayIso))
   if (parsed.dueTime) parts.push(parsed.dueTime)
+  if (parsed.durationMinutes)
+    parts.push(describeDuration(parsed.durationMinutes))
   if (parsed.recurrence) parts.push(describeRecurrence(parsed.recurrence))
   return parts.join(" · ")
 }

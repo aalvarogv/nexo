@@ -86,6 +86,31 @@ describe("parseQuickAdd — times", () => {
   })
 })
 
+describe("parseQuickAdd — duration", () => {
+  test("minutes only", () => {
+    const result = parseQuickAdd("gym 30m", TODAY)
+    expect(result.durationMinutes).toBe(30)
+    expect(result.title).toBe("gym")
+  })
+
+  test("hours only", () => {
+    const result = parseQuickAdd("deep work 1h", TODAY)
+    expect(result.durationMinutes).toBe(60)
+    expect(result.title).toBe("deep work")
+  })
+
+  test("combined hours and minutes", () => {
+    const result = parseQuickAdd("workshop 1h30m", TODAY)
+    expect(result.durationMinutes).toBe(90)
+    expect(result.title).toBe("workshop")
+  })
+
+  test("is undefined when nothing matches", () => {
+    const result = parseQuickAdd("dentist tue 16:00", TODAY)
+    expect(result.durationMinutes).toBeUndefined()
+  })
+})
+
 describe("parseQuickAdd — recurrence", () => {
   test("every day defaults its end count when no bound is given", () => {
     const result = parseQuickAdd("water plants every day", TODAY)

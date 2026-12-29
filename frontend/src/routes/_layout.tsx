@@ -32,13 +32,13 @@ function Layout() {
   const isMobile = useIsMobile()
 
   return (
-    <div className="min-h-screen bg-rd-canvas px-5 pt-5 pb-28 md:px-7 md:pb-12">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-5">
+    <div className="min-h-screen bg-rd-canvas px-5 pt-5 pb-28 md:px-7 md:pb-12 desk:h-dvh desk:overflow-hidden desk:pb-7">
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-5 desk:h-full desk:min-h-0">
         {isMobile ? <MobileHeader /> : <TopNav />}
-        <main className="min-w-0">
+        <main className="min-w-0 desk:flex desk:min-h-0 desk:flex-1 desk:flex-col">
           <div
             key={pathname}
-            className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+            className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200 desk:flex desk:min-h-0 desk:flex-1 desk:flex-col"
           >
             <Outlet />
           </div>

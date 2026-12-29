@@ -79,7 +79,7 @@ def test_only_reduced_fields_leave_the_machine(
 
     item = backend.ingested[0][0]
     assert counts["stored"] == 1
-    assert set(item) - {"draft_reply"} == {
+    assert set(item) == {
         "provider_message_id",
         "sender",
         "subject",

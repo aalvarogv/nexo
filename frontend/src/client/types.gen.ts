@@ -1059,6 +1059,16 @@ export type DraftOutcome = {
 };
 
 /**
+ * DraftReplyRequest
+ */
+export type DraftReplyRequest = {
+    /**
+     * Instruction
+     */
+    instruction?: string;
+};
+
+/**
  * ExtractedDate
  *
  * One date Pat found, with what it's for and a one-line label — see
@@ -1870,6 +1880,10 @@ export type MailMessagePublic = {
      * Handled At
      */
     handled_at: string | null;
+    /**
+     * Opened At
+     */
+    opened_at: string | null;
 };
 
 /**
@@ -2325,10 +2339,24 @@ export type ProcessedMail = {
      * Llm Status
      */
     llm_status: 'not_needed' | 'done' | 'failed' | 'skipped';
+};
+
+/**
+ * PromotionsDigestEntry
+ */
+export type PromotionsDigestEntry = {
     /**
-     * Draft Reply
+     * Sender
      */
-    draft_reply?: string | null;
+    sender: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Opened
+     */
+    opened: number;
 };
 
 /**
@@ -3639,6 +3667,42 @@ export type agentsReadMailStatsResponses = {
 
 export type agentsReadMailStatsResponse = agentsReadMailStatsResponses[keyof agentsReadMailStatsResponses];
 
+export type agentsReadVipUnhandledMailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/vip-unhandled';
+};
+
+export type agentsReadVipUnhandledMailResponses = {
+    /**
+     * Response Agents-Read Vip Unhandled Mail
+     *
+     * Successful Response
+     */
+    200: Array<MailMessagePublic>;
+};
+
+export type agentsReadVipUnhandledMailResponse = agentsReadVipUnhandledMailResponses[keyof agentsReadVipUnhandledMailResponses];
+
+export type agentsReadPromotionsDigestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/pat/mail/promotions-digest';
+};
+
+export type agentsReadPromotionsDigestResponses = {
+    /**
+     * Response Agents-Read Promotions Digest
+     *
+     * Successful Response
+     */
+    200: Array<PromotionsDigestEntry>;
+};
+
+export type agentsReadPromotionsDigestResponse = agentsReadPromotionsDigestResponses[keyof agentsReadPromotionsDigestResponses];
+
 export type agentsReadMailMessageData = {
     body?: never;
     path: {
@@ -3668,6 +3732,36 @@ export type agentsReadMailMessageResponses = {
 };
 
 export type agentsReadMailMessageResponse = agentsReadMailMessageResponses[keyof agentsReadMailMessageResponses];
+
+export type agentsRequestMailDraftReplyData = {
+    body: DraftReplyRequest;
+    path: {
+        /**
+         * Mail Id
+         */
+        mail_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/pat/mail/{mail_id}/draft-reply';
+};
+
+export type agentsRequestMailDraftReplyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRequestMailDraftReplyError = agentsRequestMailDraftReplyErrors[keyof agentsRequestMailDraftReplyErrors];
+
+export type agentsRequestMailDraftReplyResponses = {
+    /**
+     * Successful Response
+     */
+    200: MailMessagePublic;
+};
+
+export type agentsRequestMailDraftReplyResponse = agentsRequestMailDraftReplyResponses[keyof agentsRequestMailDraftReplyResponses];
 
 export type agentsActOnExtractedItemData = {
     body: ExtractedItemAction;

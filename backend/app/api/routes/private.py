@@ -21,7 +21,7 @@ from app.agents.models import (
     Notification,
     ProposedAction,
 )
-from app.agents.pat.agent import propose_draft as propose_pat_draft
+from app.agents.pat.drafts import propose_draft as propose_pat_draft
 from app.agents.pat.store import Category, LlmStatus
 from app.api.deps import SessionDep
 from app.core.security import get_password_hash

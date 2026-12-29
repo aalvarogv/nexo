@@ -1,13 +1,19 @@
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Suspense } from "react"
+import { z } from "zod"
 
 import { AgentsService } from "@/client"
 import { AgentPreview } from "@/components/Agents/AgentPreview"
 import { AgentRow } from "@/components/Agents/AgentRow"
 import { ControlRoomHero } from "@/components/Agents/ControlRoomHero"
-import { HandoffsRow } from "@/components/Agents/HandoffsRow"
+import { ControlsCard } from "@/components/Agents/ControlsCard"
+import { CostUsageCard } from "@/components/Agents/CostUsageCard"
+import { DecisionsLogCard } from "@/components/Agents/DecisionsLogCard"
+import { TodaysTimeline } from "@/components/Agents/TodaysTimeline"
+import { YourPcCard } from "@/components/Agents/YourPcCard"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
 import { useLocalWorkerStatus } from "@/hooks/useLocalWorkerStatus"
@@ -15,6 +21,12 @@ import { dependsOnLocalWorker } from "@/lib/agentErrorCatalogue"
 import { isAgentHealthy } from "@/lib/agentHealth"
 
 const RUN_HISTORY_LIMIT = 7
+
+type OverviewView = "dashboard" | "room"
+
+const searchSchema = z.object({
+  view: z.enum(["dashboard", "room"]).default("dashboard").catch("dashboard"),
+})
 
 function agentsOverviewQueryOptions() {
   return {
@@ -27,13 +39,6 @@ function departmentsQueryOptions() {
   return {
     queryKey: ["agents", "departments"],
     queryFn: async () => (await AgentsService.readDepartments()).data,
-  }
-}
-
-function handoffsQueryOptions() {
-  return {
-    queryKey: ["agents", "handoffs"],
-    queryFn: async () => (await AgentsService.readAgentHandoffs()).data,
   }
 }
 
@@ -53,7 +58,6 @@ function agentRunsQueryOptions(agentId: string) {
 function ControlRoomContent() {
   const { data: overview } = useSuspenseQuery(agentsOverviewQueryOptions())
   const { data: departments } = useSuspenseQuery(departmentsQueryOptions())
-  const { data: handoffs } = useSuspenseQuery(handoffsQueryOptions())
   const runsByAgent = useSuspenseQueries({
     queries: overview.data.map((agent) => agentRunsQueryOptions(agent.id)),
     combine: (results) => results.map((r) => r.data),
@@ -82,6 +86,26 @@ function ControlRoomContent() {
   return (
     <div className="flex flex-col gap-5">
       <ControlRoomHero agents={overview.data} />
+
+      <QueryErrorCard>
+        <Suspense fallback={<Skeleton className="h-64 rounded-3xl" />}>
+          <TodaysTimeline />
+        </Suspense>
+      </QueryErrorCard>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <QueryErrorCard>
+          <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
+            <YourPcCard />
+          </Suspense>
+        </QueryErrorCard>
+        <QueryErrorCard>
+          <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
+            <CostUsageCard />
+          </Suspense>
+        </QueryErrorCard>
+      </div>
+
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <SurfaceCard className="flex-1 gap-0">
           <SurfaceCardHeader title="Agents" />
@@ -94,7 +118,6 @@ function ControlRoomContent() {
               workerStatus={workerStatus}
             />
           ))}
-          <HandoffsRow handoffs={handoffs.data} />
         </SurfaceCard>
         <div className="lg:w-[340px] lg:flex-none">
           <AgentPreview
@@ -105,6 +128,14 @@ function ControlRoomContent() {
           />
         </div>
       </div>
+
+      <ControlsCard agents={overview.data} />
+
+      <QueryErrorCard>
+        <Suspense fallback={<Skeleton className="h-64 rounded-3xl" />}>
+          <DecisionsLogCard agents={overview.data} />
+        </Suspense>
+      </QueryErrorCard>
     </div>
   )
 }
@@ -113,22 +144,48 @@ function ControlRoomFallback() {
   return (
     <div className="flex flex-col gap-5">
       <Skeleton className="min-h-[220px] rounded-3xl" />
+      <Skeleton className="h-64 rounded-3xl" />
       <Skeleton className="h-96 rounded-3xl" />
     </div>
   )
 }
 
+/** Room = a future floor-plan/physical view of the agents, not built yet. */
+function RoomPlaceholder() {
+  return (
+    <SurfaceCard className="min-h-[300px] items-center justify-center text-center">
+      <p className="text-lg font-semibold text-rd-ink">Coming soon</p>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        A room-style view of your agents is planned but not built yet — for now,
+        switch back to Dashboard.
+      </p>
+    </SurfaceCard>
+  )
+}
+
 function AgentsOverview() {
+  const { view } = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
           <p className="text-muted-foreground">
-            Status, recent runs and hand-offs between your agents
+            Status, today's timeline and controls for your agents
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <SegmentedControl<OverviewView>
+            label="View"
+            value={view}
+            onChange={(next) => navigate({ search: { view: next } })}
+            options={[
+              { value: "dashboard", label: "Dashboard" },
+              { value: "room", label: "Room" },
+            ]}
+          />
           <Link
             to="/agents/approvals"
             className="text-sm font-medium text-muted-foreground hover:text-foreground"
@@ -143,17 +200,22 @@ function AgentsOverview() {
           </Link>
         </div>
       </div>
-      <QueryErrorCard>
-        <Suspense fallback={<ControlRoomFallback />}>
-          <ControlRoomContent />
-        </Suspense>
-      </QueryErrorCard>
+      {view === "room" ? (
+        <RoomPlaceholder />
+      ) : (
+        <QueryErrorCard>
+          <Suspense fallback={<ControlRoomFallback />}>
+            <ControlRoomContent />
+          </Suspense>
+        </QueryErrorCard>
+      )}
     </div>
   )
 }
 
 export const Route = createFileRoute("/_layout/agents/")({
   component: AgentsOverview,
+  validateSearch: searchSchema,
   head: () => ({
     meta: [
       {

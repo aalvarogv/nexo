@@ -6,16 +6,13 @@ import type {
   LocalWorkerStatusPublic,
 } from "@/client"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
-import { StatusCell, StatusDot } from "@/components/ui/status-cell"
+import { StatusDot } from "@/components/ui/status-cell"
 import {
   agentHealthLabel,
   agentHealthState,
   agentOutcome,
-  runHistoryStates,
 } from "@/lib/agentHealth"
 import { cn } from "@/lib/utils"
-
-const HISTORY_LENGTH = 7
 
 interface AgentRowProps {
   agent: AgentOverviewPublic
@@ -32,7 +29,6 @@ export function AgentRow({
 }: AgentRowProps) {
   const state = agentHealthState(agent)
   const outcome = agentOutcome(agent, runs[0], workerStatus)
-  const history = runHistoryStates(runs, HISTORY_LENGTH)
 
   return (
     <Link
@@ -61,13 +57,6 @@ export function AgentRow({
             {agentHealthLabel(agent)}
           </span>
         </div>
-      </div>
-      <div className="flex gap-1 pl-[52px] sm:pl-0" aria-hidden="true">
-        {/* A fixed-length strip recomputed whole on every fetch, never
-            reordered or patched in place, so an index key is safe here. */}
-        {history.map((runState, i) => (
-          <StatusCell key={i} state={runState} />
-        ))}
       </div>
       <p className="min-w-0 pl-[52px] text-[13px] leading-[1.45] text-rd-ink-2 sm:flex-1 sm:pl-0">
         {outcome ?? "No runs yet."}

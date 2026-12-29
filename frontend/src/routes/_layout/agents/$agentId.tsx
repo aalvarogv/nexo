@@ -1,27 +1,21 @@
-import {
-  useMutation,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
+import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Suspense, useState } from "react"
 
 import type { AgentRunWithSteps } from "@/client"
 import { AgentsService } from "@/client"
+import { AgentControls } from "@/components/Agents/AgentControls"
 import { FlorentinoPanel } from "@/components/Agents/FlorentinoPanel"
 import { LastFailureBanner } from "@/components/Agents/LastFailureBanner"
 import { PatMailList } from "@/components/Agents/PatMailList"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
 import { MourinhoPanel } from "@/components/Mourinho/MourinhoPanel"
 import { Badge } from "@/components/ui/badge"
-import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
-import useCustomToast from "@/hooks/useCustomToast"
 import { useDeveloperMode } from "@/hooks/useDeveloperMode"
 import { usePendingApprovals } from "@/hooks/usePendingApprovals"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { handleError } from "@/utils"
 
 function agentQueryOptions(agentId: string) {
   return {
@@ -115,89 +109,11 @@ function RunDetail({ runId }: { runId: string }) {
   return <RunStepsList run={run} />
 }
 
-function AgentControls({ agentId }: { agentId: string }) {
-  const queryClient = useQueryClient()
+/** Loads the one agent this page is about, then renders the shared
+ * `AgentControls` (also used by the Agents overview's Controls card). */
+function AgentControlsForId({ agentId }: { agentId: string }) {
   const { data: agent } = useSuspenseQuery(agentQueryOptions(agentId))
-  const { showSuccessToast, showErrorToast } = useCustomToast()
-  const { enabled: developerMode } = useDeveloperMode()
-
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["agents", agentId] })
-    queryClient.invalidateQueries({ queryKey: ["agents", agentId, "runs"] })
-    queryClient.invalidateQueries({ queryKey: ["agents", "overview"] })
-  }
-
-  const runNow = useMutation({
-    mutationFn: () =>
-      AgentsService.runAgentNow({ path: { agent_id: agentId } }),
-    onSuccess: () => {
-      showSuccessToast("Run started")
-      invalidate()
-    },
-    onError: (err: Error) => handleError.call(showErrorToast, err),
-  })
-
-  const toggleStatus = useMutation({
-    mutationFn: (status: "idle" | "paused") =>
-      AgentsService.updateAgent({
-        path: { agent_id: agentId },
-        body: { status },
-      }),
-    onSuccess: () => {
-      showSuccessToast("Agent updated")
-      invalidate()
-    },
-    onError: (err: Error) => handleError.call(showErrorToast, err),
-  })
-
-  const toggleMode = useMutation({
-    mutationFn: (mode: "dry_run" | "live") =>
-      AgentsService.updateAgent({
-        path: { agent_id: agentId },
-        body: { mode },
-      }),
-    onSuccess: () => {
-      showSuccessToast("Agent updated")
-      invalidate()
-    },
-    onError: (err: Error) => handleError.call(showErrorToast, err),
-  })
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <LoadingButton
-        size="sm"
-        loading={runNow.isPending}
-        disabled={agent.status === "running"}
-        onClick={() => runNow.mutate()}
-      >
-        Run now
-      </LoadingButton>
-      <LoadingButton
-        size="sm"
-        variant="outline"
-        loading={toggleStatus.isPending}
-        disabled={agent.status === "running"}
-        onClick={() =>
-          toggleStatus.mutate(agent.status === "paused" ? "idle" : "paused")
-        }
-      >
-        {agent.status === "paused" ? "Resume" : "Pause"}
-      </LoadingButton>
-      {developerMode && (
-        <LoadingButton
-          size="sm"
-          variant="outline"
-          loading={toggleMode.isPending}
-          onClick={() =>
-            toggleMode.mutate(agent.mode === "live" ? "dry_run" : "live")
-          }
-        >
-          Switch to {agent.mode === "live" ? "dry run" : "live"}
-        </LoadingButton>
-      )}
-    </div>
-  )
+  return <AgentControls agent={agent} />
 }
 
 function AgentApprovalsLink({ agentId }: { agentId: string }) {
@@ -244,7 +160,7 @@ function AgentDetailContent({ agentId }: { agentId: string }) {
       <LastFailureBanner agent={agent} mostRecentRun={runs.data[0]} />
 
       <Suspense fallback={<Skeleton className="h-9 w-64" />}>
-        <AgentControls agentId={agentId} />
+        <AgentControlsForId agentId={agentId} />
       </Suspense>
 
       {agent.slug === "pat" && <PatMailList agent={agent} />}

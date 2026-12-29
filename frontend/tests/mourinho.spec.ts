@@ -1,21 +1,8 @@
 import { expect, test } from "@playwright/test"
 
-test("answers the daily check-in from the Today screen", async ({ page }) => {
-  const answer = `I shipped a small feature ${crypto.randomUUID().slice(0, 8)}`
-
-  await page.goto("/")
-  const card = page.getByText("Check-in with Mourinho").locator("..")
-  const edit = card.getByRole("button", { name: "Edit answer" })
-  const textbox = card.getByRole("textbox")
-  // Wait for the card to load before deciding: today may already be answered.
-  await expect(textbox.or(edit)).toBeVisible()
-  if (await edit.isVisible()) await edit.click()
-  await card.getByRole("textbox").fill(answer)
-  await card.getByRole("button", { name: "Save answer" }).click()
-
-  await expect(page.getByText("Answer saved")).toBeVisible()
-  await expect(card.getByText(answer)).toBeVisible()
-})
+// The daily check-in card used to live on Today; the UI review moves it to
+// Work (CheckinCard itself is untouched, just not rendered anywhere until
+// that PR). Its own e2e coverage moves with it — see that PR.
 
 test("shows the knowledge base with its sources and saves a reference post", async ({
   page,

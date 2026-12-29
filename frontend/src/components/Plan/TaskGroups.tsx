@@ -31,6 +31,8 @@ export function TaskRow({
   readOnly = false,
   draggable = false,
   onDragStart,
+  wrapTitle = false,
+  onSelect,
 }: {
   task: TaskPublic
   /** Hides edit/delete — the day it's shown for is in the past (§6 "Day summary"). */
@@ -43,6 +45,16 @@ export function TaskRow({
    * anyone who can't or doesn't want to drag). */
   draggable?: boolean
   onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void
+  /** The week board's own cards: a title must never be truncated there
+   * (docs/design/ui-review-decisions.md fix pass, "Plan"), so it wraps
+   * onto as many lines as it needs instead of the usual single-line
+   * ellipsis. */
+  wrapTitle?: boolean
+  /** Opens the floating Selected task panel for this task (fix pass,
+   * "Plan"). Only the title is the click/keyboard target — the row also
+   * hosts the checkbox, the actions menu and (sometimes) the email link,
+   * which all need their own separate hit targets. */
+  onSelect?: () => void
 }) {
   const queryClient = useQueryClient()
   const { showErrorToast } = useCustomToast()
@@ -61,33 +73,25 @@ export function TaskRow({
   const area = isLifeArea(task.life_area) ? task.life_area : null
   const AreaIcon = area ? lifeAreaIcon(area) : null
 
-  return (
-    // Native HTML5 drag source, not a click/keyboard target — the task
-    // stays fully usable without dragging via its checkbox and actions menu.
-    // biome-ignore lint/a11y/noStaticElementInteractions: see comment above
-    <div
-      data-testid="task-row"
-      draggable={draggable}
-      onDragStart={onDragStart}
-      className={cn(
-        "flex min-h-[50px] items-center gap-3 border-t border-rd-divider border-l-4 pl-2",
-        priorityBorderClass(priority),
-        draggable && "cursor-grab active:cursor-grabbing",
-      )}
+  const titleClassName = cn(
+    "min-w-0 flex-1 text-sm",
+    wrapTitle ? "break-words" : "truncate",
+    task.is_completed ? "text-rd-done line-through" : "text-rd-ink",
+  )
+  const title = onSelect ? (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(titleClassName, "text-left")}
     >
-      <Checkbox
-        checked={task.is_completed}
-        onCheckedChange={(checked) => mutation.mutate(checked === true)}
-        aria-label={`Mark "${task.title}" as completed`}
-      />
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate text-sm",
-          task.is_completed ? "text-rd-done line-through" : "text-rd-ink",
-        )}
-      >
-        {task.title}
-      </span>
+      {task.title}
+    </button>
+  ) : (
+    <span className={titleClassName}>{task.title}</span>
+  )
+
+  const chips = (
+    <>
       <span
         className={cn(
           "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
@@ -125,11 +129,75 @@ export function TaskRow({
         </span>
       ) : null}
       {readOnly ? null : <TaskActionsMenu task={task} />}
+    </>
+  )
+
+  if (wrapTitle) {
+    // The week board's columns can be as narrow as ~120px (docs/design/
+    // ui-review-decisions.md fix pass, "Plan") — too narrow to fit the
+    // checkbox, title and every chip on one line without crushing the
+    // title to zero width, so the chips get their own wrapping row below
+    // the checkbox + title instead of fighting them for space on one.
+    return (
+      // Native HTML5 drag source, not a click/keyboard target — the task
+      // stays fully usable without dragging via its checkbox and actions menu.
+      // biome-ignore lint/a11y/noStaticElementInteractions: see comment above
+      <div
+        data-testid="task-row"
+        draggable={draggable}
+        onDragStart={onDragStart}
+        className={cn(
+          "flex flex-col gap-1.5 border-t border-rd-divider border-l-4 py-2 pl-2",
+          priorityBorderClass(priority),
+          draggable && "cursor-grab active:cursor-grabbing",
+        )}
+      >
+        <div className="flex items-start gap-2">
+          <Checkbox
+            checked={task.is_completed}
+            onCheckedChange={(checked) => mutation.mutate(checked === true)}
+            aria-label={`Mark "${task.title}" as completed`}
+            className="mt-0.5"
+          />
+          {title}
+        </div>
+        <div className="flex flex-wrap items-center gap-1 pl-7">{chips}</div>
+      </div>
+    )
+  }
+
+  return (
+    // Native HTML5 drag source, not a click/keyboard target — the task
+    // stays fully usable without dragging via its checkbox and actions menu.
+    // biome-ignore lint/a11y/noStaticElementInteractions: see comment above
+    <div
+      data-testid="task-row"
+      draggable={draggable}
+      onDragStart={onDragStart}
+      className={cn(
+        "flex min-h-[50px] items-center gap-3 border-t border-rd-divider border-l-4 pl-2",
+        priorityBorderClass(priority),
+        draggable && "cursor-grab active:cursor-grabbing",
+      )}
+    >
+      <Checkbox
+        checked={task.is_completed}
+        onCheckedChange={(checked) => mutation.mutate(checked === true)}
+        aria-label={`Mark "${task.title}" as completed`}
+      />
+      {title}
+      {chips}
     </div>
   )
 }
 
-export function TaskGroupSection({ group }: { group: TaskGroup }) {
+export function TaskGroupSection({
+  group,
+  onSelectTask,
+}: {
+  group: TaskGroup
+  onSelectTask?: (id: string) => void
+}) {
   const isOverdue = group.label === "Overdue"
   return (
     <section data-testid="task-group" aria-label={group.label}>
@@ -153,7 +221,11 @@ export function TaskGroupSection({ group }: { group: TaskGroup }) {
           }
         />
         {group.tasks.map((task) => (
-          <TaskRow key={task.id} task={task} />
+          <TaskRow
+            key={task.id}
+            task={task}
+            onSelect={onSelectTask ? () => onSelectTask(task.id) : undefined}
+          />
         ))}
       </SurfaceCard>
     </section>

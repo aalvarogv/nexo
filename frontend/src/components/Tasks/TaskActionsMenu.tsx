@@ -21,7 +21,7 @@ export const TaskActionsMenu = ({ task }: TaskActionsMenuProps) => {
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" aria-label="Task actions">
           <EllipsisVertical />
         </Button>
       </DropdownMenuTrigger>

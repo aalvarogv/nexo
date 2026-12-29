@@ -89,6 +89,12 @@ export function formatShortDate(date: Date | string): string {
   return `${weekdayShortFormatter.format(d)} ${dayMonthShortFormatter.format(d)}`
 }
 
+/** "24 Dec" — no weekday, for a date range like Plan's "Week <n>" subline. */
+export function formatDayMonth(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date
+  return dayMonthShortFormatter.format(d)
+}
+
 /** "18:30" (24-hour) */
 export function formatTime(date: Date | string): string {
   return timeFormatter.format(typeof date === "string" ? new Date(date) : date)

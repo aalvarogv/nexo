@@ -1,5 +1,5 @@
 import { formatShortDate } from "@/lib/format"
-import { toLocalIsoDate } from "@/lib/planGroups"
+import { formatLoadDuration, toLocalIsoDate } from "@/lib/planGroups"
 
 /** Monday-first, matching the backend's own app.models.WEEKDAY_CODES. */
 const WEEKDAY_CODES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const
@@ -271,15 +271,10 @@ export function parseQuickAdd(input: string, today: Date): ParsedQuickAdd {
   }
 }
 
-function describeDuration(minutes: number): string {
-  const hours = Math.floor(minutes / 60)
-  const mins = minutes % 60
-  if (hours === 0) return `${mins}m`
-  if (mins === 0) return `${hours}h`
-  return `${hours}h ${mins}m`
-}
-
-function describeDate(isoDate: string, todayIso: string): string {
+/** "Today" / "Tomorrow" / a short date — also used to build the Add bar's
+ * own "Nexo understood" date chip (docs/design/ui-review-decisions.md fix
+ * pass, "Plan"). */
+export function describeDate(isoDate: string, todayIso: string): string {
   if (isoDate === todayIso) return "Today"
   const tomorrow = new Date(`${todayIso}T00:00:00`)
   tomorrow.setDate(tomorrow.getDate() + 1)
@@ -287,7 +282,9 @@ function describeDate(isoDate: string, todayIso: string): string {
   return formatShortDate(`${isoDate}T00:00:00`)
 }
 
-function describeRecurrence(recurrence: ParsedRecurrence): string {
+/** Also used to build the Add bar's "Nexo understood" recurrence chip
+ * (docs/design/ui-review-decisions.md fix pass, "Plan"). */
+export function describeRecurrence(recurrence: ParsedRecurrence): string {
   const pattern =
     recurrence.frequency === "daily"
       ? "every day"
@@ -312,7 +309,7 @@ export function describeParsedQuickAdd(
   if (parsed.dueDate) parts.push(describeDate(parsed.dueDate, todayIso))
   if (parsed.dueTime) parts.push(parsed.dueTime)
   if (parsed.durationMinutes)
-    parts.push(describeDuration(parsed.durationMinutes))
+    parts.push(formatLoadDuration(parsed.durationMinutes))
   if (parsed.recurrence) parts.push(describeRecurrence(parsed.recurrence))
   return parts.join(" · ")
 }

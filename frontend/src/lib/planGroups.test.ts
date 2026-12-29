@@ -3,7 +3,9 @@ import type { TaskPublic } from "@/client"
 import {
   completedThisWeek,
   dayLoadHours,
+  formatLoadDuration,
   groupTasksByDueDate,
+  isoWeekNumber,
   isValidIsoDate,
   monthGridDates,
   shiftIsoDate,
@@ -232,6 +234,31 @@ describe("tasksForDate", () => {
       done,
       late,
     ])
+  })
+})
+
+describe("isoWeekNumber", () => {
+  test("2024-01-01 (a Monday) is week 1", () => {
+    expect(isoWeekNumber("2024-01-01")).toBe(1)
+  })
+
+  test("26 weeks later is week 27", () => {
+    expect(isoWeekNumber("2024-07-01")).toBe(27)
+  })
+
+  test("the last days of December can fall in week 1 of next year", () => {
+    // 2025-12-29 is a Monday; its week contains 2026-01-01 (Thursday), so
+    // it's ISO week 1 of 2026, not week 53 of 2025.
+    expect(isoWeekNumber("2025-12-29")).toBe(1)
+  })
+})
+
+describe("formatLoadDuration", () => {
+  test("drops the zero part", () => {
+    expect(formatLoadDuration(90)).toBe("1h 30m")
+    expect(formatLoadDuration(60)).toBe("1h")
+    expect(formatLoadDuration(45)).toBe("45m")
+    expect(formatLoadDuration(0)).toBe("0m")
   })
 })
 

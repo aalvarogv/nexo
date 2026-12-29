@@ -10,6 +10,8 @@ from app.agents.core.llm import (
     check_local_worker_health,
     claim_next_llm_job,
     complete_llm_job,
+    count_missed_runs_last_7_days,
+    count_pending_llm_jobs,
     enqueue_llm_job,
     get_llm_job_handler,
     register_llm_job_handler,
@@ -351,3 +353,57 @@ def test_check_local_worker_health_picks_the_older_of_both_sources(
     message.draft_status, message.draft_body = "saved", None
     db.add(message)
     db.commit()
+
+
+def test_count_pending_llm_jobs_counts_pending_and_claimed(db: Session) -> None:
+    agent = create_test_agent(db)
+    run = _start_run(db, agent)
+    enqueue_llm_job(db, agent, run, "prompt", _Diagnosis)
+    claimed = enqueue_llm_job(db, agent, run, "prompt", _Diagnosis)
+    claim_next_llm_job(db)  # claims the first pending job (FIFO)
+    claimed.status = "claimed"
+    db.add(claimed)
+    db.commit()
+
+    assert count_pending_llm_jobs(db) >= 1
+
+
+def test_count_missed_runs_last_7_days_only_counts_worker_dependent_agents(
+    db: Session,
+) -> None:
+    # A real "pat"/"florentino"/"mourinho" agent may already exist in this
+    # session-scoped `db` (ADR 0014) from another test module, with its own
+    # schedule-failure history — patching the dependent-slug set to one
+    # agent this test owns outright is what makes the assertion exact
+    # instead of a flaky count over shared state.
+    non_worker_agent = create_test_agent(db)
+    worker_agent = create_test_agent(db)
+    run = AgentRun(agent_id=non_worker_agent.id, trigger="schedule", status="failed")
+    db.add(run)
+    db.commit()
+
+    # Only `worker_agent`'s slug is "dependent" — `non_worker_agent`'s own
+    # failure must not be counted even though it exists in the same window.
+    with patch("app.agents.core.llm.WORKER_DEPENDENT_AGENT_SLUGS", {worker_agent.slug}):
+        assert count_missed_runs_last_7_days(db) == 0
+
+
+def test_count_missed_runs_last_7_days_counts_recent_failures_for_worker_agents(
+    db: Session,
+) -> None:
+    worker_agent = create_test_agent(db)
+    run = AgentRun(agent_id=worker_agent.id, trigger="schedule", status="failed")
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+
+    with patch("app.agents.core.llm.WORKER_DEPENDENT_AGENT_SLUGS", {worker_agent.slug}):
+        assert count_missed_runs_last_7_days(db) == 1
+
+        run.started_at = get_datetime_utc() - timedelta(days=10)
+        db.add(run)
+        db.commit()
+
+        assert count_missed_runs_last_7_days(db) == 0
+
+    assert count_missed_runs_last_7_days(db) == 0

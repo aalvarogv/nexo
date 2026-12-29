@@ -613,3 +613,56 @@ def test_read_agents_stats_filters_by_department(
     assert body["period_days"] == 30
     assert all(row["department_id"] == str(environment.id) for row in body["data"])
     assert any(row["agent_name"] == "Meteo" for row in body["data"])
+
+
+def test_read_agent_timeline_returns_today_and_well_shaped_blocks(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/timeline",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert "day" in body and "now" in body
+    for block in body["blocks"]:
+        assert block["kind"] in ("cloud", "local_worker", "failed", "planned")
+
+
+def test_read_agent_timeline_requires_auth(client: TestClient) -> None:
+    response = client.get(f"{settings.API_V1_STR}/agents/timeline")
+    assert response.status_code == 401
+
+
+def test_read_cost_usage_is_always_free(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/cost-usage",
+        headers=superuser_token_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["euros_spent_this_month"] == 0.0
+    names = {m["name"] for m in body["metrics"]}
+    assert {"Gemini calls", "Weather API calls", "Ollama CPU time"} <= names
+    for metric in body["metrics"]:
+        assert metric["tracked"] == (metric["value"] is not None)
+
+
+def test_read_approvals_filters_by_resolved_since(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    # Some fixtures elsewhere in this session-scoped `db` (ADR 0014)
+    # simulate an already-expired approval by setting `resolved_at` to its
+    # own future `expires_at`, not to the real clock — so "the future" for
+    # this assertion has to be further out than any such fixture reaches,
+    # not simply `get_datetime_utc()`.
+    far_future = (get_datetime_utc() + timedelta(days=365)).isoformat()
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/approvals",
+        headers=superuser_token_headers,
+        params={"resolved_since": far_future},
+    )
+    assert response.status_code == 200
+    assert response.json()["data"] == []

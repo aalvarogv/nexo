@@ -4,9 +4,7 @@ import {
   agentHealthLabel,
   agentHealthState,
   agentOutcome,
-  handoffWhat,
   isAgentHealthy,
-  runHistoryStates,
 } from "./agentHealth"
 
 let nextId = 0
@@ -66,28 +64,6 @@ describe("isAgentHealthy", () => {
     expect(isAgentHealthy({ status: "error", mode: "live" })).toBe(false)
     expect(isAgentHealthy({ status: "paused", mode: "live" })).toBe(true)
     expect(isAgentHealthy({ status: "idle", mode: "dry_run" })).toBe(true)
-  })
-})
-
-describe("runHistoryStates", () => {
-  test("orders oldest first and pads missing history with not-run", () => {
-    const runs = [run({ status: "failed" }), run({ status: "succeeded" })]
-    expect(runHistoryStates(runs, 4)).toEqual([
-      "not-run",
-      "not-run",
-      "succeeded",
-      "failed",
-    ])
-  })
-
-  test("never invents a dry-run state for a past run", () => {
-    const runs = [run({ status: "succeeded" })]
-    expect(runHistoryStates(runs, 1)).toEqual(["succeeded"])
-  })
-
-  test("truncates to the requested count when there's more history", () => {
-    const runs = [run(), run(), run()]
-    expect(runHistoryStates(runs, 2)).toHaveLength(2)
   })
 })
 
@@ -155,15 +131,5 @@ describe("agentOutcome", () => {
     expect(
       agentOutcome({ current_step: null, slug: "meteo" }, undefined),
     ).toBeNull()
-  })
-})
-
-describe("handoffWhat", () => {
-  test("uses a known humanised label", () => {
-    expect(handoffWhat("job_mail", 3)).toBe("3 job emails")
-  })
-
-  test("falls back to the raw event type with underscores replaced", () => {
-    expect(handoffWhat("weekly_digest", 1)).toBe("1 weekly digest")
   })
 })

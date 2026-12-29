@@ -425,6 +425,62 @@ export type AgentStatsPublic = {
 };
 
 /**
+ * AgentTimelineBlockPublic
+ */
+export type AgentTimelineBlockPublic = {
+    /**
+     * Agent Id
+     */
+    agent_id: string;
+    /**
+     * Agent Name
+     */
+    agent_name: string;
+    /**
+     * Agent Slug
+     */
+    agent_slug: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Kind
+     */
+    kind: 'cloud' | 'local_worker' | 'failed' | 'planned';
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * AgentTimelinePublic
+ */
+export type AgentTimelinePublic = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Now
+     */
+    now: string;
+    /**
+     * Blocks
+     */
+    blocks: Array<AgentTimelineBlockPublic>;
+};
+
+/**
  * AgentTriggerDueEntry
  */
 export type AgentTriggerDueEntry = {
@@ -932,6 +988,42 @@ export type ContentSlotUpdate = {
      * Comments
      */
     comments?: number | null;
+};
+
+/**
+ * CostUsageMetricPublic
+ */
+export type CostUsageMetricPublic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Value
+     */
+    value: number | null;
+    /**
+     * Unit
+     */
+    unit: string;
+    /**
+     * Tracked
+     */
+    tracked: boolean;
+};
+
+/**
+ * CostUsagePublic
+ */
+export type CostUsagePublic = {
+    /**
+     * Euros Spent This Month
+     */
+    euros_spent_this_month: number;
+    /**
+     * Metrics
+     */
+    metrics: Array<CostUsageMetricPublic>;
 };
 
 /**
@@ -1798,6 +1890,14 @@ export type LocalWorkerStatusPublic = {
      * Offline
      */
     offline: boolean;
+    /**
+     * Queue Length
+     */
+    queue_length: number;
+    /**
+     * Missed Runs Last 7 Days
+     */
+    missed_runs_last_7_days: number;
 };
 
 /**
@@ -4947,6 +5047,10 @@ export type agentsReadApprovalsData = {
          * Agent Id
          */
         agent_id?: string | null;
+        /**
+         * Resolved Since
+         */
+        resolved_since?: string | null;
     };
     url: '/api/v1/agents/approvals';
 };
@@ -4968,6 +5072,38 @@ export type agentsReadApprovalsResponses = {
 };
 
 export type agentsReadApprovalsResponse = agentsReadApprovalsResponses[keyof agentsReadApprovalsResponses];
+
+export type agentsReadAgentTimelineData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/timeline';
+};
+
+export type agentsReadAgentTimelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentTimelinePublic;
+};
+
+export type agentsReadAgentTimelineResponse = agentsReadAgentTimelineResponses[keyof agentsReadAgentTimelineResponses];
+
+export type agentsReadCostUsageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/cost-usage';
+};
+
+export type agentsReadCostUsageResponses = {
+    /**
+     * Successful Response
+     */
+    200: CostUsagePublic;
+};
+
+export type agentsReadCostUsageResponse = agentsReadCostUsageResponses[keyof agentsReadCostUsageResponses];
 
 export type agentsDecideApprovalNowData = {
     body: ApprovalDecision;

@@ -735,6 +735,50 @@ class LlmJobCompletion(SQLModel):
 class LocalWorkerStatusPublic(SQLModel):
     pending_since: datetime | None
     offline: bool
+    # How many LlmJob rows are waiting right now (pending or claimed),
+    # for the Agents "Your PC" card — not just the oldest one.
+    queue_length: int
+    # Scheduled runs of a worker-dependent agent that ended in `failed`
+    # in the last 7 days — a real, computed proxy for "missed runs", not
+    # "never started at all" (that would need walking the cron schedule
+    # day by day, out of scope for this card). See
+    # app.agents.core.llm.count_missed_runs_last_7_days.
+    missed_runs_last_7_days: int
+
+
+class AgentTimelineBlockPublic(SQLModel):
+    agent_id: uuid.UUID
+    agent_name: str
+    agent_slug: str
+    run_id: uuid.UUID
+    # "planned" is the only kind with no real `run_id` (a nil UUID), since
+    # nothing has run yet — see app.agents.core.timeline.build_timeline for
+    # exactly how each kind is decided.
+    kind: Literal["cloud", "local_worker", "failed", "planned"]
+    started_at: datetime
+    finished_at: datetime | None
+    label: str
+
+
+class AgentTimelinePublic(SQLModel):
+    day: date
+    now: datetime
+    blocks: list[AgentTimelineBlockPublic]
+
+
+class CostUsageMetricPublic(SQLModel):
+    name: str
+    # None means genuinely not tracked yet — the UI shows "Not tracked
+    # yet" for that line rather than a fabricated number (see
+    # app.agents.core.cost_usage).
+    value: float | None
+    unit: str
+    tracked: bool
+
+
+class CostUsagePublic(SQLModel):
+    euros_spent_this_month: float
+    metrics: list[CostUsageMetricPublic]
 
 
 class MailMessagePublic(SQLModel):

@@ -236,6 +236,47 @@ def check_local_worker_health(
     )
 
 
+def count_pending_llm_jobs(session: Session) -> int:
+    """How many `LlmJob` rows are still waiting on the worker right now
+    (never completed), for the Agents "Your PC" card's queue length."""
+    return len(
+        session.exec(
+            select(LlmJob).where(col(LlmJob.status).in_(["pending", "claimed"]))
+        ).all()
+    )
+
+
+# Mirrors frontend/src/lib/agentErrorCatalogue.ts's WORKER_DEPENDENT_SLUGS —
+# kept in sync by hand, same as every other cross-language constant in this
+# codebase (there is no shared build step between the two).
+WORKER_DEPENDENT_AGENT_SLUGS = {"pat", "florentino", "mourinho"}
+
+
+def count_missed_runs_last_7_days(session: Session, now: datetime | None = None) -> int:
+    """Scheduled runs of a worker-dependent agent that ended `failed` in
+    the last 7 days — a real, computed signal, not "never fired at all"
+    (which would need walking each agent's cron schedule day by day).
+    """
+    now = now or get_datetime_utc()
+    since = now - timedelta(days=7)
+    worker_agents = session.exec(
+        select(Agent).where(col(Agent.slug).in_(WORKER_DEPENDENT_AGENT_SLUGS))
+    ).all()
+    if not worker_agents:
+        return 0
+    agent_ids = [a.id for a in worker_agents]
+    return len(
+        session.exec(
+            select(AgentRun).where(
+                col(AgentRun.agent_id).in_(agent_ids),
+                AgentRun.trigger == "schedule",
+                AgentRun.status == "failed",
+                col(AgentRun.started_at) >= since,
+            )
+        ).all()
+    )
+
+
 def complete_llm_job(
     session: Session,
     job: LlmJob,

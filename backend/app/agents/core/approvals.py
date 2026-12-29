@@ -504,7 +504,11 @@ def _seconds_remaining(approval: Approval) -> int | None:
 
 
 def list_approvals(
-    session: Session, status: str | None, agent_id: uuid.UUID | None = None
+    session: Session,
+    status: str | None,
+    agent_id: uuid.UUID | None = None,
+    *,
+    resolved_since: datetime | None = None,
 ) -> list[ApprovalPublic]:
     # One joined query, not three lookups per row: the inbox polls this.
     statement = (
@@ -520,6 +524,10 @@ def list_approvals(
         statement = statement.where(Approval.status == status)
     if agent_id is not None:
         statement = statement.where(AgentRun.agent_id == agent_id)
+    if resolved_since is not None:
+        # Implies "resolved" (a pending approval has no resolved_at) —
+        # the Agents "Your decisions log" card's own 90-day window.
+        statement = statement.where(col(Approval.resolved_at) >= resolved_since)
     return [
         _approval_public(approval, proposed_action, agent)
         for approval, proposed_action, agent in session.exec(statement).all()

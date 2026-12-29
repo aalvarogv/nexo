@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -15,12 +16,15 @@ from app.agents.core.approvals import (
     expire_pending_approvals,
     list_approvals,
 )
+from app.agents.core.cost_usage import build_cost_usage
 from app.agents.core.handoffs import build_recent_handoffs
 from app.agents.core.llm import (
     LLM_JOB_LEASE_MINUTES,
     check_local_worker_health,
     claim_next_llm_job,
     complete_llm_job,
+    count_missed_runs_last_7_days,
+    count_pending_llm_jobs,
 )
 from app.agents.core.overview import build_overview
 from app.agents.core.runner import (
@@ -34,6 +38,7 @@ from app.agents.core.runner import (
 from app.agents.core.scheduler import trigger_scheduled_run
 from app.agents.core.staleness import is_stale, latest_successful_run
 from app.agents.core.stats import build_agent_stats, period_start
+from app.agents.core.timeline import build_timeline
 from app.agents.meteo.schemas import MeteoForecastPublic
 from app.agents.models import (
     Agent,
@@ -49,12 +54,14 @@ from app.agents.models import (
     AgentsPublic,
     AgentsStatsPublic,
     AgentsTriggerDueResult,
+    AgentTimelinePublic,
     AgentTriggerDueEntry,
     AgentUpdate,
     Approval,
     ApprovalDecision,
     ApprovalPublic,
     ApprovalsPublic,
+    CostUsagePublic,
     Department,
     DepartmentPublic,
     DepartmentsPublic,
@@ -183,6 +190,7 @@ def read_approvals(
     _current_user: CurrentUser,
     status: str | None = None,
     agent_id: uuid.UUID | None = None,
+    resolved_since: datetime | None = None,
 ) -> Any:
     if status is not None and status not in VALID_APPROVAL_STATUSES:
         raise HTTPException(
@@ -191,8 +199,29 @@ def read_approvals(
         )
 
     expire_pending_approvals(session)
-    data = list_approvals(session, status, agent_id)
+    data = list_approvals(session, status, agent_id, resolved_since=resolved_since)
     return ApprovalsPublic(data=data, count=len(data))
+
+
+@router.get("/timeline", response_model=AgentTimelinePublic)
+def read_agent_timeline(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """Today's cross-agent run timeline for the Agents overview — see
+    app.agents.core.timeline.build_timeline."""
+    now = get_datetime_utc()
+    return AgentTimelinePublic(
+        day=now.date(), now=now, blocks=build_timeline(session, now)
+    )
+
+
+@router.get("/cost-usage", response_model=CostUsagePublic)
+def read_cost_usage(session: SessionDep, _current_user: CurrentUser) -> Any:
+    """What this month has cost (always €0.00 — Nexo never calls a paid
+    API) and usage against each free-tier limit this backend can actually
+    measure — see app.agents.core.cost_usage."""
+    now = get_datetime_utc()
+    return CostUsagePublic(
+        euros_spent_this_month=0.0, metrics=build_cost_usage(session, now)
+    )
 
 
 @router.post("/approvals/{approval_id}/decision", response_model=ApprovalPublic)
@@ -267,7 +296,10 @@ def read_local_worker_status(session: SessionDep, _current_user: CurrentUser) ->
     """
     health = check_local_worker_health(session)
     return LocalWorkerStatusPublic(
-        pending_since=health.pending_since, offline=health.offline
+        pending_since=health.pending_since,
+        offline=health.offline,
+        queue_length=count_pending_llm_jobs(session),
+        missed_runs_last_7_days=count_missed_runs_last_7_days(session),
     )
 
 

@@ -175,6 +175,12 @@ class TaskBase(SQLModel):
     # language add has no syntax for it yet); only settable from a task's
     # own edit dialog.
     life_area: str | None = Field(default=None, max_length=20)
+    # Estimated minutes, parsed from quick-add syntax like "30m" / "1h"
+    # (docs/design/ui-review-decisions.md fix pass, "Plan"); drives the week
+    # grid's per-day load bar. Defaults to a nominal 30 minutes when nothing
+    # is parsed — a guess, not a real estimate, same spirit as the flat
+    # per-task hour this field replaces.
+    duration_minutes: int = Field(default=30, ge=5, le=24 * 60)
 
 
 # Properties to receive on task creation
@@ -205,6 +211,7 @@ class TaskUpdate(SQLModel):
     is_completed: bool | None = None
     priority: str | None = Field(default=None, max_length=10)
     life_area: str | None = Field(default=None, max_length=20)
+    duration_minutes: int | None = Field(default=None, ge=5, le=24 * 60)
     # Only meaningful when the task has a recurrence_id. "future" also
     # applies title/description/due_time to every sibling task due on or
     # after this one — never due_date or is_completed, which stay

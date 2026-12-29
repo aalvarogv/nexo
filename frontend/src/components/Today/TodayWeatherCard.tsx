@@ -20,11 +20,13 @@ function TodayWeatherCardContent() {
 
   if (!forecast) {
     return (
-      <SurfaceCard className="h-full justify-center">
-        <p className="text-sm text-rd-muted">
-          No forecast yet — Meteo hasn't run.
-        </p>
-      </SurfaceCard>
+      <Link to="/weather" aria-label="Weather" className="block h-full">
+        <SurfaceCard className="h-full justify-center">
+          <p className="text-sm text-rd-muted">
+            No forecast yet — Meteo hasn't run.
+          </p>
+        </SurfaceCard>
+      </Link>
     )
   }
 
@@ -32,7 +34,11 @@ function TodayWeatherCardContent() {
   const nextDays = forecast.days.slice(0, 3)
 
   return (
-    <Link to="/weather" className="block h-full">
+    <Link
+      to="/weather"
+      aria-label={`${forecast.location.name}, today's weather`}
+      className="block h-full"
+    >
       <SurfaceCard className="h-full justify-between gap-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-1.5">

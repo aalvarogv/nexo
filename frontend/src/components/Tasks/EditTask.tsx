@@ -38,6 +38,10 @@ const formSchema = z.object({
   description: z.string().optional(),
   due_date: z.string().optional(),
   due_time: z.string().optional(),
+  duration_minutes: z.string().refine((value) => {
+    const n = Number(value)
+    return Number.isInteger(n) && n >= 5 && n <= 24 * 60
+  }, "Must be between 5 and 1440 minutes"),
   priority: z.enum(TASK_PRIORITIES as [string, ...string[]]),
   life_area: z.string().optional(),
 })
@@ -64,6 +68,7 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
       due_date: task.due_date ?? undefined,
       // HTML time inputs reject a ":ss" suffix at the default 60s step.
       due_time: task.due_time?.slice(0, 5) ?? undefined,
+      duration_minutes: String(task.duration_minutes ?? 30),
       priority: normalisePriority(task.priority),
       life_area: task.life_area ?? "",
     },
@@ -77,6 +82,7 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
           ...data,
           due_date: data.due_date || null,
           due_time: data.due_time || null,
+          duration_minutes: Number(data.duration_minutes),
           life_area: isLifeArea(data.life_area) ? data.life_area : null,
         },
       }),
@@ -181,6 +187,20 @@ const EditTask = ({ task, onSuccess }: EditTaskProps) => {
                         disabled={!form.watch("due_date")}
                         {...field}
                       />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="duration_minutes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Duration (minutes)</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={5} max={24 * 60} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

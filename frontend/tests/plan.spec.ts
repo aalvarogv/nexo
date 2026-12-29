@@ -1,4 +1,9 @@
 import { expect, type Page, test } from "@playwright/test"
+import {
+  DESKTOP_VIEWPORTS,
+  expectNoOverlap,
+  expectNoPageScroll,
+} from "./utils/one-screen"
 import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword, randomTaskTitle } from "./utils/random"
 import { logInUser } from "./utils/user"
@@ -28,7 +33,7 @@ test("Plan page is accessible and shows correct title", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Plan", exact: true }),
   ).toBeVisible()
-  await expect(page.getByText("Create and manage your tasks")).toBeVisible()
+  await expect(page.getByText(/^Week \d+ ·/)).toBeVisible()
 })
 
 test.describe("Tasks management", () => {
@@ -67,7 +72,7 @@ test.describe("Tasks management", () => {
       const taskRow = page
         .getByTestId("task-row")
         .filter({ hasText: taskTitle })
-      await taskRow.getByRole("button").click()
+      await taskRow.getByRole("button", { name: "Task actions" }).click()
       await page.getByRole("menuitem", { name: "Edit Task" }).click()
 
       const updatedTitle = randomTaskTitle()
@@ -97,7 +102,7 @@ test.describe("Tasks management", () => {
       const taskRow = page
         .getByTestId("task-row")
         .filter({ hasText: taskTitle })
-      await taskRow.getByRole("button").click()
+      await taskRow.getByRole("button", { name: "Task actions" }).click()
       await page.getByRole("menuitem", { name: "Delete Task" }).click()
 
       await page.getByRole("button", { name: "Delete" }).click()
@@ -174,7 +179,7 @@ test.describe("Due date grouping and due time", () => {
   })
 })
 
-test.describe("Day summary and week navigation", () => {
+test.describe("Week board and navigation", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
   let email: string
   const password = randomPassword()
@@ -189,54 +194,40 @@ test.describe("Day summary and week navigation", () => {
     await page.goto("/plan")
   })
 
-  test("defaults to today and shows a task due today in the day summary", async ({
+  test("defaults to today and shows a task due today in its column", async ({
     page,
   }) => {
     const title = randomTaskTitle()
     await quickAdd(page, `${title} today`)
     await expect(page.getByText("Task created")).toBeVisible()
 
-    const summary = page.getByTestId("day-summary")
-    await expect(summary.getByText("Today", { exact: true })).toBeVisible()
-    await expect(summary.getByText(title)).toBeVisible()
-    await expect(summary.getByText(/Read-only/)).not.toBeVisible()
-    await expect(
-      summary.getByText(
-        "Calendar events will show up here once Casio connects your calendar.",
-      ),
-    ).toBeVisible()
+    const board = page.getByTestId("plan-week-board")
+    await expect(board.getByText(title)).toBeVisible()
   })
 
-  test("picking a day in the strip moves the day summary to it", async ({
+  test("picking a day in the mini calendar moves the week board to it", async ({
     page,
   }) => {
     const title = randomTaskTitle()
-    // Monday of this week, guaranteed to be in the strip; if today already
-    // is Monday, use Tuesday instead — either way, a day in this calendar
-    // week other than today, regardless of which weekday the suite runs on.
-    const monday = new Date()
-    const weekday = monday.getDay() // 0 = Sunday
-    monday.setDate(monday.getDate() + (weekday === 0 ? -6 : 1 - weekday))
-    if (weekday === 1) monday.setDate(monday.getDate() + 1)
-    const otherDayIso = monday.toISOString().slice(0, 10)
+    // A day in next month, guaranteed to be outside the current week.
+    const nextMonth = new Date()
+    nextMonth.setMonth(nextMonth.getMonth() + 1, 15)
+    const otherDayIso = nextMonth.toISOString().slice(0, 10)
 
-    // The quick-add parser never resolves to an already-passed date (it
-    // always rolls a bare weekday forward to its next occurrence) — this
-    // picked day can be earlier in the week than today, so seed it directly.
     await createTaskViaApi(page, { title, due_date: otherDayIso })
     await page.goto("/plan")
+    await page.getByRole("link", { name: "Next month" }).click()
 
-    await page.getByTestId(`week-day-${otherDayIso}`).click()
+    await page.getByRole("link", { name: otherDayIso }).click()
     await expect(page).toHaveURL(new RegExp(`date=${otherDayIso}`))
-    await expect(page.getByTestId("day-summary").getByText(title)).toBeVisible()
+    await expect(
+      page.getByTestId("plan-week-board").getByText(title),
+    ).toBeVisible()
   })
 
-  test("the next/previous week arrows move the strip a full week", async ({
+  test("the next/previous week arrows move the board a full week", async ({
     page,
   }) => {
-    // The hero (and its nav links) only renders once there's at least one
-    // task — tests run fully parallel, so this can't lean on another
-    // test's data existing yet.
     await quickAdd(page, `${randomTaskTitle()} today`)
     await expect(page.getByText("Task created")).toBeVisible()
 
@@ -249,33 +240,11 @@ test.describe("Day summary and week navigation", () => {
       new RegExp(`date=${nextWeekIso.toISOString().slice(0, 10)}`),
     )
     await expect(
-      page.getByRole("link", { name: "Jump to today" }),
+      page.getByRole("link", { name: "Jump to this week" }),
     ).toBeVisible()
 
-    await page.getByRole("link", { name: "Jump to today" }).click()
+    await page.getByRole("link", { name: "Jump to this week" }).click()
     await expect(page).not.toHaveURL(/date=/)
-  })
-
-  test("the hero's stat and nav controls fit a phone width without overflow", async ({
-    page,
-  }) => {
-    // A task due this week, so the hero shows its "X / Y tasks done" stat
-    // rather than the single-line "No tasks due this week" fallback.
-    await quickAdd(page, `${randomTaskTitle()} today`)
-    await expect(page.getByText("Task created")).toBeVisible()
-
-    // All three controls (Jump to today + both arrows) show at once only
-    // when viewing a week other than the current one.
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole("link", { name: "Next week" }).click()
-    await expect(
-      page.getByRole("link", { name: "Jump to today" }),
-    ).toBeVisible()
-
-    const scrollWidth = await page.evaluate(
-      () => document.documentElement.scrollWidth,
-    )
-    expect(scrollWidth).toBeLessThanOrEqual(390)
   })
 
   test("a past day's tasks can still be ticked but not edited", async ({
@@ -290,16 +259,58 @@ test.describe("Day summary and week navigation", () => {
     await createTaskViaApi(page, { title, due_date: yesterdayIso })
 
     await page.goto(`/plan?date=${yesterdayIso}`)
-    const summary = page.getByTestId("day-summary")
-    await expect(summary.getByText(/Read-only/)).toBeVisible()
-
-    const row = summary.getByTestId("task-row").filter({ hasText: title })
-    await expect(row.getByRole("button")).not.toBeVisible() // no actions menu
+    const row = page
+      .getByTestId("plan-week-board")
+      .getByTestId("task-row")
+      .filter({ hasText: title })
+    await expect(row).toBeVisible()
+    await expect(
+      row.getByRole("button", { name: "Task actions" }),
+    ).not.toBeVisible()
     await row.getByRole("checkbox").click()
     await expect(row.getByRole("checkbox")).toHaveAttribute(
       "data-state",
       "checked",
     )
+  })
+
+  test("selecting a task opens the floating panel, Esc closes it", async ({
+    page,
+  }) => {
+    const title = randomTaskTitle()
+    await quickAdd(page, `${title} today`)
+    await expect(page.getByText("Task created")).toBeVisible()
+
+    await page
+      .getByTestId("plan-week-board")
+      .getByRole("button", { name: title })
+      .click()
+    const panel = page.getByTestId("selected-task-panel")
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(title)).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await expect(panel).not.toBeVisible()
+  })
+
+  test("fits one screen with no scroll or overlap at desktop sizes", async ({
+    page,
+  }) => {
+    await quickAdd(page, `${randomTaskTitle()} today`)
+    await expect(page.getByText("Task created")).toBeVisible()
+
+    for (const viewport of DESKTOP_VIEWPORTS) {
+      await page.setViewportSize(viewport)
+      await expectNoPageScroll(page)
+      await expectNoOverlap(page, [
+        page.getByTestId("plan-week-board"),
+        page.getByTestId("no-date-list"),
+      ])
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.getByText("Task created")).not.toBeVisible()
+    await page.screenshot({ path: "test-results/plan-1440x900.png" })
   })
 })
 
@@ -346,7 +357,11 @@ test.describe("Quick add", () => {
     const title = randomTaskTitle()
     await page.getByLabel("Quick add a task").fill(`${title} tomorrow 16:00`)
 
-    await expect(page.getByText(`${title} · Tomorrow · 16:00`)).toBeVisible()
+    const understood = page.getByText("Nexo understood:").locator("..")
+    await expect(understood.getByText(title, { exact: true })).toBeVisible()
+    await expect(
+      understood.getByText("Tomorrow · 16:00", { exact: true }),
+    ).toBeVisible()
 
     await page.getByLabel("Submit quick add").click()
     await expect(page.getByText("Task created")).toBeVisible()
@@ -356,6 +371,14 @@ test.describe("Quick add", () => {
     await expect(row.getByText("16:00")).toBeVisible()
   })
 
+  test("typing a duration shows its own preview chip", async ({ page }) => {
+    const title = randomTaskTitle()
+    await page.getByLabel("Quick add a task").fill(`${title} 1h30m`)
+
+    const understood = page.getByText("Nexo understood:").locator("..")
+    await expect(understood.getByText("1h 30m", { exact: true })).toBeVisible()
+  })
+
   test("a recurrence trigger creates one task per generated date", async ({
     page,
   }) => {
@@ -363,8 +386,9 @@ test.describe("Quick add", () => {
     await page
       .getByLabel("Quick add a task")
       .fill(`${title} every day for 3 days`)
+    const understood = page.getByText("Nexo understood:").locator("..")
     await expect(
-      page.getByText(`${title} · Today · every day, 3 times`),
+      understood.getByText("every day, 3 times", { exact: true }),
     ).toBeVisible()
 
     await page.getByLabel("Submit quick add").click()
@@ -439,6 +463,6 @@ test.describe("Tasks empty state", () => {
     await page.goto("/plan")
 
     await expect(page.getByText("You don't have any tasks yet")).toBeVisible()
-    await expect(page.getByText("Add a new task to get started")).toBeVisible()
+    await expect(page.getByText("Add one above to get started")).toBeVisible()
   })
 })

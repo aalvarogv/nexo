@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router"
 
 import type { TaskPublic } from "@/client"
-import { SurfaceCard } from "@/components/ui/surface-card"
 import { formatWeekdayShort } from "@/lib/format"
 import {
   firstOfMonth,
@@ -30,15 +29,15 @@ export function MonthGrid({
   )
 
   return (
-    <SurfaceCard>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-rd-muted">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-rd-surface p-4 md:p-[22px]">
+      <div className="grid shrink-0 grid-cols-7 gap-1 pb-2 text-center text-[11px] font-semibold text-rd-muted">
         {weekdayLabels.map((label, i) => (
           // Weekday headers, Monday first — not a list the owner reorders,
           // so a fixed positional key is fine here.
           <span key={i}>{label}</span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-7 gap-1">
+      <div className="rd-scroll-thin grid min-h-0 flex-1 auto-rows-min grid-cols-7 gap-1 overflow-y-auto">
         {cells.map((date) => {
           const inMonth = date.slice(0, 7) === month.slice(0, 7)
           const isToday = date === todayIso
@@ -74,6 +73,6 @@ export function MonthGrid({
           )
         })}
       </div>
-    </SurfaceCard>
+    </div>
   )
 }

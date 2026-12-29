@@ -53,6 +53,7 @@ export function useQuickAddTask() {
       title: parsed.title,
       due_date: parsed.dueDate,
       due_time: parsed.dueTime,
+      duration_minutes: parsed.durationMinutes,
       priority,
       recurrence: parsed.recurrence
         ? {

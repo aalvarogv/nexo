@@ -24,8 +24,34 @@ def test_create_task(
     assert content["is_completed"] is False
     assert content["due_date"] is None
     assert content["priority"] == "medium"
+    assert content["duration_minutes"] == 30
     assert "id" in content
     assert "owner_id" in content
+
+
+def test_create_task_with_a_duration(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "duration_minutes": 90}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 200
+    assert response.json()["duration_minutes"] == 90
+
+
+def test_create_task_with_an_out_of_range_duration_is_rejected(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {"title": "Foo", "duration_minutes": 0}
+    response = client.post(
+        f"{settings.API_V1_STR}/tasks/",
+        headers=superuser_token_headers,
+        json=data,
+    )
+    assert response.status_code == 422
 
 
 def test_create_task_with_a_priority(

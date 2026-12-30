@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test"
+import {
+  DESKTOP_VIEWPORTS,
+  expectNoOverlap,
+  expectNoPageScroll,
+} from "./utils/one-screen"
 import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser } from "./utils/user"
@@ -15,6 +20,24 @@ test("Health page is accessible and shows correct title", async ({ page }) => {
   await expect(
     page.getByText("Sleep, movement, trends and habits — synced by Baymax"),
   ).toBeVisible()
+})
+
+test("fits one screen with no scroll or overlap at desktop sizes", async ({
+  page,
+}) => {
+  await page.goto("/health")
+
+  for (const viewport of DESKTOP_VIEWPORTS) {
+    await page.setViewportSize(viewport)
+    await expectNoPageScroll(page)
+    await expectNoOverlap(page, [
+      page.getByTestId("summary-row"),
+      page.getByTestId("habit-history"),
+    ])
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.screenshot({ path: "test-results/health-1440x900.png" })
 })
 
 test.describe("Habits management", () => {

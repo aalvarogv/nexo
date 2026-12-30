@@ -46,6 +46,7 @@ export function MovementCard({ samples, isPending }: MovementCardProps) {
       ) : (
         <>
           <ProgressRing
+            size={64}
             percent={percent}
             value={formatNumber(Math.round(steps))}
             label={`of ${formatNumber(STEPS_GOAL)} goal`}
@@ -53,14 +54,14 @@ export function MovementCard({ samples, isPending }: MovementCardProps) {
             accentColor="var(--rd-health-accent)"
             theme="light"
           />
-          <div className="mt-3">
+          <div className="mt-2">
             <BarChartWithGoal
               data={bars}
               ariaLabel={`Steps over the last ${bars.length} days, goal ${formatNumber(STEPS_GOAL)} steps a day`}
               accentColor="var(--rd-health-accent)"
               unit="steps"
               goal={STEPS_GOAL}
-              height={140}
+              height={72}
             />
           </div>
         </>

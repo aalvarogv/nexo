@@ -1,14 +1,20 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
+import { useState } from "react"
 
 import { HealthService } from "@/client"
 import { HabitHistoryCard } from "@/components/Health/HabitHistoryCard"
-import { HealthTrends } from "@/components/Health/HealthTrends"
+import {
+  HealthRangeSwitcher,
+  HealthTrends,
+  type RangeDays,
+} from "@/components/Health/HealthTrends"
 import { MovementCard } from "@/components/Health/MovementCard"
 import { SleepCard } from "@/components/Health/SleepCard"
-import { SurfaceCard } from "@/components/ui/surface-card"
+import { OneScreenPage } from "@/components/Layout/OneScreenPage"
 
-// 90 days covers the widest trend range selector (HealthTrends' 7/28/90).
+// 90 days covers the widest trend range selector (HealthRangeSwitcher's
+// 7/28/90).
 const SAMPLE_DAYS = 90
 
 function samplesQueryOptions() {
@@ -22,18 +28,18 @@ function samplesQueryOptions() {
 function Health() {
   const { data, isPending, isError, refetch } = useQuery(samplesQueryOptions())
   const samples = data?.data
+  const [range, setRange] = useState<RangeDays>(28)
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Health</h1>
-        <p className="text-muted-foreground">
-          Sleep, movement, trends and habits — synced by Baymax
-        </p>
-      </div>
-      {isError && (
-        <SurfaceCard>
-          <div className="flex items-center gap-3 text-sm text-rd-muted">
+    <OneScreenPage
+      title="Health"
+      subline="Sleep, movement, trends and habits — synced by Baymax"
+      controls={<HealthRangeSwitcher range={range} onChange={setRange} />}
+      gridClassName="desk:grid-rows-[auto_minmax(0,1fr)]"
+    >
+      <div className="flex shrink-0 flex-col gap-3.5">
+        {isError && (
+          <div className="flex min-h-11 items-center gap-3 text-sm text-rd-muted">
             <span>Couldn't load your health data.</span>
             <button
               type="button"
@@ -43,15 +49,21 @@ function Health() {
               Retry
             </button>
           </div>
-        </SurfaceCard>
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
-        <SleepCard samples={samples} isPending={isPending} />
-        <MovementCard samples={samples} isPending={isPending} />
+        )}
+        <div
+          className="grid grid-cols-1 gap-3.5 desk:grid-cols-5"
+          data-testid="summary-row"
+        >
+          <SleepCard samples={samples} isPending={isPending} />
+          <MovementCard samples={samples} isPending={isPending} />
+          <HealthTrends samples={samples} isPending={isPending} days={range} />
+        </div>
       </div>
-      <HealthTrends samples={samples} isPending={isPending} />
-      <HabitHistoryCard />
-    </div>
+      <HabitHistoryCard
+        className="min-h-0 flex-1 overflow-hidden"
+        data-testid="habit-history"
+      />
+    </OneScreenPage>
   )
 }
 

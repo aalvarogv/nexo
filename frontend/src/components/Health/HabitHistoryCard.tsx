@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { ListTodo } from "lucide-react"
-import { Suspense } from "react"
+import { type ComponentProps, Suspense } from "react"
 
 import type { HabitWithProgressPublic } from "@/client"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
@@ -83,16 +83,22 @@ function HabitHistoryFallback() {
 
 /** Health's read-only 28-day habit history (completion %, current/best
  * streak) plus habit management — the one tick-in point stays Today's
- * `HabitsCard`. */
-export function HabitHistoryCard() {
+ * `HabitsCard`. Forwards any other div prop (e.g. `data-testid`) straight
+ * onto the root element, as `SurfaceCard` already does. */
+export function HabitHistoryCard({
+  className,
+  ...rest
+}: ComponentProps<"div">) {
   return (
-    <SurfaceCard>
+    <SurfaceCard className={className} {...rest}>
       <SurfaceCardHeader title="Habits · last 28 days" />
-      <QueryErrorCard>
-        <Suspense fallback={<HabitHistoryFallback />}>
-          <HabitHistoryContent />
-        </Suspense>
-      </QueryErrorCard>
+      <div className="rd-scroll-thin min-h-0 flex-1 overflow-y-auto">
+        <QueryErrorCard>
+          <Suspense fallback={<HabitHistoryFallback />}>
+            <HabitHistoryContent />
+          </Suspense>
+        </QueryErrorCard>
+      </div>
     </SurfaceCard>
   )
 }

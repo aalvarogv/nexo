@@ -61,6 +61,7 @@ export function SleepCard({ samples, isPending }: SleepCardProps) {
         <>
           <div className="flex items-center gap-5">
             <ProgressRing
+              size={64}
               percent={percent}
               value={`${hoursLastNight.toFixed(1)} h`}
               label={`of ${SLEEP_GOAL_HOURS} h goal`}
@@ -73,7 +74,7 @@ export function SleepCard({ samples, isPending }: SleepCardProps) {
               Health sync only sends a nightly total for now.
             </p>
           </div>
-          <div className="mt-3">
+          <div className="mt-2">
             <BarChartWithGoal
               data={bars}
               ariaLabel={`Sleep over the last ${bars.length} nights, goal ${SLEEP_GOAL_HOURS} hours, nights under ${SLEEP_WARNING_HOURS} hours marked`}
@@ -81,7 +82,7 @@ export function SleepCard({ samples, isPending }: SleepCardProps) {
               theme="dark"
               unit="h"
               goal={SLEEP_GOAL_HOURS}
-              height={140}
+              height={72}
             />
           </div>
         </>

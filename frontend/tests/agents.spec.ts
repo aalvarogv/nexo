@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import {
+  DESKTOP_VIEWPORTS,
+  expectNoOverlap,
+  expectNoPageScroll,
+} from "./utils/one-screen"
+
 async function seedMeteoRun(page: Page): Promise<{ run_id: string }> {
   const response = await page.request.post(
     "/api/v1/private/agents/meteo/seed-run",
@@ -70,6 +76,35 @@ test("opens an agent's detail page and shows its run history", async ({
   await expect(page.getByText("fetch_forecast", { exact: true })).toBeVisible()
 })
 
+test("Today's timeline aligns a just-finished run's bar with the now-line", async ({
+  page,
+}) => {
+  const { run_id } = await seedMeteoRun(page)
+
+  await page.goto("/agents")
+  // Seeded with no custom started_at/finished_at — both default to "now"
+  // on the backend, so this run's bar should sit right under the now-line.
+  const bar = page.locator(`[data-run-id="${run_id}"]`)
+  const nowLine = page.getByTestId("timeline-now-line")
+  // A generous timeout: under full-suite parallel load the backend can be
+  // slow enough that the default 5s isn't always enough for this run to
+  // show up.
+  await expect(bar).toBeVisible({ timeout: 15000 })
+  await expect(nowLine).toBeVisible()
+
+  const [barBox, lineBox] = await Promise.all([
+    bar.boundingBox(),
+    nowLine.boundingBox(),
+  ])
+  if (!barBox || !lineBox) throw new Error("missing bounding box")
+  const barCenter = barBox.x + barBox.width / 2
+  // Generous tolerance for the bar's own ~10px minimum width and a slow
+  // request landing a few minutes after the seed call — the bug this
+  // guards against drifted by tens of pixels, growing with the time of
+  // day, which this would still catch.
+  expect(Math.abs(barCenter - lineBox.x)).toBeLessThan(20)
+})
+
 test("notification bell shows an unread notification and clears it on click", async ({
   page,
 }) => {
@@ -138,4 +173,36 @@ test.describe("agent stats page", () => {
     await page.getByRole("tab", { name: "30 days" }).click()
     await expect(page.getByRole("row", { name: /Centinela/ })).toBeVisible()
   })
+})
+
+test.describe("one-screen layout", () => {
+  for (const view of ["dashboard", "room"] as const) {
+    test(`fits one screen with no scroll or overlap at desktop sizes (${view})`, async ({
+      page,
+    }) => {
+      await seedMeteoRun(page)
+      await page.goto(`/agents?view=${view}`)
+
+      for (const viewport of DESKTOP_VIEWPORTS) {
+        await page.setViewportSize(viewport)
+        await expectNoPageScroll(page)
+        await expectNoOverlap(
+          page,
+          view === "room"
+            ? [page.getByRole("heading", { name: "Agents" })]
+            : [
+                page.getByTestId("control-room-hero"),
+                page.getByTestId("todays-timeline"),
+                page.getByTestId("agents-list"),
+                page.getByTestId("agents-sidebar"),
+              ],
+        )
+      }
+
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.screenshot({
+        path: `test-results/agents-${view}-1440x900.png`,
+      })
+    })
+  }
 })

@@ -13,6 +13,7 @@ import { DecisionsLogCard } from "@/components/Agents/DecisionsLogCard"
 import { TodaysTimeline } from "@/components/Agents/TodaysTimeline"
 import { YourPcCard } from "@/components/Agents/YourPcCard"
 import { QueryErrorCard } from "@/components/Common/QueryErrorCard"
+import { OneScreenPage, ScrollCard } from "@/components/Layout/OneScreenPage"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SurfaceCard, SurfaceCardHeader } from "@/components/ui/surface-card"
@@ -84,76 +85,86 @@ function ControlRoomContent() {
   const previewIndex = overview.data.findIndex((a) => a.id === previewAgent.id)
 
   return (
-    <div className="flex flex-col gap-5">
-      <ControlRoomHero agents={overview.data} />
+    <>
+      <div className="shrink-0" data-testid="control-room-hero">
+        <ControlRoomHero agents={overview.data} />
+      </div>
 
-      <QueryErrorCard>
-        <Suspense fallback={<Skeleton className="h-64 rounded-3xl" />}>
-          <TodaysTimeline />
-        </Suspense>
-      </QueryErrorCard>
-
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <div className="shrink-0" data-testid="todays-timeline">
         <QueryErrorCard>
-          <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
-            <YourPcCard />
-          </Suspense>
-        </QueryErrorCard>
-        <QueryErrorCard>
-          <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
-            <CostUsageCard />
+          <Suspense fallback={<Skeleton className="h-40 rounded-3xl" />}>
+            <TodaysTimeline />
           </Suspense>
         </QueryErrorCard>
       </div>
 
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <SurfaceCard className="flex-1 gap-0">
-          <SurfaceCardHeader title="Agents" />
-          {overview.data.map((agent, i) => (
-            <AgentRow
-              key={agent.id}
-              agent={agent}
-              departmentName={departmentName(agent.department_id)}
-              runs={runsByAgent[i]}
-              workerStatus={workerStatus}
-            />
-          ))}
-        </SurfaceCard>
-        <div className="lg:w-[340px] lg:flex-none">
+      <div className="grid min-h-0 grid-cols-1 gap-3.5 desk:grid-cols-[1fr_360px]">
+        <ScrollCard
+          header={<SurfaceCardHeader title="Agents" />}
+          data-testid="agents-list"
+        >
+          <ul className="flex flex-col gap-0">
+            {overview.data.map((agent, i) => (
+              <li key={agent.id}>
+                <AgentRow
+                  agent={agent}
+                  departmentName={departmentName(agent.department_id)}
+                  runs={runsByAgent[i]}
+                  workerStatus={workerStatus}
+                />
+              </li>
+            ))}
+          </ul>
+        </ScrollCard>
+
+        <div
+          className="rd-scroll-thin flex min-h-0 flex-col gap-3.5 overflow-y-auto"
+          data-testid="agents-sidebar"
+        >
           <AgentPreview
             agent={previewAgent}
             departmentName={departmentName(previewAgent.department_id)}
             mostRecentRun={runsByAgent[previewIndex]?.[0]}
             workerStatus={workerStatus}
           />
+          <QueryErrorCard>
+            <Suspense fallback={<Skeleton className="h-40 rounded-3xl" />}>
+              <YourPcCard />
+            </Suspense>
+          </QueryErrorCard>
+          <QueryErrorCard>
+            <Suspense fallback={<Skeleton className="h-40 rounded-3xl" />}>
+              <CostUsageCard />
+            </Suspense>
+          </QueryErrorCard>
+          <ControlsCard agents={overview.data} />
+          <QueryErrorCard>
+            <Suspense fallback={<Skeleton className="h-64 rounded-3xl" />}>
+              <DecisionsLogCard agents={overview.data} />
+            </Suspense>
+          </QueryErrorCard>
         </div>
       </div>
-
-      <ControlsCard agents={overview.data} />
-
-      <QueryErrorCard>
-        <Suspense fallback={<Skeleton className="h-64 rounded-3xl" />}>
-          <DecisionsLogCard agents={overview.data} />
-        </Suspense>
-      </QueryErrorCard>
-    </div>
+    </>
   )
 }
 
 function ControlRoomFallback() {
   return (
-    <div className="flex flex-col gap-5">
-      <Skeleton className="min-h-[220px] rounded-3xl" />
-      <Skeleton className="h-64 rounded-3xl" />
+    <div className="flex flex-col gap-3.5">
+      <Skeleton className="min-h-[190px] rounded-3xl" />
+      <Skeleton className="h-40 rounded-3xl" />
       <Skeleton className="h-96 rounded-3xl" />
     </div>
   )
 }
 
-/** Room = a future floor-plan/physical view of the agents, not built yet. */
+/** Room = a future floor-plan/physical view of the agents, not built yet
+ * (docs/design/ui-review-decisions.md "Agents": explicitly a "Coming
+ * soon" placeholder this round, unlike the foundations rule's default). */
 function RoomPlaceholder() {
   return (
-    <SurfaceCard className="min-h-[300px] items-center justify-center text-center">
+    <SurfaceCard className="h-full items-center justify-center text-center">
       <p className="text-lg font-semibold text-rd-ink">Coming soon</p>
       <p className="max-w-sm text-sm text-muted-foreground">
         A room-style view of your agents is planned but not built yet — for now,
@@ -168,14 +179,10 @@ function AgentsOverview() {
   const navigate = useNavigate({ from: Route.fullPath })
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-          <p className="text-muted-foreground">
-            Status, today's timeline and controls for your agents
-          </p>
-        </div>
+    <OneScreenPage
+      title="Agents"
+      subline="Status, today's timeline and controls for your agents"
+      controls={
         <div className="flex flex-wrap items-center gap-4">
           <SegmentedControl<OverviewView>
             label="View"
@@ -203,7 +210,13 @@ function AgentsOverview() {
             View stats
           </Link>
         </div>
-      </div>
+      }
+      gridClassName={
+        view === "room"
+          ? "desk:grid-rows-[minmax(0,1fr)]"
+          : "desk:grid-rows-[auto_auto_minmax(0,1fr)]"
+      }
+    >
       {view === "room" ? (
         <RoomPlaceholder />
       ) : (
@@ -213,7 +226,7 @@ function AgentsOverview() {
           </Suspense>
         </QueryErrorCard>
       )}
-    </div>
+    </OneScreenPage>
   )
 }
 

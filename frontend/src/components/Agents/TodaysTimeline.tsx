@@ -34,10 +34,28 @@ const KIND_LABELS: Record<AgentTimelineBlockPublic["kind"], string> = {
 }
 
 const MINUTES_IN_DAY = 24 * 60
+// The agent-name column and the gap before the bar track (w-[92px] gap-3).
+const TRACK_LABEL_PX = 92
+const TRACK_GAP_PX = 12
+const TRACK_OFFSET_PX = TRACK_LABEL_PX + TRACK_GAP_PX
 
 function minutesSinceMidnight(iso: string): number {
   const d = new Date(iso)
   return d.getHours() * 60 + d.getMinutes()
+}
+
+/**
+ * The now-line sits in the same `.relative` box as the bar tracks, but
+ * that box is as wide as the whole row (label column included), while
+ * each bar's own `left`/`width` percentages are relative to its own
+ * narrower track (the row's width minus the label column and gap). A
+ * plain `calc(92px + 12px + N%)` used N% of the *whole* row, drifting the
+ * line right of where a run ending "now" actually renders — worse later
+ * in the day. This scales the percentage down to the track's own share
+ * of the row first.
+ */
+export function nowLineLeft(nowPercent: number): string {
+  return `calc(${TRACK_OFFSET_PX}px + (100% - ${TRACK_OFFSET_PX}px) * ${nowPercent / 100})`
 }
 
 /**
@@ -78,12 +96,15 @@ function TodaysTimeline() {
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="relative">
-            <div className="mb-1 flex justify-between text-[11px] text-white/50">
-              <span>00:00</span>
-              <span>12:00</span>
-              <span>24:00</span>
-            </div>
+          <div className="flex justify-between text-[11px] text-white/50">
+            <span>00:00</span>
+            <span>12:00</span>
+            <span>24:00</span>
+          </div>
+          {/* Capped and scrollable: the row count tracks how many agents
+              ran or are planned today, so it can't be left to grow the
+              card past the one-screen budget. */}
+          <div className="rd-scroll-thin relative max-h-24 overflow-y-auto pr-1">
             <div className="flex flex-col gap-2.5">
               {rows.map(([agentId, { name, blocks }]) => (
                 <div key={agentId} className="flex items-center gap-3">
@@ -117,6 +138,7 @@ function TodaysTimeline() {
                       return (
                         <span
                           key={`${block.run_id}-${block.started_at}`}
+                          data-run-id={block.run_id}
                           role="img"
                           title={title}
                           aria-label={`${name}: ${title}`}
@@ -137,8 +159,9 @@ function TodaysTimeline() {
             </div>
             <div
               aria-hidden="true"
-              className="absolute top-5 bottom-0 w-px bg-white/70"
-              style={{ left: `calc(92px + 12px + ${nowPercent}%)` }}
+              data-testid="timeline-now-line"
+              className="absolute top-0 bottom-0 w-px bg-white/70"
+              style={{ left: nowLineLeft(nowPercent) }}
             />
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/60">
